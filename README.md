@@ -1,0 +1,28 @@
+# Atelier déco (MVP semaine 1)
+
+Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite, pensée pour le Galaxy S24 Ultra.
+
+## Ce qu'elle fait
+- **Pièce** : saisie guidée des murs au mètre ruban (rectangle en un geste ou mur par mur avec angles), contrôle de fermeture du contour et contrôle d'équerre par la diagonale, portes / fenêtres / porte-fenêtres / radiateurs / prises cotés depuis un coin, plan 2D coté avec meubles déplaçables au doigt, vue 3D (three.js) orientable.
+- **Goûts** : styles aimés / à éviter, matières, palette (avec noms de couleurs), budget, lumière, ampleur du changement, envies libres, inventaire des meubles à garder (dimensions + photo).
+- **Photos** : prise de vue ou import, compression à 2048 px, stockage dans le téléphone, choix de la photo de référence.
+- **Rendu** : prompt Gemini construit depuis le plan coté et la fiche de goûts, en 3 modes (redécorer la photo, rendu depuis la vue 3D, idées d'agencement cotées). Copie + partage Android vers l'app Gemini avec l'image.
+- **Données** : tout reste dans le navigateur (IndexedDB), sauvegarde JSON à copier / télécharger / réimporter, installation sur l'écran d'accueil, fonctionnement hors ligne.
+
+## Fichiers
+`index.html` (toute l'app), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`.
+
+## La mettre en ligne gratuitement (pour l'installer comme une vraie app)
+L'installation et le hors-ligne exigent une adresse https à toi. Deux options gratuites :
+
+**Option A, GitHub Pages (dépôt public)**
+1. Crée un dépôt **public** `atelier-deco` sur GitHub (Pages est gratuit seulement pour les dépôts publics sur un compte gratuit ; tes données, elles, restent dans ton téléphone, jamais dans le dépôt).
+2. Mets ces 6 fichiers à la racine.
+3. Settings → Pages → Source : « Deploy from a branch », branche `main`, dossier `/ (root)`.
+4. Ouvre `https://<ton-login>.github.io/atelier-deco/` dans Chrome sur le S24, menu ⋮ → « Ajouter à l'écran d'accueil » (ou bouton « Installer » dans l'onglet Données).
+
+**Option B, Netlify Drop (dépôt privé possible, sans Git)**
+Va sur app.netlify.com/drop, glisse le dossier, tu obtiens une adresse https gratuite.
+
+## Tester en local
+`python3 -m http.server 8000` dans ce dossier, puis http://localhost:8000.
