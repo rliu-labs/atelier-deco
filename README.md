@@ -7,6 +7,12 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Goûts** : styles aimés / à éviter, matières, palette (avec noms de couleurs), budget, lumière, ampleur du changement, envies libres, inventaire des meubles à garder (dimensions + photo).
 - **Photos** : prise de vue ou import, compression à 2048 px, stockage dans le téléphone, choix de la photo de référence.
 - **Rendu** : prompt Gemini construit depuis le plan coté et la fiche de goûts, en 3 modes (redécorer la photo, rendu depuis la vue 3D, idées d'agencement cotées). Copie + partage Android vers l'app Gemini avec l'image.
+- **Vérificateur d'agencement** : signale un meuble qui bloque une porte, masque une fenêtre, colle un radiateur, chevauche un autre meuble ou laisse un passage trop étroit (60 à 90 cm, réglable) ; bouton « Suggérer une place » qui propose des emplacements le long des murs.
+- **Test avant achat** : dimensions d'un meuble → verdict (rentre / compromis / ne rentre pas), murs possibles, passage par la porte, pose en test sur le plan.
+- **Scénarios** : plusieurs dispositions par pièce, comparées côte à côte (blocages, gênes, % de sol libre).
+- **Courses** : articles avec dimensions, prix cible, quantité, lien, coché « acheté », total face au budget ; collage direct de la liste donnée par Gemini ; test de chaque article sur le plan.
+- **Moodboard** par pièce, images jointes au partage Gemini ; **palette extraite** d'une photo d'inspiration.
+- **Rendus** : galerie des images reçues de Gemini, favoris, comparaison avant / après au curseur.
 - **Données** : tout reste dans le navigateur (IndexedDB), sauvegarde JSON à copier / télécharger / réimporter, installation sur l'écran d'accueil, fonctionnement hors ligne.
 
 ## Fichiers
