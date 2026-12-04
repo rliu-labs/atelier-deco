@@ -13,6 +13,12 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Courses** : articles avec dimensions, prix cible, quantité, lien, coché « acheté », total face au budget ; collage direct de la liste donnée par Gemini ; test de chaque article sur le plan.
 - **Moodboard** par pièce, images jointes au partage Gemini ; **palette extraite** d'une photo d'inspiration.
 - **Rendus** : galerie des images reçues de Gemini, favoris, comparaison avant / après au curseur.
+- **Mesure en réalité augmentée** (WebXR / ARCore, Chrome Android, depuis l'adresse GitHub Pages) : deux points visés, la cote remplit le mur, la hauteur ou la diagonale ; repli sur la saisie manuelle si la RA est indisponible.
+- **Export du plan** : image PNG avec légende, ou PDF A4 paysage à l'échelle (1:20 à 1:300, barre de 1 m pour contrôler l'impression).
+- **Plan de déménagement** : ordre des déplacements pour passer d'un scénario à un autre, meubles à mettre de côté, « à deux » pour les gros meubles, numéros sur le plan.
+- **Lumière, prises, chauffage** : orientation des murs, heures de soleil direct par fenêtre (hiver, mi-saison, été), conseils, distance des meubles électriques aux prises, prises cachées.
+- **Catalogue de meubles** partagé entre pièces et scénarios (à garder, à acheter, idées), recherche et filtres.
+- **Historique des versions** : enregistrement automatique toutes les 5 minutes et versions nommées, restauration réversible.
 - **Données** : tout reste dans le navigateur (IndexedDB), sauvegarde JSON à copier / télécharger / réimporter, installation sur l'écran d'accueil, fonctionnement hors ligne.
 
 ## Fichiers
