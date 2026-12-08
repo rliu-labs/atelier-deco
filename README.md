@@ -22,14 +22,18 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Données** : tout reste dans le navigateur (IndexedDB), sauvegarde JSON à copier / télécharger / réimporter, installation sur l'écran d'accueil, fonctionnement hors ligne.
 
 ## Fichiers
-`index.html` (toute l'app), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`.
+`index.html` (page et styles), `app.js` (toute la logique), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Archivo copiés localement : l'app ne charge rien depuis un autre site).
+
+## Sécurité
+- Règle de sécurité du navigateur (CSP) : seuls les scripts, polices et images du site lui-même sont autorisés.
+- Les sauvegardes importées et les versions restaurées sont validées (nombres, couleurs, types d'ouvertures) avant d'être utilisées.
 
 ## La mettre en ligne gratuitement (pour l'installer comme une vraie app)
 L'installation et le hors-ligne exigent une adresse https à toi. Deux options gratuites :
 
 **Option A, GitHub Pages (dépôt public)**
 1. Crée un dépôt **public** `atelier-deco` sur GitHub (Pages est gratuit seulement pour les dépôts publics sur un compte gratuit ; tes données, elles, restent dans ton téléphone, jamais dans le dépôt).
-2. Mets ces 6 fichiers à la racine.
+2. Mets tous les fichiers et le dossier `vendor/` à la racine.
 3. Settings → Pages → Source : « Deploy from a branch », branche `main`, dossier `/ (root)`.
 4. Ouvre `https://<ton-login>.github.io/atelier-deco/` dans Chrome sur le S24, menu ⋮ → « Ajouter à l'écran d'accueil » (ou bouton « Installer » dans l'onglet Données).
 
@@ -38,3 +42,6 @@ Va sur app.netlify.com/drop, glisse le dossier, tu obtiens une adresse https gra
 
 ## Tester en local
 `python3 -m http.server 8000` dans ce dossier, puis http://localhost:8000.
+
+## Licence
+Propriétaire, tous droits réservés : voir [LICENSE](LICENSE). Les composants tiers gardent leur licence : voir [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
