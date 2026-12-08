@@ -1,7 +1,9 @@
-// Cache hors ligne : l'app et la librairie 3D restent disponibles sans réseau.
-const C='atelier-deco-v3',CORE=['./','index.html','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png'];
+// Cache hors ligne : l'app, la librairie 3D et les polices sont servies depuis le site lui-même.
+const C='atelier-deco-v4',CORE=['./','index.html','app.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
+  'vendor/three/three.min.js','vendor/fonts/inter-latin-400-normal.woff2','vendor/fonts/inter-latin-500-normal.woff2',
+  'vendor/fonts/inter-latin-600-normal.woff2','vendor/fonts/archivo-latin-600-normal.woff2','vendor/fonts/archivo-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);
-  if(u.origin===location.origin){e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r}).catch(()=>caches.match(e.request)))}
-  else if(/cdnjs|fonts\.(googleapis|gstatic)/.test(u.host)){e.respondWith(caches.match(e.request).then(m=>m||fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r})))}});
+  if(u.origin!==location.origin)return;// rien d'extérieur n'est mis en cache
+  e.respondWith(fetch(e.request).then(r=>{if(r.ok&&r.type==='basic'){const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp))}return r}).catch(()=>caches.match(e.request)))});
