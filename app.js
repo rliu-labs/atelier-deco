@@ -238,9 +238,14 @@ function renderData(){setTimeout(renderHist);
   <p class="lead">Tout reste sur ce téléphone, rien n'est envoyé ailleurs. ${persistOK||db?'Stockage local actif.':'<strong>Stockage local indisponible ici</strong> : exporte tes données avant de fermer.'}</p>
   <div class="bar"><button class="pri" data-install ${installEvt?'':'hidden'}>Installer l'app sur l'écran d'accueil</button></div>
   <p class="small" id="instHint">${installEvt?'':'Pour l\'installer : ouvre l\'app depuis son adresse web dans Chrome, menu ⋮, puis « Ajouter à l\'écran d\'accueil ».'}</p>
-  <h3 style="margin-top:16px">Sauvegarde</h3><div class="bar"><button data-export>Copier la sauvegarde</button><button data-dl>Télécharger (.json)</button><label class="btn">Importer un fichier<input type="file" accept="application/json,.json" data-importfile></label></div>
-  <label class="f" style="margin-top:10px">Ou colle une sauvegarde ici<textarea id="impTxt" placeholder='{"v":1,…}'></textarea></label><button data-import>Importer le texte collé</button>
-  <p class="note">La sauvegarde contient le profil, les pièces et les meubles, sans les photos.</p>
+  <h3 style="margin-top:16px">Sauvegarde hors du téléphone</h3>
+  <p class="small">Un fichier avec tout : profil, pièces, meubles et photos. Envoie-le sur Google Drive (ou un autre cloud, ou par e-mail) pour ne rien perdre si Chrome est effacé.</p>
+  <div class="msg ${BK.last&&bkDays(BK.last)<=(BK.every||7)?'k':'w'}" style="margin:0 0 10px">${esc(bkAgo())}</div>
+  <div class="bar"><button class="pri" data-bkfull>Sauvegarder maintenant</button><label class="btn">Importer un fichier<input type="file" accept="application/json,.json,text/plain,.txt" data-importfile></label></div>
+  <label class="f" style="margin-top:10px">Me le rappeler<select id="bkEvery">${[[3,'tous les 3 jours'],[7,'chaque semaine'],[14,'toutes les 2 semaines'],[30,'chaque mois'],[0,'jamais']].map(([v,t])=>`<option value="${v}"${BK.every===v?' selected':''}>${t}</option>`).join('')}</select></label>
+  <p class="note">Le rappel n'apparaît que si tu as changé quelque chose depuis la dernière sauvegarde. Rien n'est envoyé sans ton geste : c'est toi qui choisis où va le fichier.</p>
+  <details style="margin-top:10px"><summary class="small">Sauvegarde rapide sans photos (texte)</summary><div class="bar" style="margin-top:8px"><button data-export>Copier le texte</button><button data-dl>Télécharger (.json)</button></div>
+  <label class="f" style="margin-top:10px">Ou colle une sauvegarde ici<textarea id="impTxt" placeholder='{"v":1,…}'></textarea></label><button data-import>Importer le texte collé</button></details>
   <h3 style="margin-top:16px">Historique des versions</h3><p class="small">Une version est enregistrée automatiquement toutes les 5 minutes d'utilisation (40 gardées), plus celles que tu nommes. Les photos ne sont pas versionnées.</p>
   <div class="row" style="align-items:end;margin-bottom:10px"><label class="f" style="margin:0">Nom de la version<input id="histName" placeholder="ex. avant de tout changer"></label><button class="pri" data-snap>Enregistrer cette version</button></div><div id="histList"></div>
   <h3 style="margin-top:16px">Pièces</h3><div class="bar">${S.demo?'<button data-cleardemo>Effacer l\'exemple et partir de zéro</button>':''}<button class="danger" data-delroom${S.rooms.length<2?' disabled':''}>Supprimer « ${esc(room().name)} »</button></div>`}
@@ -315,7 +320,8 @@ document.addEventListener('change',e=>{const el=e.target;
   if(el.matches('[data-addmood]')){addPhotos([...el.files],room().id,null,'mood');el.value='';return}
   if(el.matches('[data-addrender]')){addPhotos([...el.files],room().id,null,'render');el.value='';return}
   if(el.matches('[data-inspi]')){const f=el.files[0];el.value='';if(f)inspiPalette(f);return}
-  if(el.matches('[data-importfile]')){const f=el.files[0];if(f)f.text().then(importJSON);el.value=''}});
+  if(el.matches('[data-importfile]')){const f=el.files[0];if(f)f.text().then(importText);el.value=''}
+  if(el.id==='bkEvery'){const v=+el.value;BK.every=[0,3,7,14,30].includes(v)?v:7;kvSet('backup',BK);renderBKBanner();toast(BK.every?`Rappel tous les ${BK.every} jours si tu as fait des changements`:'Rappel désactivé');return}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-go]');if(!b)return;const d=b.dataset,r=room(),P=S.profile;
   if(d.go)return go(d.go);
   if(d.view){S.view=d.view;$$('[data-view]').forEach(x=>x.classList.toggle('on',x===b));d.view==='3d'?show3D():show2D();save();return}
@@ -337,7 +343,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('addinv' in d){S.inv.push({id:uid(),name:'',w:'',d:'',h:'',finish:'',photo:null,status:CATF==='all'?'garder':CATF,cat:''});save();renderInv();renderItems();return}
   if(d.delinv){const i=S.inv.findIndex(v=>v.id===d.delinv),v=S.inv.splice(i,1)[0];S.rooms.forEach(x=>x.items.forEach(it=>{if(it.inv===v.id)it.inv=null}));save();renderInv();renderItems();toast(`${v.name||'Meuble'} supprimé`,()=>{S.inv.splice(i,0,v);save();renderInv();renderItems()});return}
   if(d.selitem){S.sel=d.selitem;if(S.view==='3d')show2D(),S.view='2d',$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
-  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P))return;
+  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P)||extraClick3(b,d))return;
   if(d.pick){r.photo=d.pick;save();renderPhotos();toast('Photo choisie pour le rendu');return}
   if(d.delphoto){const p=PH.get(d.delphoto);PH.delete(p.id);if(r.photo===p.id)r.photo=null;refreshImgs();save();let undone=false;toast('Image supprimée',()=>{undone=true;PH.set(p.id,p);refreshImgs()});setTimeout(()=>{if(!undone)phDel(p.id)},5200);return}
   if(d.mode){S.mode=d.mode;save();renderRendu();return}
@@ -347,7 +353,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('share' in d){doShare();return}
   if('export' in d){const t=JSON.stringify(S);(await copy(t))?toast('Sauvegarde copiée'):modal(`<h3>Sauvegarde</h3><textarea readonly style="min-height:240px">${esc(t)}</textarea><div class="bar"><button data-close>Fermer</button></div>`);return}
   if('dl' in d){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download=`atelier-deco-${new Date().toLocaleDateString('fr-CA')}.json`;document.body.appendChild(a);a.click();a.remove();toast('Téléchargement lancé (sinon, utilise « Copier la sauvegarde »).')}catch(e){toast('Téléchargement impossible ici : utilise « Copier la sauvegarde ».')}return}
-  if('import' in d){importJSON($('#impTxt').value);return}
+  if('import' in d){importText($('#impTxt').value);return}
   if('cleardemo' in d){const old=S;const id=uid();S={...demo(),demo:false,cur:id,profile:{liked:[],disliked:[],palette:[],avoid:'',budget:1000,mats:[],light:LIGHT[0],level:1,notes:''},inv:[],rooms:[{id,name:'Ma chambre',type:'Chambre',height:250,diag:'',walls:rect(300,300),ops:[],items:[],photo:null,extra:''}]};save();all();go('piece');toast('Exemple effacé',()=>{S=old;save();all()});return}
   if('delroom' in d){if(S.rooms.length<2)return;const i=S.rooms.indexOf(r);S.rooms.splice(i,1);S.cur=S.rooms[0].id;save();all();toast(`« ${r.name} » supprimée`,()=>{S.rooms.splice(i,0,r);S.cur=r.id;save();all()});return}
   if('install' in d&&installEvt){installEvt.prompt();installEvt=null;renderData();return}
@@ -655,12 +661,83 @@ function extraClick2(b,d,r,P){
   if(d.delhist){const i=HIST.findIndex(x=>x.id===d.delhist),h=HIST.splice(i,1)[0];kvSet('hist',HIST);renderHist();toast('Version supprimée',()=>{HIST.splice(i,0,h);kvSet('hist',HIST);renderHist()});return true}
   return false}
 
+/* ---------- Sauvegarde complète hors du téléphone ----------
+   Un seul fichier avec le profil, les pièces, les meubles ET les photos (en base64).
+   Il part par le menu de partage d'Android (Google Drive, Proton Drive, e-mail…) ou se télécharge :
+   l'app ne parle à aucun serveur, la règle de sécurité (CSP) reste inchangée. */
+const BK_FMT='atelier-deco-sauvegarde',PH_KINDS=['room','inv','mood','render'],PH_TYPES=['image/jpeg','image/png','image/webp'];
+const PH_MAX=2000,PH_BYTES=15e6;
+let BK={last:0,every:7,snooze:0,sig:'',first:0},BKF=null;
+async function loadBK(){try{const o=await kvGet('backup');if(obj(o))BK={...BK,
+  last:Number.isFinite(o.last)?o.last:0,every:[0,3,7,14,30].includes(o.every)?o.every:7,snooze:Number.isFinite(o.snooze)?o.snooze:0,
+  sig:typeof o.sig==='string'?o.sig:'',first:Number.isFinite(o.first)?o.first:0}}catch(e){}
+  if(!BK.first){BK.first=Date.now();BK.sig=dataSig();kvSet('backup',BK)}}
+function dataSig(){const{tab,view,sel,cur,...o}=S;let s=JSON.stringify(o)+'|'+[...PH.values()].map(p=>p.id+(p.fav?1:0)+(p.use?1:0)).sort().join(),h=2166136261;
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+'.'+s.length}
+const bkDays=t=>Math.floor((Date.now()-t)/864e5);
+function bkAgo(){if(!BK.last)return'Jamais sauvegardé hors du téléphone.';const n=bkDays(BK.last);return`Dernière sauvegarde complète : ${n<1?'aujourd\'hui':n===1?'hier':`il y a ${n} jours`} (${new Date(BK.last).toLocaleDateString('fr-FR',{dateStyle:'medium'})}).`}
+function bkDue(){if(!S||!BK.every)return false;const now=Date.now();if(now<BK.snooze)return false;if(dataSig()===BK.sig)return false;return now-(BK.last||BK.first)>BK.every*864e5}
+function renderBKBanner(){const el=$('#bkBanner');if(!el)return;const due=bkDue();el.hidden=!due;if(!due)return;
+  el.innerHTML=`<div class="msg w" style="margin:0"><strong>Pense à sauvegarder.</strong> ${esc(bkAgo())} Si Chrome est effacé ou le téléphone perdu, tes pièces et tes photos le seraient aussi.</div><div class="bar" style="margin-top:10px"><button class="pri" data-bkfull>Sauvegarder maintenant</button><button class="ghost" data-bksnooze>Plus tard</button></div>`}
+const blob64=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]||'');f.onerror=()=>rej(f.error);f.readAsDataURL(b)});
+async function buildBackup(){const photos=[];for(const p of PH.values()){try{photos.push({id:p.id,kind:kind(p),room:p.room||null,inv:p.inv||null,date:p.date||0,
+  before:p.before||null,scen:p.scen||null,mode:p.mode||null,fav:!!p.fav,use:!!p.use,type:p.blob.type||'image/jpeg',data:await blob64(p.blob)})}catch(e){}}
+  const o={format:BK_FMT,v:2,date:new Date().toISOString(),state:S,photos};return{text:JSON.stringify(o),n:photos.length}}
+async function offerBackup(){toast('Préparation de la sauvegarde…');let B;try{B=await buildBackup()}catch(e){return toast('La sauvegarde n\'a pas pu être préparée.')}
+  const day=new Date().toLocaleDateString('fr-CA'),mb=(B.text.length/1e6).toLocaleString('fr-FR',{maximumFractionDigits:1});
+  // Chrome Android ne partage pas les .json : le fichier partagé est en .txt (même contenu, réimportable tel quel).
+  BKF={text:B.text,json:`atelier-deco-sauvegarde-${day}.json`,txt:`atelier-deco-sauvegarde-${day}.txt`,sig:dataSig()};
+  const shareOK=(()=>{try{return !!(navigator.canShare&&navigator.canShare({files:[new File(['x'],'x.txt',{type:'text/plain'})]}))}catch(e){return false}})();
+  modal(`<h3>Sauvegarde prête</h3><p class="small">${S.rooms.length} pièce${S.rooms.length>1?'s':''}, ${S.inv.length} meuble${S.inv.length>1?'s':''} au catalogue, ${B.n} photo${B.n>1?'s':''} · ${mb} Mo.</p>
+  <div class="bar">${shareOK?'<button class="pri" data-bkshare>Envoyer vers Drive, e-mail…</button>':''}<button${shareOK?'':' class="pri"'} data-bksave>Télécharger</button><button data-close>Fermer</button></div>
+  <p class="note">${shareOK?'Dans le menu de partage, choisis « Drive » (ou ton cloud) pour la mettre à l\'abri hors du téléphone. ':''}Pour restaurer : onglet Données, « Importer un fichier ».</p>`)}
+function bkDone(){BK.last=Date.now();BK.sig=BKF?BKF.sig:dataSig();BK.snooze=0;kvSet('backup',BK);renderBKBanner();if(S.tab==='donnees')renderData()}
+function cleanPhoto(p,ids){if(!obj(p))return null;const id=typeof p.id==='string'&&/^[\w-]{1,64}$/.test(p.id)?p.id:null;if(!id||!PH_KINDS.includes(p.kind))return null;
+  const ref=v=>typeof v==='string'&&/^[\w-]{1,64}$/.test(v)?v:null;
+  if(!PH_TYPES.includes(p.type)||typeof p.data!=='string'||p.data.length>PH_BYTES*4/3+4||!/^[A-Za-z0-9+/]+={0,2}$/.test(p.data))return null;
+  let bin;try{bin=atob(p.data)}catch(e){return null}
+  const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const magic={'image/jpeg':u[0]===0xFF&&u[1]===0xD8&&u[2]===0xFF,'image/png':u[0]===0x89&&u[1]===0x50&&u[2]===0x4E&&u[3]===0x47,'image/webp':bin.slice(0,4)==='RIFF'&&bin.slice(8,12)==='WEBP'}[p.type];
+  if(!magic)return null;// le contenu doit vraiment être une image du type annoncé
+  const o={id,kind:p.kind,room:ref(p.room),inv:ref(p.inv),date:Number.isFinite(p.date)?p.date:Date.now(),blob:new Blob([u],{type:p.type})};
+  if(o.kind==='inv'?!ids.inv.has(o.inv):!ids.room.has(o.room))return null;// photo rattachée à rien : ignorée
+  if(o.kind==='render'){o.before=ref(p.before);o.scen=ref(p.scen);o.mode=ENUMS.mode.includes(p.mode)?p.mode:null;o.fav=p.fav===true}
+  if(o.kind==='mood')o.use=p.use===true;
+  return o}
+let BKIN=null;
+function readBackup(t){let raw;try{raw=JSON.parse(t)}catch(e){return null}
+  if(!obj(raw)||raw.format!==BK_FMT)return{old:true,state:cleanState(raw)};// ancienne sauvegarde (sans photos)
+  const st=cleanState(raw.state);if(!st)return null;
+  const ids={room:new Set(st.rooms.map(r=>r.id)),inv:new Set(st.inv.map(v=>v.id))};
+  const photos=arr(raw.photos).slice(0,PH_MAX).map(p=>cleanPhoto(p,ids)).filter(Boolean);
+  return{state:st,photos,skipped:arr(raw.photos).length-photos.length,date:typeof raw.date==='string'?raw.date:''}}
+function importText(t){const B=readBackup(t);if(!B||!B.state)return toast('Ce fichier n\'est pas une sauvegarde valide.');
+  if(B.old)return importJSON(t);
+  BKIN=B;const d=Date.parse(B.date),n=B.photos.length;
+  modal(`<h3>Restaurer cette sauvegarde ?</h3><p>${d?`Sauvegarde du ${esc(new Date(d).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'}))}`:'Sauvegarde'} : ${B.state.rooms.length} pièce${B.state.rooms.length>1?'s':''}, ${B.state.inv.length} meuble${B.state.inv.length>1?'s':''} au catalogue, ${n} photo${n>1?'s':''}.</p>
+  <p class="small">Les pièces et le profil actuels sont remplacés, mais d'abord enregistrés dans l'historique des versions. Les photos de la sauvegarde s'ajoutent à celles du téléphone.${B.skipped?` ${B.skipped} élément${B.skipped>1?'s':''} illisible${B.skipped>1?'s':''} ignoré${B.skipped>1?'s':''}.`:''}</p>
+  <div class="bar"><button class="pri" data-bkrestore data-close>Restaurer</button><button data-close>Annuler</button></div>`)}
+async function restoreBackup(){const B=BKIN;BKIN=null;if(!B)return;await pushHist('Avant import d\'une sauvegarde');const old=S;
+  for(const p of B.photos){const o=PH.get(p.id);if(o&&o.url)URL.revokeObjectURL(o.url);await phPut(p);addPhotoMem(p)}
+  S=B.state;S.rooms.forEach(migrateRoom);S.cur=S.rooms.some(r=>r.id===S.cur)?S.cur:S.rooms[0].id;save();all();go('donnees');
+  BK.sig=dataSig();kvSet('backup',BK);renderBKBanner();
+  toast(`Sauvegarde restaurée (${B.photos.length} photo${B.photos.length>1?'s':''})`,()=>{S=old;save();all()})}
+function extraClick3(b,d){
+  if('bkfull' in d){offerBackup();return true}
+  if('bkshare' in d&&BKF){const f=new File([BKF.text],BKF.txt,{type:'text/plain'});navigator.share({files:[f],title:'Sauvegarde Atelier déco'}).then(()=>{bkDone();$('#modal').style.display='none';toast('Sauvegarde envoyée')}).catch(e=>{if(e&&e.name!=='AbortError')toast('Partage impossible : utilise « Télécharger ».')});return true}
+  if('bksave' in d&&BKF){try{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([BKF.text],{type:'application/json'}));a.href=u;a.download=BKF.json;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);bkDone();toast('Téléchargement lancé : pense à copier le fichier sur Drive ou un ordinateur.')}catch(e){toast('Téléchargement impossible ici.')}return true}
+  if('bksnooze' in d){BK.snooze=Date.now()+2*864e5;kvSet('backup',BK);renderBKBanner();toast('Rappel dans 2 jours');return true}
+  if('bkrestore' in d){restoreBackup();return true}
+  return false}
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')renderBKBanner()});
+
 window.__deco={exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S};// accès console pour le débogage
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
-  await loadHist();if(!HIST.length)pushHist('Première version');
+  await loadHist();if(!HIST.length)pushHist('Première version');await loadBK();
   all();go(S.tab||'piece');$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===S.view));
+  renderBKBanner();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

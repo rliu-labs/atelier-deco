@@ -19,7 +19,8 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Lumière, prises, chauffage** : orientation des murs, heures de soleil direct par fenêtre (hiver, mi-saison, été), conseils, distance des meubles électriques aux prises, prises cachées.
 - **Catalogue de meubles** partagé entre pièces et scénarios (à garder, à acheter, idées), recherche et filtres.
 - **Historique des versions** : enregistrement automatique toutes les 5 minutes et versions nommées, restauration réversible.
-- **Données** : tout reste dans le navigateur (IndexedDB), sauvegarde JSON à copier / télécharger / réimporter, installation sur l'écran d'accueil, fonctionnement hors ligne.
+- **Données** : tout reste dans le navigateur (IndexedDB), installation sur l'écran d'accueil, fonctionnement hors ligne.
+- **Sauvegarde hors du téléphone** : un fichier complet (profil, pièces, meubles **et photos**) envoyé par le menu de partage Android vers Google Drive, un autre cloud ou un e-mail, ou téléchargé. Rappel réglable (3 jours à 1 mois, ou jamais) qui n'apparaît que s'il y a eu des changements. À l'import, chaque photo est vérifiée (type, taille, signature d'image réelle) et l'état actuel part d'abord dans l'historique. Aucun serveur, aucune connexion Google dans l'app : la CSP est inchangée.
 
 ## Fichiers
 `index.html` (page et styles), `app.js` (toute la logique), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Archivo copiés localement : l'app ne charge rien depuis un autre site).
