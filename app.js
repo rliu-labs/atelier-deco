@@ -195,7 +195,7 @@ function renderWalls(){const r=room();
   $('#wallCard').innerHTML=`<h3>1. Les murs, au mètre ruban</h3><p class="lead">Mesure chaque mur au ras du sol, de coin à coin, au centimètre. Tourne dans la pièce en partant du coin 1 : le mur A va du coin 1 au coin 2, et ainsi de suite.</p>
   <p class="small" style="margin:0 0 4px">Pièce rectangulaire ? Remplis tout d'un coup :</p><div class="row3" style="margin:0 0 12px;align-items:end"><label class="f" style="margin:0">Longueur<input type="number" inputmode="decimal" id="rl" placeholder="380"></label><label class="f" style="margin:0">Largeur<input type="number" inputmode="decimal" id="rw" placeholder="320"></label><button data-rect>Appliquer</button></div>
   <div class="scroll"><table><thead><tr><th style="width:28px"></th><th style="width:26%">Longueur (cm)</th><th style="width:36%">Puis tourner à</th><th>Repère</th></tr></thead><tbody>${r.walls.map((w,i)=>`<tr><td class="wl">${L(i)}</td><td><input type="number" inputmode="decimal" data-b="room.walls.${i}.len" value="${esc(w.len)}"></td><td><select data-b="room.walls.${i}.turn" data-n>${[[90,'droite 90°'],[-90,'gauche 90°'],[45,'droite 45°'],[-45,'gauche 45°'],[135,'droite 135°'],[-135,'gauche 135°'],[0,'tout droit']].map(([v,t])=>`<option value="${v}"${+w.turn===v?' selected':''}>${t}</option>`).join('')}</select></td><td><input data-b="room.walls.${i}.label" value="${esc(w.label)}" placeholder="ex. mur fenêtre"></td></tr>`).join('')}</tbody></table></div>
-  <div class="bar"><button data-ar class="pri">Mesurer en réalité augmentée</button></div><p class="note">La RA du S24 donne une mesure à quelques centimètres près ; contrôle les cotes importantes au mètre ruban.</p>
+  <div class="bar"><button data-ar class="pri">Mesurer en réalité augmentée</button><button data-pmopen>Mesurer sur une photo</button></div><p class="note">La RA du S24 donne une mesure à quelques centimètres près. Sur une photo, il faut une porte ou une feuille A4 comme repère : l'app propose les cotes, tu les confirmes au mètre ruban.</p>
   <div class="bar"><button data-addwall>Ajouter un mur</button><button data-delwall class="danger"${r.walls.length<=3?' disabled':''}>Retirer le dernier mur</button></div>
   <label class="f" style="margin-top:12px">Contrôle d'équerre (pièce à 4 murs) : diagonale mesurée du coin 1 au coin 3, en cm<input type="number" inputmode="decimal" data-b="room.diag" value="${esc(r.diag||'')}" placeholder="facultatif"></label>`}
 function renderOps(){const r=room();
@@ -223,7 +223,7 @@ function renderBudget(){const P=S.profile;
   <label class="f">Ampleur du changement<select data-b="profile.level" data-n>${LEVEL.map((l,i)=>`<option value="${i}"${+P.level===i?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
   <label class="f">Tes envies et contraintes, en vrac<textarea data-b="profile.notes" placeholder="ex. j'ai un chat, je travaille parfois dans la chambre…">${esc(P.notes)}</textarea></label>`}
 function renderPhotos(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
-  $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
+  $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
 function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
   $('#renduCard').innerHTML=`<h2>Préparer le rendu Gemini</h2><p class="lead">L'app écrit la demande à partir de ton plan coté et de ta fiche de goûts. Gemini fait l'image, gratuitement.</p>
   <div class="chips" role="group" aria-label="Type de rendu">${[['photo','Redécorer ma photo'],['plan3d','Depuis la vue 3D'],['agencement','Idées d\'agencement']].map(([k,t])=>`<button data-mode="${k}" class="chip ${S.mode===k?'on':''}">${t}</button>`).join('')}</div>
@@ -655,7 +655,137 @@ function extraClick2(b,d,r,P){
   if(d.delhist){const i=HIST.findIndex(x=>x.id===d.delhist),h=HIST.splice(i,1)[0];kvSet('hist',HIST);renderHist();toast('Version supprimée',()=>{HIST.splice(i,0,h);kvSet('hist',HIST);renderHist()});return true}
   return false}
 
-window.__deco={exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S};// accès console pour le débogage
+/* ---------- Mesurer sur une photo : calibration par un objet de taille connue ----------
+   Un rectangle connu (porte, feuille A4…) dont on touche les 4 coins donne la transformation
+   photo → plan réel (homographie). Toute cote prise dans ce même plan (le mur de la porte,
+   le sol où est posée la feuille) en découle ; l'incertitude est estimée en simulant de
+   petites erreurs de pointage. Les cotes proposées sont ensuite à confirmer au mètre ruban. */
+const PMREF=[['porte83','Porte standard : vantail 83 × 204 cm',83,204,'mur'],['porte73','Porte étroite : vantail 73 × 204 cm',73,204,'mur'],['porte93','Porte large : vantail 93 × 204 cm',93,204,'mur'],['a4','Feuille A4 : 21 × 29,7 cm (cotes courtes)',21,29.7,'sol'],['a3','Feuille A3 : 29,7 × 42 cm',29.7,42,'sol'],['dalle','Tapis, carreau ou dalle au sol (côtés à saisir)',160,230,'sol'],['libre','Autre rectangle connu (à saisir)',100,100,'mur']];
+const PMCOL=['#ff7a1a','#12a150','#e0337a','#8a4be0','#0f9bb5','#c98a12','#d23c3c'];
+let PM=null;
+function pmSolve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-12)return null;[M[c],M[p]]=[M[p],M[c]];for(let r=0;r<n;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[n]/r[i])}
+// Homographie src → dst (4 couples), coordonnées photo normalisées pour la stabilité numérique.
+function pmHomog(src,dst){const cx=src.reduce((s,p)=>s+p[0],0)/4,cy=src.reduce((s,p)=>s+p[1],0)/4,k=Math.SQRT2/(src.reduce((s,p)=>s+Math.hypot(p[0]-cx,p[1]-cy),0)/4||1),A=[],b=[];
+  src.forEach(([X,Y],i)=>{const x=(X-cx)*k,y=(Y-cy)*k,[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)});
+  const h=pmSolve(A,b);if(!h)return null;
+  // Au centre de la référence le dénominateur vaut 1 : un point où il devient négatif est au-delà de l'horizon du plan.
+  return([X,Y])=>{const x=(X-cx)*k,y=(Y-cy)*k,w=h[6]*x+h[7]*y+1;return w<=1e-6?null:[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]}}
+// Remet les 4 coins dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche ; null si le quadrilatère n'est pas convexe.
+function pmOrder(pts){if(pts.length!==4)return null;const cx=pts.reduce((s,p)=>s+p[0],0)/4,cy=pts.reduce((s,p)=>s+p[1],0)/4,o=[...pts].sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx));
+  let i0=0;o.forEach((p,i)=>{if(p[0]+p[1]<o[i0][0]+o[i0][1])i0=i});const q=[0,1,2,3].map(i=>o[(i0+i)%4]);
+  let sg=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1e-6)return null;if(!sg)sg=Math.sign(z);else if(Math.sign(z)!==sg)return null}return q}
+function pmDims(){const R=PM.ref,w=+R.w,h=+R.h;return R.swap?[h,w]:[w,h]}
+function pmMapFor(pts){const q=pmOrder(pts),[w,h]=pmDims();if(!q||!(w>0&&h>0))return null;return pmHomog(q,[[0,0],[w,0],[w,h],[0,h]])}
+function pmRand(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+function pmDist(f,a,b){const A=f(a),B=f(b);return A&&B?Math.hypot(A[0]-B[0],A[1]-B[1]):NaN}
+// Mesure d'un segment : valeur, incertitude (≈ 95 %, simulation d'erreurs de pointage) et alertes.
+function pmMeasure(l){const f=pmMapFor(PM.pts);if(!f||!l.b)return null;const v=pmDist(f,l.a,l.b);if(!Number.isFinite(v))return{bad:true};
+  const im=PM.img,sig=Math.max(1,.0008*Math.max(im.naturalWidth,im.naturalHeight)),rnd=pmRand(7),g=()=>{const u=rnd()||1e-9,w=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*w)*sig},J=p=>[p[0]+g(),p[1]+g()],vals=[];
+  for(let k=0;k<160;k++){const fk=pmMapFor(PM.pts.map(J));if(!fk)continue;const x=pmDist(fk,J(l.a),J(l.b));if(Number.isFinite(x))vals.push(x)}
+  vals.sort((x,y)=>x-y);const q=f=>vals[Math.min(vals.length-1,Math.floor(f*vals.length))]??v,e=Math.max(1,Math.ceil((q(.975)-q(.025))/2)),[w,h]=pmDims();// intervalle à 95 %
+  return{v,e,far:v>6*Math.max(w,h),rel:e/v}}
+function pmTargets(r){const W=r.walls.map((w,i)=>({k:'w'+i,t:`Mur ${L(i)}${w.label?' · '+w.label:''}`,cur:+w.len||0,pl:'tous'}));
+  const O=[];r.ops.forEach(o=>{const n=`${OPS[o.type][0]} (mur ${L(o.wall)})`;O.push({k:`o:${o.id}|width`,t:`${n} : largeur`,cur:+o.width||0,pl:'mur'},{k:`o:${o.id}|height`,t:`${n} : hauteur`,cur:+o.height||0,pl:'mur'},{k:`o:${o.id}|offset`,t:`${n} : distance au coin ${o.wall+1}`,cur:+o.offset||0,pl:'mur'},{k:`o:${o.id}|sill`,t:`${n} : hauteur depuis le sol`,cur:+o.sill||0,pl:'mur'})});
+  return[...W,{k:'h',t:'Hauteur sous plafond',cur:+r.height||0,pl:'mur'},...(r.walls.length===4?[{k:'d',t:'Diagonale coin 1 → 3',cur:+r.diag||0,pl:'sol'}]:[]),...O]}
+const pmRoom=()=>S.rooms.find(x=>x.id===PM.p.room)||room();
+function pmSet(r,t,v){if(t[0]==='w'){const w=r.walls[+t.slice(1)];if(w)w.len=v}else if(t==='h')r.height=v;else if(t==='d')r.diag=v;else if(t.startsWith('o:')){const[id,f]=t.slice(2).split('|'),o=r.ops.find(x=>x.id===id);if(o&&['width','height','offset','sill'].includes(f))o[f]=v}}
+let pmSaveT=null;function pmPersist(){clearTimeout(pmSaveT);pmSaveT=setTimeout(()=>{if(!PM)return;PM.p.pm={ref:PM.ref,pts:PM.pts,lines:PM.lines};phPut(PM.p)},300)}
+
+async function pmOpen(id){const p=PH.get(id);if(!p)return toast('Photo introuvable.');let img;try{img=await blobImg(p.blob)}catch(e){return toast('Impossible d\'ouvrir cette photo.')}
+  const sv=p.pm||{},ref=sv.ref&&PMREF.some(x=>x[0]===sv.ref.k)?sv.ref:{k:'porte83',w:83,h:204,swap:false,pl:'mur'};
+  PM={p,img,step:sv.lines&&sv.lines.length&&sv.pts&&sv.pts.length===4?'mes':'ref',ref,pts:sv.pts||[],lines:(sv.lines||[]).map(l=>({...l})),sel:null,view:null,ptr:new Map(),act:null};
+  const el=$('#pm');el.hidden=false;document.body.style.overflow='hidden';$('#modal').style.display='none';pmPanel();pmResize();el.querySelector('[data-pmclose]').focus()}
+function pmClose(){if(!PM)return;pmPersist();$('#pm').hidden=true;document.body.style.overflow='';PM=null}
+function pmResize(){if(!PM)return;const wr=$('#pmWrap'),cv=$('#pmCv'),dpr=devicePixelRatio||1,W=wr.clientWidth,H=wr.clientHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  const im=PM.img,s=Math.min(W/im.naturalWidth,H/im.naturalHeight);const V=PM.view;if(!V||Math.abs(V.s-V.s0)<1e-9)PM.view={s,ox:(W-im.naturalWidth*s)/2,oy:(H-im.naturalHeight*s)/2,W,H,s0:s};// photo entière : on recadre
+  else{V.ox+=(W-V.W)/2;V.oy+=(H-V.H)/2;V.W=W;V.H=H;V.s0=s}pmDraw()}
+const pmTo=([x,y])=>[PM.view.ox+x*PM.view.s,PM.view.oy+y*PM.view.s],pmFrom=(X,Y)=>[(X-PM.view.ox)/PM.view.s,(Y-PM.view.oy)/PM.view.s];
+function pmDot(c,[X,Y],col,sel){c.beginPath();c.arc(X,Y,sel?9:7,0,7);c.fillStyle=col;c.fill();c.lineWidth=2.5;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(X,Y,1.5,0,7);c.fillStyle='#fff';c.fill()}
+function pmLabel(c,X,Y,t,col){c.font='600 14px Inter,system-ui,sans-serif';const w=c.measureText(t).width+14;c.fillStyle='rgba(20,26,28,.85)';c.beginPath();c.roundRect(X-w/2,Y-13,w,26,7);c.fill();c.fillStyle=col;c.fillRect(X-w/2,Y-13,4,26);c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(t,X+2,Y+1)}
+function pmDraw(){if(!PM)return;const cv=$('#pmCv'),c=cv.getContext('2d'),dpr=devicePixelRatio||1,V=PM.view,im=PM.img;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#111';c.fillRect(0,0,V.W,V.H);
+  c.drawImage(im,V.ox,V.oy,im.naturalWidth*V.s,im.naturalHeight*V.s);
+  const q=pmOrder(PM.pts),P=(q||PM.pts).map(pmTo),acc='#2f5bea';
+  if(P.length>1){c.beginPath();P.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(q)c.closePath();c.fillStyle='rgba(47,91,234,.18)';if(q)c.fill();c.lineWidth=2.5;c.strokeStyle=acc;c.stroke()}
+  if(q){const[w,h]=pmDims(),m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],a=m(P[0],P[1]),b=m(P[1],P[2]);pmLabel(c,a[0],a[1]-16,`${String(w).replace('.',',')} cm`,acc);pmLabel(c,b[0]+(b[0]>V.W-60?-40:40),b[1],`${String(h).replace('.',',')} cm`,acc)}
+  PM.pts.forEach((p,i)=>pmDot(c,pmTo(p),acc,PM.step==='ref'&&PM.act&&PM.act.pt&&PM.act.pt.ref===i));
+  if(PM.step!=='ref')PM.lines.forEach((l,i)=>{const col=PMCOL[i%PMCOL.length],A=pmTo(l.a);if(l.b){const B=pmTo(l.b);c.beginPath();c.moveTo(...A);c.lineTo(...B);c.lineWidth=3;c.strokeStyle='#fff';c.stroke();c.lineWidth=2;c.strokeStyle=col;c.stroke();pmDot(c,B,col);const M=pmMeasure(l);pmLabel(c,(A[0]+B[0])/2,(A[1]+B[1])/2-18,M&&!M.bad?`${fmt(M.v)} cm`:'hors du plan',col)}pmDot(c,A,col)});
+  const L0=$('#pmLoupe'),a=PM.act;if(a&&a.pt&&a.moved){const p=a.pt.get(),lz=L0,z=4,R=65,lc=lz.getContext('2d');lz.width=lz.height=Math.round(2*R*dpr);lz.style.width=lz.style.height=2*R+'px';lz.style.left=(a.x<V.W/2?V.W-2*R-14:14)+'px';lz.hidden=false;
+    lc.setTransform(dpr,0,0,dpr,0,0);lc.fillStyle='#111';lc.fillRect(0,0,2*R,2*R);const k=z*V.s;    lc.drawImage(im,p[0]-R/k,p[1]-R/k,2*R/k,2*R/k,0,0,2*R,2*R);lc.strokeStyle='#ff2d55';lc.lineWidth=1.5;lc.beginPath();lc.moveTo(R,R-16);lc.lineTo(R,R-4);lc.moveTo(R,R+4);lc.lineTo(R,R+16);lc.moveTo(R-16,R);lc.lineTo(R-4,R);lc.moveTo(R+4,R);lc.lineTo(R+16,R);lc.stroke()}else L0.hidden=true}
+function pmHit(X,Y){const near=(p)=>{const[x,y]=pmTo(p);return Math.hypot(x-X,y-Y)<24};
+  if(PM.step==='ref'){for(let i=PM.pts.length-1;i>=0;i--)if(near(PM.pts[i]))return{ref:i,get:()=>PM.pts[i],set:v=>{PM.pts[i]=v}}}
+  if(PM.step==='mes')for(let i=PM.lines.length-1;i>=0;i--){const l=PM.lines[i];for(const e of['b','a'])if(l[e]&&near(l[e]))return{line:i,get:()=>l[e],set:v=>{l[e]=v}}}return null}
+// Cote proposée par défaut : un trait vertical sur un mur = hauteur sous plafond, sinon le premier mur pas encore mesuré.
+function pmGuess(l){const r=pmRoom(),used=new Set(PM.lines.filter(x=>x!==l).map(x=>x.t)),walls=r.walls.map((w,i)=>'w'+i),vert=Math.abs(l.b[1]-l.a[1])>1.5*Math.abs(l.b[0]-l.a[0]);
+  const pref=PM.ref.pl==='mur'?(vert?['h']:walls):[...walls,...(r.walls.length===4?['d']:[])];return pref.find(k=>!used.has(k))||'x'}
+function pmTap(X,Y,snap){const im=PM.img,p=snap?[...snap]:pmFrom(X,Y);if(p[0]<0||p[1]<0||p[0]>im.naturalWidth||p[1]>im.naturalHeight)return;
+  if(PM.step==='ref'){if(PM.pts.length>=4)return toast('Les 4 coins sont posés : fais-les glisser pour les ajuster, ou « Recommencer ».');PM.pts.push(p)}
+  else if(PM.step==='mes'){const o=PM.lines.find(l=>!l.b);if(o){o.b=p;o.t=pmGuess(o)}else PM.lines.push({id:uid(),a:p,b:null,t:'x',ok:false,v:''})}
+  else return;pmPersist();pmDraw();pmPanel()}
+function pmPtrDown(e){if(!PM)return;const wr=$('#pmWrap'),bx=wr.getBoundingClientRect(),X=e.clientX-bx.left,Y=e.clientY-bx.top;wr.setPointerCapture(e.pointerId);PM.ptr.set(e.pointerId,[X,Y]);
+  if(PM.ptr.size===2){const[[x1,y1],[x2,y2]]=[...PM.ptr.values()];PM.act={pinch:true,d0:Math.hypot(x2-x1,y2-y1)||1,m:pmFrom((x1+x2)/2,(y1+y2)/2),s0:PM.view.s};$('#pmLoupe').hidden=true;return}
+  const h=pmHit(X,Y);PM.act={pt:h,x0:X,y0:Y,x:X,y:Y,t0:Date.now(),moved:false,start:h?[...h.get()]:null,ox:PM.view.ox,oy:PM.view.oy};e.preventDefault()}
+function pmPtrMove(e){if(!PM||!PM.ptr.has(e.pointerId))return;const bx=$('#pmWrap').getBoundingClientRect(),X=e.clientX-bx.left,Y=e.clientY-bx.top;PM.ptr.set(e.pointerId,[X,Y]);const a=PM.act,V=PM.view;if(!a)return;
+  if(a.pinch){if(PM.ptr.size<2)return;const[[x1,y1],[x2,y2]]=[...PM.ptr.values()];V.s=Math.min(V.s0*12,Math.max(V.s0*.8,a.s0*Math.hypot(x2-x1,y2-y1)/a.d0));V.ox=(x1+x2)/2-a.m[0]*V.s;V.oy=(y1+y2)/2-a.m[1]*V.s;pmDraw();return}
+  a.x=X;a.y=Y;if(!a.moved&&Math.hypot(X-a.x0,Y-a.y0)>6)a.moved=true;if(!a.moved)return;
+  if(a.pt){const f=.5/V.s;a.pt.set([a.start[0]+(X-a.x0)*f,a.start[1]+(Y-a.y0)*f])}// le point suit le doigt à mi-vitesse : plus de précision
+  else{V.ox=a.ox+X-a.x0;V.oy=a.oy+Y-a.y0}pmDraw()}
+function pmPtrUp(e){if(!PM)return;PM.ptr.delete(e.pointerId);const a=PM.act;if(a&&a.pinch){if(PM.ptr.size===0)PM.act=null;return}PM.act=null;$('#pmLoupe').hidden=true;
+  if(!a)return;if(!a.moved&&Date.now()-a.t0<600){if(a.pt&&a.pt.line!=null){const[X,Y]=pmTo(a.pt.get());pmTap(X,Y,a.pt.get())}else if(!a.pt)pmTap(a.x0,a.y0);return}if(a.pt){pmPersist();pmPanel()}pmDraw()}
+function pmWheel(e){if(!PM)return;e.preventDefault();const bx=$('#pmWrap').getBoundingClientRect(),X=e.clientX-bx.left,Y=e.clientY-bx.top,V=PM.view,m=pmFrom(X,Y);V.s=Math.min(V.s0*12,Math.max(V.s0*.8,V.s*Math.exp(-e.deltaY*.0015)));V.ox=X-m[0]*V.s;V.oy=Y-m[1]*V.s;pmDraw()}
+function pmZoom(f){const V=PM.view,m=pmFrom(V.W/2,V.H/2);V.s=Math.min(V.s0*12,Math.max(V.s0*.8,V.s*f));if(f===0){V.s=V.s0}V.ox=V.W/2-m[0]*V.s;V.oy=V.H/2-m[1]*V.s;if(f===0){const im=PM.img;V.ox=(V.W-im.naturalWidth*V.s)/2;V.oy=(V.H-im.naturalHeight*V.s)/2}pmDraw()}
+const cm=v=>`${fmt(v)} cm`;
+function pmPanel(){if(!PM)return;const st=PM.step,R=PM.ref,r=pmRoom(),T=pmTargets(r),q=pmOrder(PM.pts),tl=$('#pmTitle'),tx=$('#pmTxt'),el=$('#pmPanel');
+  if(st==='ref'){const n=PM.pts.length,door=R.k.startsWith('porte');tl.textContent='1. La référence';
+    tx.textContent=n<4?`Touche les 4 coins ${door?'de la porte (le vantail, pas l\'encadrement)':'de l\'objet de référence'} : ${n} / 4.`:q?'Ajuste les coins en les faisant glisser (une loupe apparaît), puis valide.':'Les 4 coins se croisent : déplace-les pour former un rectangle vu en perspective.';
+    el.innerHTML=`<label class="f">Objet de taille connue sur la photo<select id="pmRef">${PMREF.map(([k,t])=>`<option value="${k}"${k===R.k?' selected':''}>${esc(t)}</option>`).join('')}</select></label>
+    <div class="row3" style="align-items:end"><label class="f" style="margin:0">Côté haut (cm)<input type="number" inputmode="decimal" id="pmW" value="${esc(pmDims()[0])}"></label><label class="f" style="margin:0">Côté droit (cm)<input type="number" inputmode="decimal" id="pmH" value="${esc(pmDims()[1])}"></label><button data-pmswap${q?'':' disabled'}>Inverser</button></div>
+    <label class="f" style="margin-top:10px">La référence est<select id="pmPl"><option value="mur"${R.pl==='mur'?' selected':''}>contre un mur (on mesurera ce mur)</option><option value="sol"${R.pl==='sol'?' selected':''}>posée à plat au sol (on mesurera le sol)</option></select></label>
+    <p class="note">${R.pl==='sol'?'Feuille bien à plat, à peu près au milieu de la zone à mesurer. Plus la référence est grande, plus la mesure est juste.':'Une porte de la pièce est la meilleure référence : elle est grande et sur le mur à mesurer. Si tu connais ses vraies dimensions, saisis-les ci-dessus.'} Seules les cotes situées dans le même plan que la référence seront justes.</p>
+    ${q&&Math.max(...q.map((p,i)=>Math.hypot(p[0]-q[(i+1)%4][0],p[1]-q[(i+1)%4][1])))<.12*Math.max(PM.img.naturalWidth,PM.img.naturalHeight)?'<div class="msg w">La référence est petite sur la photo : les longues cotes seront très imprécises (regarde le ± à l\'étape suivante). Rapproche-toi, ou prends une référence plus grande, une porte par exemple.</div>':''}
+    <div class="bar"><button data-pmreset${n?'':' disabled'}>Recommencer</button><button class="pri" data-pmgo="mes"${q?'':' disabled'}>Valider la référence</button></div>`}
+  else if(st==='mes'){tl.textContent='2. Les mesures';const open=PM.lines.find(l=>!l.b);
+    tx.textContent=open?'Touche le second point.':R.pl==='sol'?'Touche deux points au ras du sol : par exemple les deux coins d\'un mur, là où il touche le sol.':'Touche deux points sur le mur de la référence : les deux coins du mur, ou le sol et le plafond pour la hauteur.';
+    el.innerHTML=`${PM.lines.map((l,i)=>{const M=pmMeasure(l),tg=T.find(t=>t.k===l.t),bad=tg&&tg.pl!=='tous'&&tg.pl!==R.pl;return`<div class="item" style="${PM.sel===l.id?'border-color:var(--acc)':''}"><div class="top"><span style="width:14px;height:14px;border-radius:50%;background:${PMCOL[i%PMCOL.length]};flex:none"></span><strong style="flex:1;font-variant-numeric:tabular-nums">${!l.b?'Touche le second point…':M&&!M.bad?`≈ ${cm(M.v)} <span class="small">(± ${fmt(M.e)} cm)</span>`:'Point hors du plan de référence'}</strong><button class="ghost danger" data-pmdel="${esc(l.id)}" aria-label="Supprimer cette mesure">Suppr.</button></div>
+      <label class="f" style="margin:0">Cette cote, c'est<select data-pmt="${esc(l.id)}"><option value="x">Juste mesurer</option>${T.map(t=>`<option value="${esc(t.k)}"${t.k===l.t?' selected':''}>${esc(t.t)}${t.cur?` (actuel ${cm(t.cur)})`:''}</option>`).join('')}</select></label>
+      ${M&&M.far?'<div class="msg w">Loin de la référence : précision faible, vérifie au mètre ruban.</div>':''}${bad?`<div class="msg w">Cette cote n'est pas dans le plan de la référence (${R.pl==='sol'?'posée au sol':'contre un mur'}) : le résultat sera faux.</div>`:''}</div>`}).join('')||'<p class="small">Aucune mesure pour l\'instant.</p>'}
+    <div class="bar"><button data-pmgo="ref">← Référence</button><button class="pri" data-pmgo="ok"${PM.lines.some(l=>l.b&&l.t!=='x')?'':' disabled'}>Confirmer au mètre ruban →</button></div>`}
+  else{tl.textContent='3. Confirmer au mètre ruban';tx.textContent='La photo donne une estimation. Contrôle chaque cote au mètre ruban, corrige le chiffre si besoin, coche, puis applique.';
+    const L2=PM.lines.filter(l=>l.b&&l.t!=='x');
+    el.innerHTML=`${L2.map(l=>{const M=pmMeasure(l),tg=T.find(t=>t.k===l.t);if(!tg)return'';const est=M&&!M.bad?Math.round(M.v):'';if(l.v===''||l.v==null)l.v=est;return`<div class="item"><strong>${esc(tg.t)}</strong><div class="small">Photo : ${est!==''?`≈ ${cm(est)} (± ${fmt(M.e)})`:'illisible'}${tg.cur?` · plan actuel : ${cm(tg.cur)}`:''}</div>
+      <div class="row" style="align-items:center;margin-top:6px"><label class="f" style="margin:0">Cote retenue (cm)<input type="number" inputmode="decimal" data-pmv="${esc(l.id)}" value="${esc(l.v)}"></label><label class="small" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" data-pmok="${esc(l.id)}"${l.ok?' checked':''} style="width:22px;height:22px;min-height:0;accent-color:var(--acc)">Vérifiée au mètre ruban</label></div></div>`}).join('')}
+    <p class="note">Une cote non cochée est appliquée quand même, mais reste à vérifier : la photo peut se tromper de quelques centimètres, plus si la référence est petite ou loin.</p>
+    <div class="bar"><button data-pmgo="mes">← Mesures</button><button class="pri" data-pmapply>Appliquer au plan</button></div>`}}
+function pmApply(){const r=pmRoom(),old=JSON.stringify({w:r.walls,h:r.height,d:r.diag,o:r.ops}),L2=PM.lines.filter(l=>l.b&&l.t!=='x'&&+l.v>0);if(!L2.length)return toast('Aucune cote à appliquer.');
+  L2.forEach(l=>pmSet(r,l.t,Math.round(+l.v)));const nv=L2.filter(l=>!l.ok).length;pmPersist();pmClose();save();renderRoom();renderWalls();renderOps();S.view==='3d'&&S.tab==='piece'?show3D():drawPlan();
+  toast(`${L2.length} cote${L2.length>1?'s':''} appliquée${L2.length>1?'s':''}${nv?` · ${nv} encore à vérifier au mètre`:''}`,()=>{const o=JSON.parse(old);r.walls=o.w;r.height=o.h;r.diag=o.d;r.ops=o.o;save();renderRoom();renderWalls();renderOps();drawPlan()})}
+function pmChoose(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
+  modal(`<h3>Mesurer sur une photo</h3><p class="small">Il faut sur la photo un objet de taille connue : une porte de la pièce (pour mesurer son mur et la hauteur sous plafond) ou un tapis de dimensions connues posé au sol (pour la longueur des murs). Une feuille A4 ne suffit que pour des cotes courtes. Photo prise avec l'objectif ×1, sans zoom.</p>
+  ${list.length?`<div class="grid">${list.map(p=>`<div class="ph"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${p.pm&&p.pm.lines&&p.pm.lines.length?'<span class="tag">Déjà mesurée</span>':''}<div class="bar"><button data-pmphoto="${esc(p.id)}">Mesurer</button></div></div>`).join('')}</div>`:''}
+  <div class="bar"><label class="btn pri">Prendre une photo<input type="file" accept="image/*" capture="environment" data-pmnew></label><label class="btn">Depuis la galerie<input type="file" accept="image/*" data-pmnew></label><button data-close>Fermer</button></div>`)}
+$('#pmWrap').addEventListener('pointerdown',pmPtrDown);$('#pmWrap').addEventListener('pointermove',pmPtrMove);['pointerup','pointercancel'].forEach(t=>$('#pmWrap').addEventListener(t,pmPtrUp));$('#pmWrap').addEventListener('wheel',pmWheel,{passive:false});
+new ResizeObserver(()=>{if(PM)pmResize()}).observe($('#pmWrap'));// le panneau du bas change de hauteur selon l'étape
+addEventListener('keydown',e=>{if(PM&&e.key==='Escape')pmClose()});
+$('#pm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!PM)return;e.stopPropagation();const d=b.dataset;
+  if('pmclose' in d)return pmClose();
+  if(d.pmzoom)return pmZoom(+d.pmzoom);
+  if(d.pmgo){PM.step=d.pmgo;pmPersist();pmDraw();pmPanel();return}
+  if('pmswap' in d){PM.ref.swap=!PM.ref.swap;pmPersist();pmDraw();pmPanel();return}
+  if('pmreset' in d){const old=PM.pts;PM.pts=[];pmPersist();pmDraw();pmPanel();toast('Coins effacés',()=>{if(PM){PM.pts=old;pmPersist();pmDraw();pmPanel()}});return}
+  if(d.pmdel){const i=PM.lines.findIndex(l=>l.id===d.pmdel);if(i>=0)PM.lines.splice(i,1);pmPersist();pmDraw();pmPanel();return}
+  if('pmapply' in d)return pmApply()});
+$('#pm').addEventListener('change',e=>{if(!PM)return;const el=e.target;
+  if(el.id==='pmRef'){const x=PMREF.find(z=>z[0]===el.value);PM.ref={k:x[0],w:x[2],h:x[3],swap:false,pl:x[4]};pmPersist();pmDraw();pmPanel();return}
+  if(el.id==='pmW'||el.id==='pmH'){pmPanel();return}
+  if(el.id==='pmPl'){PM.ref.pl=el.value;pmPersist();pmPanel();return}
+  if(el.dataset.pmt){const l=PM.lines.find(x=>x.id===el.dataset.pmt);if(l){l.t=el.value;l.v='';if(l.t!=='x')PM.lines.forEach(x=>{if(x!==l&&x.t===l.t){x.t='x';x.v=''}})}pmPersist();pmPanel();return}
+  if(el.dataset.pmok){const l=PM.lines.find(x=>x.id===el.dataset.pmok);if(l)l.ok=el.checked;pmPersist();return}});
+$('#pm').addEventListener('input',e=>{if(!PM)return;const el=e.target;
+  if(el.id==='pmW'||el.id==='pmH'){const v=+el.value;if(!(v>0))return;const i=(el.id==='pmW')!==!!PM.ref.swap?'w':'h';PM.ref[i]=v;pmPersist();pmDraw();return}
+  if(el.dataset.pmv){const l=PM.lines.find(x=>x.id===el.dataset.pmv);if(l)l.v=el.value===''?'':+el.value;pmPersist()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pmphoto],[data-pmopen]');if(!b)return;if(b.dataset.pmphoto)pmOpen(b.dataset.pmphoto);else pmChoose()});
+document.addEventListener('change',async e=>{const el=e.target;if(!el.matches||!el.matches('[data-pmnew]'))return;const f=el.files[0];el.value='';if(!f)return;const a=await addPhotos([f],room().id,null);if(a&&a[0])pmOpen(a[0].id)});
+
+window.__deco={exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure};// accès console pour le débogage
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}

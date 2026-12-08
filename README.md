@@ -14,6 +14,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Moodboard** par pièce, images jointes au partage Gemini ; **palette extraite** d'une photo d'inspiration.
 - **Rendus** : galerie des images reçues de Gemini, favoris, comparaison avant / après au curseur.
 - **Mesure en réalité augmentée** (WebXR / ARCore, Chrome Android, depuis l'adresse GitHub Pages) : deux points visés, la cote remplit le mur, la hauteur ou la diagonale ; repli sur la saisie manuelle si la RA est indisponible.
+- **Mesurer sur une photo** (gratuit, sans clé API, rien ne sort du téléphone) : on touche les 4 coins d'un objet de taille connue (porte 83 × 204, tapis, feuille A4…), l'app en déduit la perspective et propose les cotes prises dans le même plan (longueur du mur de la porte, hauteur sous plafond, ouvertures) avec leur marge d'erreur. Loupe pour placer les points, zoom à deux doigts. Les cotes sont ensuite à confirmer au mètre ruban avant d'être appliquées au plan (annulable).
 - **Export du plan** : image PNG avec légende, ou PDF A4 paysage à l'échelle (1:20 à 1:300, barre de 1 m pour contrôler l'impression).
 - **Plan de déménagement** : ordre des déplacements pour passer d'un scénario à un autre, meubles à mettre de côté, « à deux » pour les gros meubles, numéros sur le plan.
 - **Lumière, prises, chauffage** : orientation des murs, heures de soleil direct par fenêtre (hiver, mi-saison, été), conseils, distance des meubles électriques aux prises, prises cachées.
