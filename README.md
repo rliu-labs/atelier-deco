@@ -4,6 +4,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 
 ## Ce qu'elle fait
 - **Pièce** : saisie guidée des murs au mètre ruban (rectangle en un geste ou mur par mur avec angles), contrôle de fermeture du contour et contrôle d'équerre par la diagonale, portes / fenêtres / porte-fenêtres / radiateurs / prises cotés depuis un coin, plan 2D coté avec meubles déplaçables au doigt, vue 3D (three.js) orientable.
+- **Plan de l'appartement** (vue « Appartement ») : les pièces sont reliées par leurs portes communes ; la pièce voisine se cale toute seule de l'autre côté de la cloison (épaisseur réglable), le plan suit les cotes modifiées, on fait glisser ou tourner un groupe de pièces, contrôle des portes qui ne tombent pas face à face et des pièces qui se chevauchent, export en image avec la liste des pièces. Le prompt Gemini indique avec quelles pièces la pièce communique.
 - **Goûts** : styles aimés / à éviter, matières, palette (avec noms de couleurs), budget, lumière, ampleur du changement, envies libres, inventaire des meubles à garder (dimensions + photo).
 - **Photos** : prise de vue ou import, compression à 2048 px, stockage dans le téléphone, choix de la photo de référence.
 - **Rendu** : prompt Gemini construit depuis le plan coté et la fiche de goûts, en 3 modes (redécorer la photo, rendu depuis la vue 3D, idées d'agencement cotées). Copie + partage Android vers l'app Gemini avec l'image.
