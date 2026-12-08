@@ -27,7 +27,7 @@ function demo(){
      ops:[{id:uid(),type:'fenetre',wall:0,offset:120,width:140,height:135,sill:90},{id:uid(),type:'radiateur',wall:0,offset:150,width:80,height:60,sill:15},{id:uid(),type:'porte',wall:2,offset:40,width:83,height:204,sill:0},{id:uid(),type:'prise',wall:1,offset:30,width:8,height:8,sill:30}],
      items:[{id:uid(),inv:bed,name:'Lit',w:160,d:200,h:45,x:100,y:235,rot:90},{id:uid(),inv:com,name:'Commode',w:100,d:45,h:80,x:355,y:115,rot:90}],
      photo:null,extra:''}],
-   mode:'photo'};
+   apt:{wall:10,pos:{},links:[]},mode:'photo'};
 }
 /* ---------- Validation des données (import, restauration, chargement) ----------
    Une sauvegarde est un fichier que l'on peut modifier à la main : on n'en garde que
@@ -35,7 +35,7 @@ function demo(){
 const NUMK=new Set(['x','y','w','d','h','rot','height','diag','len','turn','offset','width','sill','budget','level','passage','qty','price','wall','north','v']);
 const BOOLK=new Set(['test','bought','fav','use','demo']);
 const IDK=new Set(['id','cur','sel','scen','inv','shop','photo','before']);
-const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d'],mode:['photo','plan3d','agencement']};
+const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement']};
 const BADK=new Set(['__proto__','constructor','prototype']);
 function cleanVal(v,k){
   if(v===null||v===undefined)return null;
@@ -70,6 +70,7 @@ function cleanState(raw){
     return r});
   if(!o.rooms.length||!obj(o.profile))return null;
   if(o.fit!=null&&!obj(o.fit))o.fit=null;
+  o.apt=cleanApt(o.apt,o.rooms);
   return o;
 }
 let S=null;
@@ -127,7 +128,7 @@ function planSVG(r,opt={}){
   if(r.north!==''&&r.north!=null&&W[0]){const na=Math.atan2(-W[0].ny,-W[0].nx)-(+r.north)*Math.PI/180,cx=x0+vw-fs*1.7,cy=y0+fs*1.7,ux=Math.cos(na),uy=Math.sin(na);s+=`<circle cx="${cx}" cy="${cy}" r="${fs*1.4}" fill="#fbfaf6" stroke="#1f2a2e" stroke-width="1.5"/><line x1="${cx-ux*fs*.9}" y1="${cy-uy*fs*.9}" x2="${cx+ux*fs*.35}" y2="${cy+uy*fs*.35}" stroke="#b4441f" stroke-width="${fs*.2}" stroke-linecap="round"/><text x="${cx+ux*fs*.85}" y="${cy+uy*fs*.85}" font-size="${fs*.7}" font-weight="700" fill="#b4441f" text-anchor="middle" dominant-baseline="central">N</text>`}
   return s+'</svg>';
 }
-function drawPlan(){const r=room();$('#planBox').innerHTML=planSVG(r);renderChecks();renderSun();renderSelBar();$('#roomSum').textContent=summary(r)}
+function drawPlan(){if(S.view==='apt')return drawApt();const r=room();$('#planBox').innerHTML=planSVG(r);renderChecks();renderSun();renderSelBar();$('#roomSum').textContent=summary(r)}
 function summary(r){const a=Math.abs(area(poly(r)))/1e4;return `${r.type} · ${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m² · plafond ${fmt(r.height)} cm`}
 function renderChecks(){const r=room(),g=gap(r),out=[];
   if(g>2)out.push(`<div class="msg w">Le plan ne se referme pas : il manque ${fmt(g)} cm (tirets rouges). Vérifie une longueur ou un angle.</div>`);
@@ -170,7 +171,7 @@ function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color(
 const cam3={yaw:.7,pitch:.75,dist:0};let V=null;
 function place(cam,B,walls){const d=cam3.dist||B.rad*1.7;cam.position.set(B.cx+d*Math.cos(cam3.pitch)*Math.sin(cam3.yaw),d*Math.sin(cam3.pitch),B.cz+d*Math.cos(cam3.pitch)*Math.cos(cam3.yaw));cam.lookAt(B.cx,B.H*.3,B.cz);
   walls.forEach(w=>{w.grp.visible=!((cam.position.x-w.mx)*w.nx+(cam.position.z-w.mz)*w.nz<0&&cam3.pitch<1.35)})}
-async function show3D(){const box=$('#three');box.hidden=false;$('#planBox').hidden=true;if(!window.THREE){box.innerHTML='<p class="small" style="padding:16px">Chargement de la 3D…</p>'}
+async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#planBox').hidden=true;if(!window.THREE){box.innerHTML='<p class="small" style="padding:16px">Chargement de la 3D…</p>'}
   try{await loadThree()}catch(e){box.innerHTML='<p class="msg w" style="margin:16px">La 3D n\'a pas pu se charger (pas de connexion ?). Le plan 2D reste disponible.</p>';return}
   if(V){V.ro.disconnect();V.ren.dispose()}box.innerHTML='';const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(ren.domElement);
   const B=buildScene(room()),cam=new T.PerspectiveCamera(55,1,.05,100);const draw=()=>{place(cam,B,B.walls);ren.render(B.sc,cam)};
@@ -183,7 +184,7 @@ async function show3D(){const box=$('#three');box.hidden=false;$('#planBox').hid
   const up=e=>{pts.delete(e.pointerId);pinch=0};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
   V={ren,ro,draw};draw()}
-function show2D(){$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
+function show2D(){leaveApt();$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
 async function snap3D(){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.setSize(1280,960,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,4/3,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
 function planPNG(){return new Promise((res,rej)=>{const svg=planSVG(room(),{px:1600}),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width||1600;c.height=img.height||1200;const x=c.getContext('2d');x.fillStyle='#fbfaf6';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(res,'image/png')};img.onerror=rej;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 
@@ -238,9 +239,14 @@ function renderData(){setTimeout(renderHist);
   <p class="lead">Tout reste sur ce téléphone, rien n'est envoyé ailleurs. ${persistOK||db?'Stockage local actif.':'<strong>Stockage local indisponible ici</strong> : exporte tes données avant de fermer.'}</p>
   <div class="bar"><button class="pri" data-install ${installEvt?'':'hidden'}>Installer l'app sur l'écran d'accueil</button></div>
   <p class="small" id="instHint">${installEvt?'':'Pour l\'installer : ouvre l\'app depuis son adresse web dans Chrome, menu ⋮, puis « Ajouter à l\'écran d\'accueil ».'}</p>
-  <h3 style="margin-top:16px">Sauvegarde</h3><div class="bar"><button data-export>Copier la sauvegarde</button><button data-dl>Télécharger (.json)</button><label class="btn">Importer un fichier<input type="file" accept="application/json,.json" data-importfile></label></div>
-  <label class="f" style="margin-top:10px">Ou colle une sauvegarde ici<textarea id="impTxt" placeholder='{"v":1,…}'></textarea></label><button data-import>Importer le texte collé</button>
-  <p class="note">La sauvegarde contient le profil, les pièces et les meubles, sans les photos.</p>
+  <h3 style="margin-top:16px">Sauvegarde hors du téléphone</h3>
+  <p class="small">Un fichier avec tout : profil, pièces, meubles et photos. Envoie-le sur Google Drive (ou un autre cloud, ou par e-mail) pour ne rien perdre si Chrome est effacé.</p>
+  <div class="msg ${BK.last&&bkDays(BK.last)<=(BK.every||7)?'k':'w'}" style="margin:0 0 10px">${esc(bkAgo())}</div>
+  <div class="bar"><button class="pri" data-bkfull>Sauvegarder maintenant</button><label class="btn">Importer un fichier<input type="file" accept="application/json,.json,text/plain,.txt" data-importfile></label></div>
+  <label class="f" style="margin-top:10px">Me le rappeler<select id="bkEvery">${[[3,'tous les 3 jours'],[7,'chaque semaine'],[14,'toutes les 2 semaines'],[30,'chaque mois'],[0,'jamais']].map(([v,t])=>`<option value="${v}"${BK.every===v?' selected':''}>${t}</option>`).join('')}</select></label>
+  <p class="note">Le rappel n'apparaît que si tu as changé quelque chose depuis la dernière sauvegarde. Rien n'est envoyé sans ton geste : c'est toi qui choisis où va le fichier.</p>
+  <details style="margin-top:10px"><summary class="small">Sauvegarde rapide sans photos (texte)</summary><div class="bar" style="margin-top:8px"><button data-export>Copier le texte</button><button data-dl>Télécharger (.json)</button></div>
+  <label class="f" style="margin-top:10px">Ou colle une sauvegarde ici<textarea id="impTxt" placeholder='{"v":1,…}'></textarea></label><button data-import>Importer le texte collé</button></details>
   <h3 style="margin-top:16px">Historique des versions</h3><p class="small">Une version est enregistrée automatiquement toutes les 5 minutes d'utilisation (40 gardées), plus celles que tu nommes. Les photos ne sont pas versionnées.</p>
   <div class="row" style="align-items:end;margin-bottom:10px"><label class="f" style="margin:0">Nom de la version<input id="histName" placeholder="ex. avant de tout changer"></label><button class="pri" data-snap>Enregistrer cette version</button></div><div id="histList"></div>
   <h3 style="margin-top:16px">Pièces</h3><div class="bar">${S.demo?'<button data-cleardemo>Effacer l\'exemple et partir de zéro</button>':''}<button class="danger" data-delroom${S.rooms.length<2?' disabled':''}>Supprimer « ${esc(room().name)} »</button></div>`}
@@ -260,6 +266,7 @@ function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(
    `PIÈCE : ${r.type.toLowerCase()}, ${rectish?`rectangulaire de ${fmt(W[0].len)} × ${fmt(W[1].len)} cm`:`à ${r.walls.length} murs`}, ${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m², hauteur sous plafond ${fmt(r.height)} cm.`,
    `Murs (dans l'ordre, depuis le coin 1) : ${walls}.`];
   if(ops.length)L1.push(`Ouvertures et équipements : ${ops.join(' ; ')}.`);
+  {const nb=aptNeighbours(r);if(nb.length)L1.push(`La pièce communique avec : ${nb.join(' ; ')}.`)}
   if(keep.length)L1.push(`Meubles à garder, dimensions réelles à respecter : ${keep.join(' ; ')}.`);
   if(other.length)L1.push(`Meubles prévus : ${other.join(' ; ')}.`);
   L1.push('',`MES GOÛTS : styles aimés : ${P.liked.join(', ')||'ouvert'}${P.disliked.length?` ; à éviter : ${P.disliked.join(', ')}`:''}.`,`Palette : ${pal||'libre'}${P.avoid?` ; couleurs à éviter : ${P.avoid}`:''}.`);
@@ -315,10 +322,11 @@ document.addEventListener('change',e=>{const el=e.target;
   if(el.matches('[data-addmood]')){addPhotos([...el.files],room().id,null,'mood');el.value='';return}
   if(el.matches('[data-addrender]')){addPhotos([...el.files],room().id,null,'render');el.value='';return}
   if(el.matches('[data-inspi]')){const f=el.files[0];el.value='';if(f)inspiPalette(f);return}
-  if(el.matches('[data-importfile]')){const f=el.files[0];if(f)f.text().then(importJSON);el.value=''}});
+  if(el.matches('[data-importfile]')){const f=el.files[0];if(f)f.text().then(importText);el.value=''}
+  if(el.id==='bkEvery'){const v=+el.value;BK.every=[0,3,7,14,30].includes(v)?v:7;kvSet('backup',BK);renderBKBanner();toast(BK.every?`Rappel tous les ${BK.every} jours si tu as fait des changements`:'Rappel désactivé');return}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-go]');if(!b)return;const d=b.dataset,r=room(),P=S.profile;
   if(d.go)return go(d.go);
-  if(d.view){S.view=d.view;$$('[data-view]').forEach(x=>x.classList.toggle('on',x===b));d.view==='3d'?show3D():show2D();save();return}
+  if(d.view){S.view=d.view;$$('[data-view]').forEach(x=>x.classList.toggle('on',x===b));d.view==='3d'?show3D():d.view==='apt'?drawApt():show2D();save();return}
   if(d.style){const s=d.style;if(P.liked.includes(s)){P.liked=P.liked.filter(x=>x!==s);P.disliked.push(s)}else if(P.disliked.includes(s))P.disliked=P.disliked.filter(x=>x!==s);else P.liked.push(s);save();renderStyles();return}
   if(d.mat){P.mats=P.mats.includes(d.mat)?P.mats.filter(x=>x!==d.mat):[...P.mats,d.mat];save();renderStyles();return}
   if(d.delcol!=null){const old=[...P.palette];P.palette.splice(+d.delcol,1);save();renderColors();toast('Couleur retirée',()=>{P.palette=old;save();renderColors()});return}
@@ -328,7 +336,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('addwall' in d){r.walls.push({len:100,turn:90,label:''});save();renderWalls();renderOps();drawPlan();return}
   if('delwall' in d){if(r.walls.length<=3)return;const w=r.walls.pop();save();renderWalls();renderOps();drawPlan();toast('Mur retiré',()=>{r.walls.push(w);save();renderWalls();drawPlan()});return}
   if(d.addop){const[,w,h,s]=OPS[d.addop];r.ops.push({id:uid(),type:d.addop,wall:0,offset:20,width:w,height:h,sill:s});save();renderOps();drawPlan();return}
-  if(d.delop){const i=r.ops.findIndex(o=>o.id===d.delop),o=r.ops.splice(i,1)[0];save();renderOps();drawPlan();toast('Ouverture supprimée',()=>{r.ops.splice(i,0,o);save();renderOps();drawPlan()});return}
+  if(d.delop){const i=r.ops.findIndex(o=>o.id===d.delop),o=r.ops.splice(i,1)[0],ap=JSON.parse(JSON.stringify(S.apt||null));aptPrune();save();renderOps();drawPlan();toast('Ouverture supprimée',()=>{r.ops.splice(i,0,o);S.apt=ap;aptPrune();save();renderOps();drawPlan()});return}
   if(d.place){placeInv(d.place);return}
   if('newitem' in d){const p=poly(r),it={id:uid(),inv:null,name:'Nouveau meuble',w:80,d:40,h:75,x:Math.round(p.reduce((s,q)=>s+q[0],0)/p.length),y:Math.round(p.reduce((s,q)=>s+q[1],0)/p.length),rot:0};r.items.push(it);S.sel=it.id;save();renderItems();drawPlan();return}
   if(d.delitem){const i=r.items.findIndex(o=>o.id===d.delitem),it=r.items.splice(i,1)[0];if(S.sel===it.id)S.sel=null;save();renderItems();drawPlan();toast(`${it.name} retiré du plan`,()=>{r.items.splice(i,0,it);save();renderItems();drawPlan()});return}
@@ -336,8 +344,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('unsel' in d){S.sel=null;drawPlan();return}
   if('addinv' in d){S.inv.push({id:uid(),name:'',w:'',d:'',h:'',finish:'',photo:null,status:CATF==='all'?'garder':CATF,cat:''});save();renderInv();renderItems();return}
   if(d.delinv){const i=S.inv.findIndex(v=>v.id===d.delinv),v=S.inv.splice(i,1)[0];S.rooms.forEach(x=>x.items.forEach(it=>{if(it.inv===v.id)it.inv=null}));save();renderInv();renderItems();toast(`${v.name||'Meuble'} supprimé`,()=>{S.inv.splice(i,0,v);save();renderInv();renderItems()});return}
-  if(d.selitem){S.sel=d.selitem;if(S.view==='3d')show2D(),S.view='2d',$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
-  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P))return;
+  if(d.selitem){S.sel=d.selitem;if(S.view!=='2d')S.view='2d',show2D(),$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P)||aptClick(b,d)||extraClick3(b,d))return;
   if(d.pick){r.photo=d.pick;save();renderPhotos();toast('Photo choisie pour le rendu');return}
   if(d.delphoto){const p=PH.get(d.delphoto);PH.delete(p.id);if(r.photo===p.id)r.photo=null;refreshImgs();save();let undone=false;toast('Image supprimée',()=>{undone=true;PH.set(p.id,p);refreshImgs()});setTimeout(()=>{if(!undone)phDel(p.id)},5200);return}
   if(d.mode){S.mode=d.mode;save();renderRendu();return}
@@ -347,9 +355,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('share' in d){doShare();return}
   if('export' in d){const t=JSON.stringify(S);(await copy(t))?toast('Sauvegarde copiée'):modal(`<h3>Sauvegarde</h3><textarea readonly style="min-height:240px">${esc(t)}</textarea><div class="bar"><button data-close>Fermer</button></div>`);return}
   if('dl' in d){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download=`atelier-deco-${new Date().toLocaleDateString('fr-CA')}.json`;document.body.appendChild(a);a.click();a.remove();toast('Téléchargement lancé (sinon, utilise « Copier la sauvegarde »).')}catch(e){toast('Téléchargement impossible ici : utilise « Copier la sauvegarde ».')}return}
-  if('import' in d){importJSON($('#impTxt').value);return}
+  if('import' in d){importText($('#impTxt').value);return}
   if('cleardemo' in d){const old=S;const id=uid();S={...demo(),demo:false,cur:id,profile:{liked:[],disliked:[],palette:[],avoid:'',budget:1000,mats:[],light:LIGHT[0],level:1,notes:''},inv:[],rooms:[{id,name:'Ma chambre',type:'Chambre',height:250,diag:'',walls:rect(300,300),ops:[],items:[],photo:null,extra:''}]};save();all();go('piece');toast('Exemple effacé',()=>{S=old;save();all()});return}
-  if('delroom' in d){if(S.rooms.length<2)return;const i=S.rooms.indexOf(r);S.rooms.splice(i,1);S.cur=S.rooms[0].id;save();all();toast(`« ${r.name} » supprimée`,()=>{S.rooms.splice(i,0,r);S.cur=r.id;save();all()});return}
+  if('delroom' in d){if(S.rooms.length<2)return;const i=S.rooms.indexOf(r),ap=JSON.parse(JSON.stringify(S.apt||null));S.rooms.splice(i,1);aptPrune();S.cur=S.rooms[0].id;save();all();toast(`« ${r.name} » supprimée`,()=>{S.rooms.splice(i,0,r);S.apt=ap;aptPrune();S.cur=r.id;save();all()});return}
   if('install' in d&&installEvt){installEvt.prompt();installEvt=null;renderData();return}
 });
 function importJSON(t){try{const o=cleanState(JSON.parse(t));if(!o)throw 0;const old=S;S=o;S.rooms.forEach(migrateRoom);S.cur=S.rooms.some(r=>r.id===S.cur)?S.cur:S.rooms[0].id;save();all();toast('Sauvegarde importée',()=>{S=old;save();all()})}catch(e){toast('Ce texte n\'est pas une sauvegarde valide.')}}
@@ -551,9 +559,9 @@ async function exportPDF(){const r=room(),IT=r.items.filter(i=>!i.test),G=legend
   let x=M+aW+24,y=PH-M-8;const cw=PW-M-x;G.lines.forEach(([h,a])=>{if(!a.length||y<M+20)return;txt(x,y,11,h,1);y-=14;a.forEach(t=>wrapTxt(t,cw-6,8.5).forEach(l=>{if(y<M+14)return;txt(x+6,y,8.5,l);y-=11}));y-=8});
   txt(x,M,7,`Atelier déco · ${new Date().toLocaleDateString('fr-FR')}`);return buildPDF(PW,PH,T.join('\n'),jpg,c.width,c.height)}
 let EXP=null;
-async function offerExport(kind){toast('Préparation du fichier…');let blob;try{blob=kind==='pdf'?await exportPDF():await exportPNG()}catch(e){return toast('L\'export a échoué.')}
-  const r=room(),name=`plan-${r.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'piece'}.${kind==='pdf'?'pdf':'png'}`,url=URL.createObjectURL(blob);EXP={blob,name};
-  modal(`<h3>${kind==='pdf'?'PDF du plan coté':'Image du plan coté'}</h3>${kind==='pdf'?`<p>A4 paysage, plan à l'échelle avec barre de 1 m pour vérifier l'impression, et la liste des cotes.</p>`:`<img src="${url}" alt="Plan coté exporté"><p class="small">Appui long sur l'image pour l'enregistrer.</p>`}
+async function offerExport(kind){toast('Préparation du fichier…');let blob;try{blob=kind==='pdf'?await exportPDF():S.view==='apt'?await aptPNG():await exportPNG()}catch(e){return toast('L\'export a échoué.')}
+  const r=S.view==='apt'&&kind!=='pdf'?{name:'appartement'}:room(),name=`plan-${r.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'piece'}.${kind==='pdf'?'pdf':'png'}`,url=URL.createObjectURL(blob);EXP={blob,name};
+  modal(`<h3>${kind==='pdf'?'PDF du plan coté':S.view==='apt'?'Image du plan de l\'appartement':'Image du plan coté'}</h3>${kind==='pdf'?`<p>A4 paysage, plan à l'échelle avec barre de 1 m pour vérifier l'impression, et la liste des cotes.</p>`:`<img src="${url}" alt="Plan coté exporté"><p class="small">Appui long sur l'image pour l'enregistrer.</p>`}
   <div class="bar">${canShareFiles()?'<button class="pri" data-expshare>Partager / enregistrer</button>':''}<button data-expsave>Télécharger</button>${kind==='pdf'?`<a class="btn" href="${url}" target="_blank" rel="noopener">Ouvrir</a>`:''}<button data-close>Fermer</button></div><p class="note">Dans l'aperçu claude.ai, les téléchargements sont bloqués : utilise l'app installée depuis GitHub Pages.</p>`)}
 
 /* ---------- Ensoleillement, prises, chauffage ---------- */
@@ -785,12 +793,255 @@ $('#pm').addEventListener('input',e=>{if(!PM)return;const el=e.target;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pmphoto],[data-pmopen]');if(!b)return;if(b.dataset.pmphoto)pmOpen(b.dataset.pmphoto);else pmChoose()});
 document.addEventListener('change',async e=>{const el=e.target;if(!el.matches||!el.matches('[data-pmnew]'))return;const f=el.files[0];el.value='';if(!f)return;const a=await addPhotos([f],room().id,null);if(a&&a[0])pmOpen(a[0].id)});
 
-window.__deco={exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure};// accès console pour le débogage
+/* ---------- Plan de l'appartement : pièces reliées par leurs portes communes ----------
+   Données : S.apt = {wall, pos:{idPièce:{x,y,rot}}, links:[{id,a,oa,b,ob}]}
+   - pos : position de chaque pièce dans le plan d'ensemble (cm, rotation en degrés).
+   - links : une porte (ou porte-fenêtre) de la pièce a reliée à une porte de la pièce b.
+   - wall : épaisseur des cloisons entre deux pièces (cm).
+   Les pièces reliées sont recalées automatiquement : la porte b se place face à la porte a,
+   de l'autre côté de la cloison. */
+const PASS=new Set(['porte','porte-fenetre']);
+const APT_TH=10;
+
+/* Validation stricte (import, restauration, chargement) : on reconstruit l'objet à partir
+   de valeurs vérifiées, en ne gardant que des pièces et des portes qui existent. */
+function cleanApt(raw,rooms){
+  const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  const a=isObj(raw)?raw:{},out={wall:APT_TH,pos:{},links:[]};
+  const th=a.wall;if(typeof th==='number'&&Number.isFinite(th)&&th>=0&&th<=60)out.wall=Math.round(th*10)/10;
+  const byId=new Map(rooms.map(r=>[r.id,r]));
+  const lim=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e5;
+  if(isObj(a.pos))for(const[id,p]of Object.entries(a.pos)){if(!byId.has(id)||!isObj(p))continue;const x=p.x,y=p.y,rot=p.rot;
+    if(lim(x)&&lim(y))out.pos[id]={x,y,rot:lim(rot)?((rot%360)+360)%360:0}}
+  const used=new Set(),seen=new Set();
+  const door=(rid,oid)=>{const r=byId.get(rid);return r&&Array.isArray(r.ops)?r.ops.find(o=>o&&o.id===oid&&PASS.has(o.type)):null};
+  for(const l of Array.isArray(a.links)?a.links.slice(0,500):[]){
+    if(!isObj(l))continue;const id=typeof l.id==='string'&&/^[\w-]{1,64}$/.test(l.id)?l.id:null;
+    const ra=String(l.a??''),oa=String(l.oa??''),rb=String(l.b??''),ob=String(l.ob??'');
+    if(!id||seen.has(id)||ra===rb||!door(ra,oa)||!door(rb,ob))continue;
+    const ka=ra+'/'+oa,kb=rb+'/'+ob;if(used.has(ka)||used.has(kb))continue;// une porte ne mène qu'à une seule autre
+    used.add(ka);used.add(kb);seen.add(id);out.links.push({id,a:ra,oa,b:rb,ob});
+  }
+  return out;
+}
+const apt=()=>S.apt||(S.apt=cleanApt(null,S.rooms));
+/* Retire les liens devenus invalides (pièce ou porte supprimée, type changé). */
+function aptPrune(){S.apt=cleanApt(S.apt,S.rooms)}
+
+/* ---------- Géométrie ---------- */
+const rad=d=>d*Math.PI/180;
+function rv(rot,[x,y]){const c=Math.cos(rad(rot)),s=Math.sin(rad(rot));return[c*x-s*y,s*x+c*y]}
+function toW(P,q){const[x,y]=rv(P.rot,q);return[P.x+x,P.y+y]}
+function doorGeo(r,o){const w=wallInfo(r)[o.wall];if(!w)return null;const t=(+o.offset||0)+(+o.width||0)/2;
+  return{c:[w.A[0]+w.ux*t,w.A[1]+w.uy*t],n:[w.nx,w.ny],u:[w.ux,w.uy],w:+o.width||0}}
+function doorW(r,o){const P=apt().pos[r.id],g=doorGeo(r,o);if(!P||!g)return null;return{c:toW(P,g.c),n:rv(P.rot,g.n),u:rv(P.rot,g.u),w:g.w}}
+/* Position de la pièce b pour que sa porte ob soit face à la porte oa de la pièce a. */
+function solve(Pa,ra,oa,rb,ob,th){const A=doorGeo(ra,oa),B=doorGeo(rb,ob);if(!A||!B)return null;
+  const cA=toW(Pa,A.c),nA=rv(Pa.rot,A.n);// nA : vers l'intérieur de a ; b est de l'autre côté
+  let rot=(Math.atan2(-nA[1],-nA[0])-Math.atan2(B.n[1],B.n[0]))*180/Math.PI;rot=Math.round(((rot%360)+360)%360*1000)/1000%360;
+  const cB=rv(rot,B.c);return{x:cA[0]-nA[0]*th-cB[0],y:cA[1]-nA[1]*th-cB[1],rot}}
+const roomById=id=>S.rooms.find(r=>r.id===id);
+const opById=(r,id)=>r&&r.ops.find(o=>o.id===id);
+function centroid(pts){let A=0,x=0,y=0;for(let i=0;i<pts.length;i++){const[a,b]=pts[i],[c,d]=pts[(i+1)%pts.length],k=a*d-c*b;A+=k;x+=(a+c)*k;y+=(b+d)*k}
+  if(Math.abs(A)<1e-6){return[pts.reduce((s,q)=>s+q[0],0)/pts.length,pts.reduce((s,q)=>s+q[1],0)/pts.length]}return[x/(3*A),y/(3*A)]}
+function wpoly(r){const P=apt().pos[r.id];return P?poly(r).map(q=>toW(P,q)):[]}
+/* Groupes de pièces reliées entre elles. */
+function components(){const A=apt(),adj=new Map(S.rooms.map(r=>[r.id,[]]));A.links.forEach(l=>{adj.get(l.a)?.push([l.b,l]);adj.get(l.b)?.push([l.a,l])});
+  const comp=new Map(),groups=[];S.rooms.forEach(r=>{if(comp.has(r.id))return;const g=[r.id];comp.set(r.id,g);for(let i=0;i<g.length;i++)for(const[n]of adj.get(g[i])||[])if(!comp.has(n)){comp.set(n,g);g.push(n)}groups.push(g)});
+  return{comp,groups,adj}}
+/* Recalage : dans chaque groupe, la première pièce garde sa place et les autres se calent
+   porte contre porte. Appelé à chaque affichage, il suit les cotes modifiées dans les pièces. */
+function relayout(){aptPrune();const A=apt(),{groups,adj}=components();
+  // pièces encore jamais posées : à droite de ce qui existe déjà
+  const unplaced=groups.filter(g=>!A.pos[g[0]]);
+  if(unplaced.length){let xr=0,yt=0,any=false;S.rooms.forEach(r=>{if(!A.pos[r.id])return;const p=wpoly(r);if(!p.length)return;any=true;xr=Math.max(xr,...p.map(q=>q[0]));yt=Math.min(yt,...p.map(q=>q[1]))});
+    let x=any?xr+120:0;unplaced.forEach(g=>{const r=roomById(g[0]),p=poly(r),mx=Math.min(...p.map(q=>q[0])),Mx=Math.max(...p.map(q=>q[0])),my=Math.min(...p.map(q=>q[1]));A.pos[r.id]={x:Math.round(x-mx),y:Math.round((any?yt:0)-my),rot:0};x+=Mx-mx+120})}
+  groups.forEach(g=>{const done=new Set([g[0]]),q=[g[0]];while(q.length){const id=q.shift(),ra=roomById(id);for(const[nid,l]of adj.get(id)||[]){if(done.has(nid))continue;const rb=roomById(nid),mine=l.a===id;
+      const P=solve(A.pos[id],ra,opById(ra,mine?l.oa:l.ob),rb,opById(rb,mine?l.ob:l.oa),+A.wall||0);if(P)A.pos[nid]=P;done.add(nid);q.push(nid)}}})}
+
+/* ---------- Contrôles ---------- */
+function segX(p1,p2,p3,p4){const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);const d1=d(p3,p4,p1),d2=d(p3,p4,p2),d3=d(p1,p2,p3),d4=d(p1,p2,p4);return((d1>1e-6&&d2<-1e-6)||(d1<-1e-6&&d2>1e-6))&&((d3>1e-6&&d4<-1e-6)||(d3<-1e-6&&d4>1e-6))}
+function polysOverlap(a,b){if(!a.length||!b.length)return false;const shrink=(P)=>{const c=centroid(P);return P.map(([x,y])=>{const dx=c[0]-x,dy=c[1]-y,l=Math.hypot(dx,dy)||1,k=Math.min(3,l/2);return[x+dx/l*k,y+dy/l*k]})};const A=shrink(a),B=shrink(b);
+  if(A.some(([x,y])=>inPoly(x,y,B))||B.some(([x,y])=>inPoly(x,y,A)))return true;
+  for(let i=0;i<A.length;i++)for(let j=0;j<B.length;j++)if(segX(A[i],A[(i+1)%A.length],B[j],B[(j+1)%B.length]))return true;return false}
+function aptIssues(){const A=apt(),out=[],th=+A.wall||0;
+  A.links.forEach(l=>{const ra=roomById(l.a),rb=roomById(l.b),oa=opById(ra,l.oa),ob=opById(rb,l.ob),da=doorW(ra,oa),db=doorW(rb,ob);if(!da||!db)return;
+    const gx=da.c[0]-da.n[0]*th-db.c[0],gy=da.c[1]-da.n[1]*th-db.c[1],off=Math.hypot(gx,gy),par=da.n[0]*db.n[0]+da.n[1]*db.n[1];
+    const nm=`${ra.name} ↔ ${rb.name}`;
+    if(off>3||par>-0.999)out.push({lv:'e',t:`${nm} : les deux portes ne tombent pas l'une en face de l'autre (écart de ${fmt(off)} cm). Les pièces forment une boucle dont les cotes ne concordent pas : reprends une mesure, ou retire ce lien.`});
+    else if(Math.abs(da.w-db.w)>5)out.push({lv:'w',t:`${nm} : la porte mesure ${fmt(da.w)} cm d'un côté et ${fmt(db.w)} cm de l'autre. C'est la même porte : vérifie l'une des deux largeurs.`});
+    const wa=wallInfo(ra)[oa.wall],wb=wallInfo(rb)[ob.wall];
+    if(wa&&(+oa.offset)+(+oa.width)>wa.len+0.5||wb&&(+ob.offset)+(+ob.width)>wb.len+0.5)out.push({lv:'w',t:`${nm} : une des portes dépasse la longueur de son mur, le recalage peut être faux.`})});
+  const P=S.rooms.map(r=>[r,wpoly(r)]);for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++)if(polysOverlap(P[i][1],P[j][1]))out.push({lv:'w',t:`« ${P[i][0].name} » et « ${P[j][0].name} » se chevauchent sur le plan. Fais glisser l'une des deux, ou vérifie les cotes et les portes reliées.`});
+  return out}
+
+/* ---------- Dessin ---------- */
+function aptBounds(){let xs=[],ys=[];S.rooms.forEach(r=>wpoly(r).forEach(([x,y])=>{xs.push(x);ys.push(y)}));if(!xs.length){xs=[0,100];ys=[0,100]}
+  const m=90,x0=Math.min(...xs)-m,y0=Math.min(...ys)-m;return{x0,y0,vw:Math.max(...xs)-x0+m,vh:Math.max(...ys)-y0+m,W:Math.max(...xs)-Math.min(...xs),H:Math.max(...ys)-Math.min(...ys)}}
+function aptSVG(opt={}){const A=apt(),B=opt.box||aptBounds(),{x0,y0,vw,vh}=B,fs=Math.max(11,Math.max(vw,vh)/42),th=+A.wall||0;
+  const linked=new Set(A.links.flatMap(l=>[l.a+'/'+l.oa,l.b+'/'+l.ob]));
+  const size=opt.px?` width="${opt.px}" height="${Math.round(opt.px*vh/vw)}"`:` style="aspect-ratio:${vw}/${vh}"`;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${vw} ${vh}"${size} font-family="Inter,Arial,sans-serif"><defs><pattern id="ga" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#e6e1d6" stroke-width="1"/></pattern></defs><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="#fbfaf6"/><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#ga)"/>`;
+  // seuils des portes communes, sous les pièces
+  A.links.forEach(l=>{const ra=roomById(l.a),rb=roomById(l.b),da=doorW(ra,opById(ra,l.oa)),db=doorW(rb,opById(rb,l.ob));if(!da||!db)return;const w=Math.min(da.w,db.w);
+    s+=`<line x1="${da.c[0]}" y1="${da.c[1]}" x2="${db.c[0]}" y2="${db.c[1]}" stroke="#2d7a4f" stroke-opacity=".35" stroke-width="${w}"/>`});
+  S.rooms.forEach(r=>{const P=A.pos[r.id];if(!P)return;const p=poly(r),W=wallInfo(r),cur=r.id===S.cur&&!opt.px;
+    s+=`<g data-room="${esc(r.id)}" transform="translate(${P.x} ${P.y}) rotate(${P.rot})" style="cursor:grab"><polygon points="${p.map(q=>q.join(',')).join(' ')}" fill="${cur?'#dfe7ff':'#f1e7d6'}" stroke="#1f2a2e" stroke-width="8" stroke-linejoin="miter"/>`;
+    r.items.filter(i=>!i.test).forEach(it=>{s+=`<rect transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" x="${-(+it.w||0)/2}" y="${-(+it.d||0)/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${it.inv&&invStatus(it.inv)==='garder'?'#d9c3a0':'#c9d3dc'}" fill-opacity=".75" stroke="#1f2a2e" stroke-width="1.2"/>`});
+    r.ops.forEach(o=>{const w=W[o.wall];if(!w||o.type==='prise'||o.type==='radiateur')return;const a=+o.offset||0,b=a+(+o.width||0),ax=w.A[0]+w.ux*a,ay=w.A[1]+w.uy*a,bx=w.A[0]+w.ux*b,by=w.A[1]+w.uy*b;
+      const lk=linked.has(r.id+'/'+o.id);s+=`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${lk?'#2d7a4f':'#fbfaf6'}" stroke-width="10"/>`;
+      if(o.type==='fenetre')s+=`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#2f5bea" stroke-width="3"/>`;
+      else if(!lk)s+=`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#b4441f" stroke-width="2.5" stroke-dasharray="6 5"/>`});
+    s+='</g>'});
+  // étiquettes droites, quelle que soit la rotation de la pièce
+  S.rooms.forEach(r=>{const p=wpoly(r);if(!p.length)return;const[cx,cy]=centroid(p),a=Math.abs(area(poly(r)))/1e4;
+    s+=`<text x="${cx}" y="${cy-fs*.3}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#1f2a2e" paint-order="stroke" stroke="#fbfaf6" stroke-width="${fs*.25}" pointer-events="none">${esc(r.name)}</text><text x="${cx}" y="${cy+fs*.9}" font-size="${fs*.75}" text-anchor="middle" fill="#1f2a2e" paint-order="stroke" stroke="#fbfaf6" stroke-width="${fs*.2}" pointer-events="none">${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m²</text>`});
+  if(!opt.box){const{W:bw,H:bh}=B;s+=`<text x="${x0+fs*.6}" y="${y0+vh-fs*.6}" font-size="${fs*.7}" fill="#5f6a6c">Emprise ${(bw/100).toLocaleString('fr-FR',{maximumFractionDigits:2})} × ${(bh/100).toLocaleString('fr-FR',{maximumFractionDigits:2})} m · cloisons ${fmt(th)} cm</text>`;
+    const bar=100,bx=x0+vw-fs*.6-bar,by=y0+vh-fs*.9;s+=`<line x1="${bx}" y1="${by}" x2="${bx+bar}" y2="${by}" stroke="#1f2a2e" stroke-width="3"/><text x="${bx+bar/2}" y="${by-fs*.35}" font-size="${fs*.6}" text-anchor="middle" fill="#1f2a2e">1 m</text>`}
+  return s+'</svg>'}
+function aptSummary(){const A=apt(),a=S.rooms.reduce((s,r)=>s+Math.abs(area(poly(r))),0)/1e4,n=S.rooms.length,l=A.links.length;
+  return`${n} pièce${n>1?'s':''} · ${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m² habitables · ${l} porte${l>1?'s':''} commune${l>1?'s':''}`}
+function doorLabel(r,o){const w=r.walls[o.wall];return`${OPS[o.type][0]} du mur ${L(o.wall)}${w&&w.label?` (${w.label})`:''}, ${fmt(+o.width||0)} cm`}
+function freeDoors(){const A=apt(),used=new Set(A.links.flatMap(l=>[l.a+'/'+l.oa,l.b+'/'+l.ob]));return S.rooms.map(r=>({r,ds:r.ops.filter(o=>PASS.has(o.type)&&!used.has(r.id+'/'+o.id))}))}
+function renderAptCard(){const A=apt(),fd=freeDoors(),opts=sel=>`<option value="">Choisir une porte…</option>`+fd.filter(g=>g.ds.length).map(g=>`<optgroup label="${esc(g.r.name)}">${g.ds.map(o=>`<option value="${esc(g.r.id)}/${esc(o.id)}"${sel===g.r.id+'/'+o.id?' selected':''}>${esc(g.r.name)} · ${esc(doorLabel(g.r,o))}</option>`).join('')}</optgroup>`).join('');
+  const nb=fd.reduce((s,g)=>s+g.ds.length,0),noDoor=S.rooms.filter(r=>!r.ops.some(o=>PASS.has(o.type)));
+  $('#aptCard').innerHTML=`<h3>Portes communes</h3><p class="lead">Relie la porte d'une pièce à la même porte vue depuis la pièce voisine : la pièce voisine se cale toute seule de l'autre côté de la cloison. Les cotes restent celles mesurées dans chaque pièce.</p>
+  ${A.links.map(l=>{const ra=roomById(l.a),rb=roomById(l.b);return`<div class="item" style="display:flex;gap:10px;align-items:center"><div style="flex:1"><strong>${esc(ra.name)} ↔ ${esc(rb.name)}</strong><div class="small">${esc(doorLabel(ra,opById(ra,l.oa)))} ↔ ${esc(doorLabel(rb,opById(rb,l.ob)))}</div></div><button class="ghost danger" data-aptunlink="${esc(l.id)}">Délier</button></div>`}).join('')||'<p class="small">Aucune porte commune pour l\'instant.</p>'}
+  ${S.rooms.length<2?`<p class="msg w">Il faut au moins deux pièces : crée la suivante avec « ＋ Nouvelle pièce » en haut de l'écran.</p>`:nb<2?`<p class="msg w">Il faut une porte libre dans chacune des deux pièces à relier. Ajoute-la dans « 2. Portes, fenêtres et équipements » de la pièce${noDoor.length?` (sans porte pour l'instant : ${noDoor.map(r=>'« '+esc(r.name)+' »').join(', ')})`:''}.</p>`:
+  `<div class="row" style="align-items:end"><label class="f" style="margin:0">Porte de la première pièce<select id="aptA">${opts(AL.a)}</select></label><label class="f" style="margin:0">Même porte, côté pièce voisine<select id="aptB">${opts(AL.b)}</select></label><button class="pri" data-aptlink>Relier</button></div>`}
+  <label class="f" style="margin-top:14px">Épaisseur des cloisons entre pièces (cm)<input type="number" inputmode="decimal" id="aptTh" value="${esc(A.wall)}" min="0" max="60"></label>
+  <p class="note">Fais glisser une pièce pour la déplacer avec ses voisines ; touche-la pour la choisir. Les tirets rouges sont des portes pas encore reliées (vers le palier, ou une pièce à saisir).</p>`}
+const AL={a:'',b:''};
+
+let AD=null;// glisser une pièce (et son groupe)
+function drawApt(){if(!AD)relayout();
+  $('#planBox').hidden=true;$('#three').hidden=true;$('#aptBox').hidden=false;$('#aptCard').hidden=false;$$('[data-exppdf]').forEach(b=>b.hidden=true);
+  $('#aptBox').innerHTML=aptSVG(AD?{box:AD.box}:{});if(AD)return;
+  $('#roomTitle').textContent='Appartement';$('#roomSum').textContent=aptSummary();
+  const r=room();$('#selBar').innerHTML=`<span class="small" style="align-self:center">« ${esc(r.name)} » choisie</span><button data-aptrot>Tourner 90°</button><button data-aptopen>Ouvrir son plan</button>`;
+  const iss=aptIssues();$('#checks').innerHTML=(iss.length?iss.map(i=>`<div class="iss ${i.lv}"><b><span>${i.lv==='e'?'Erreur':'À vérifier'}</span></b><span>${esc(i.t)}</span></div>`).join(''):(apt().links.length?`<div class="msg k">Les portes reliées sont bien face à face et aucune pièce n'en chevauche une autre.</div>`:''));
+  renderAptCard()}
+function leaveApt(){$('#aptBox').hidden=true;$('#aptCard').hidden=true;$$('[data-exppdf]').forEach(b=>b.hidden=false);$('#roomTitle').textContent=room().name}
+
+/* Rotation d'un groupe de pièces autour du centre de la pièce choisie. */
+function rotateGroup(id,deg){const A=apt(),{comp}=components(),g=comp.get(id),r=roomById(id),[cx,cy]=centroid(wpoly(r));
+  g.forEach(k=>{const P=A.pos[k];const[x,y]=rv(deg,[P.x-cx,P.y-cy]);P.x=Math.round((cx+x)*10)/10;P.y=Math.round((cy+y)*10)/10;P.rot=(((P.rot+deg)%360)+360)%360})}
+
+function aptClick(b,d){
+  if('aptlink' in d){const a=$('#aptA').value,c=$('#aptB').value;if(!a||!c){toast('Choisis une porte de chaque côté.');return true}
+    const[ra,oa]=a.split('/'),[rb,ob]=c.split('/');if(ra===rb){toast('Les deux portes doivent être dans deux pièces différentes.');return true}
+    const old=JSON.parse(JSON.stringify(apt())),A=apt(),{comp}=components(),same=comp.get(ra)===comp.get(rb);
+    // la pièce choisie en premier garde sa place : le groupe de la seconde vient se caler contre elle
+    if(!same){const gb=comp.get(rb),Ra=roomById(ra),Rb=roomById(rb),P=solve(A.pos[ra],Ra,opById(Ra,oa),Rb,opById(Rb,ob),+A.wall||0),Q=A.pos[rb];
+      if(P&&Q){const dr=P.rot-Q.rot,[qx,qy]=rv(dr,[Q.x,Q.y]),dx=P.x-qx,dy=P.y-qy;gb.forEach(k=>{const p=A.pos[k],[x,y]=rv(dr,[p.x,p.y]);A.pos[k]={x:x+dx,y:y+dy,rot:(((p.rot+dr)%360)+360)%360}})}
+    }
+    A.links.push({id:uid(),a:ra,oa,b:rb,ob});AL.a=AL.b='';save();drawApt();
+    toast(same?'Portes reliées : vérifie le contrôle sous le plan.':`« ${roomById(rb).name} » calée contre « ${roomById(ra).name} »`,()=>{S.apt=old;save();drawApt()});return true}
+  if(d.aptunlink){const old=JSON.parse(JSON.stringify(apt()));S.apt.links=S.apt.links.filter(l=>l.id!==d.aptunlink);save();drawApt();toast('Portes déliées (les pièces restent en place)',()=>{S.apt=old;save();drawApt()});return true}
+  if('aptrot' in d){rotateGroup(S.cur,90);save();drawApt();return true}
+  if('aptopen' in d){S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));leaveApt();show2D();save();$('#sheet').scrollIntoView({behavior:'smooth',block:'start'});return true}
+  return false}
+document.addEventListener('change',e=>{const el=e.target;
+  if(el.id==='aptA'||el.id==='aptB'){AL[el.id==='aptA'?'a':'b']=el.value;return}
+  if(el.id==='aptTh'){const v=+el.value;if(!(Number.isFinite(v)&&v>=0&&v<=60)){toast('Épaisseur entre 0 et 60 cm.');el.value=apt().wall;return}apt().wall=v;save();drawApt()}});
+document.addEventListener('pointerdown',e=>{if(S==null||S.view!=='apt')return;const g=e.target.closest&&e.target.closest('#aptBox [data-room]');if(!g)return;
+  const box=$('#aptBox'),svg=box.querySelector('svg'),id=g.dataset.room,{comp}=components(),grp=comp.get(id)||[id],pt=svgPt(svg,e);
+  AD={id,grp,start:pt,orig:grp.map(k=>({k,...apt().pos[k]})),box:aptBounds(),moved:false};box.setPointerCapture(e.pointerId);e.preventDefault()});
+document.addEventListener('pointermove',e=>{if(!AD)return;const svg=$('#aptBox svg');if(!svg)return;const pt=svgPt(svg,e),sn=v=>Math.round(v/5)*5,dx=sn(pt.x-AD.start.x),dy=sn(pt.y-AD.start.y);
+  if(!AD.moved&&Math.hypot(dx,dy)<5)return;AD.moved=true;AD.orig.forEach(o=>{apt().pos[o.k]={x:o.x+dx,y:o.y+dy,rot:o.rot}});$('#aptBox').innerHTML=aptSVG({box:AD.box})});
+const aptEnd=()=>{if(!AD)return;const{id,moved}=AD;AD=null;if(moved){save();drawApt();return}if(id!==S.cur){S.cur=id;S.sel=null;save();all()}};
+document.addEventListener('pointerup',aptEnd);document.addEventListener('pointercancel',aptEnd);
+
+/* Image du plan d'ensemble, avec la liste des pièces. */
+async function aptPNG(){relayout();const pl=await svgImg(aptSVG({px:1400})),Wd=1600,pad=60,lh=36,ph=pl.height*1400/pl.width,A=apt();
+  const lines=S.rooms.map(r=>`${r.name} : ${(Math.abs(area(poly(r)))/1e4).toLocaleString('fr-FR',{maximumFractionDigits:1})} m², plafond ${fmt(r.height)} cm`);
+  const links=A.links.map(l=>{const ra=roomById(l.a),rb=roomById(l.b);return`${ra.name} ↔ ${rb.name} (${fmt(+opById(ra,l.oa).width||0)} cm)`});
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=Wd;c.height=Math.round(pad*2+120+ph+50+(lines.length+links.length+3.2)*lh);x.fillStyle='#fbfaf6';x.fillRect(0,0,c.width,c.height);
+  x.fillStyle='#1f2a2e';x.font='700 52px Archivo, Arial, sans-serif';x.fillText('Plan de l\'appartement',pad,pad+44);x.font='28px Inter, Arial, sans-serif';x.fillStyle='#5f6a6c';x.fillText(`${aptSummary()} · ${new Date().toLocaleDateString('fr-FR')}`,pad,pad+92);
+  x.drawImage(pl,(Wd-1400)/2,pad+120,1400,ph);let y=pad+120+ph+50;
+  [['Pièces',lines],['Portes communes',links]].forEach(([h,a])=>{if(!a.length)return;x.fillStyle='#1f2a2e';x.font='700 28px Inter, Arial, sans-serif';x.fillText(h,pad,y);y+=lh;x.font='26px Inter, Arial, sans-serif';a.forEach(t=>{x.fillText(t,pad+24,y);y+=lh});y+=lh*.6});
+  return new Promise(res=>c.toBlob(res,'image/png'))}
+
+/* Pour le prompt : avec quelles pièces celle-ci communique. */
+function aptNeighbours(r){const A=S.apt;if(!A)return[];return A.links.filter(l=>l.a===r.id||l.b===r.id).map(l=>{const mine=l.a===r.id,o=opById(r,mine?l.oa:l.ob),n=roomById(mine?l.b:l.a);return o&&n?`${n.name.toLowerCase()} par la ${OPS[o.type][0].toLowerCase()} du mur ${L(o.wall)}`:null}).filter(Boolean)}
+
+/* ---------- Sauvegarde complète hors du téléphone ----------
+   Un seul fichier avec le profil, les pièces, les meubles ET les photos (en base64).
+   Il part par le menu de partage d'Android (Google Drive, Proton Drive, e-mail…) ou se télécharge :
+   l'app ne parle à aucun serveur, la règle de sécurité (CSP) reste inchangée. */
+const BK_FMT='atelier-deco-sauvegarde',PH_KINDS=['room','inv','mood','render'],PH_TYPES=['image/jpeg','image/png','image/webp'];
+const PH_MAX=2000,PH_BYTES=15e6;
+let BK={last:0,every:7,snooze:0,sig:'',first:0},BKF=null;
+async function loadBK(){try{const o=await kvGet('backup');if(obj(o))BK={...BK,
+  last:Number.isFinite(o.last)?o.last:0,every:[0,3,7,14,30].includes(o.every)?o.every:7,snooze:Number.isFinite(o.snooze)?o.snooze:0,
+  sig:typeof o.sig==='string'?o.sig:'',first:Number.isFinite(o.first)?o.first:0}}catch(e){}
+  if(!BK.first){BK.first=Date.now();BK.sig=dataSig();kvSet('backup',BK)}}
+function dataSig(){const{tab,view,sel,cur,...o}=S;let s=JSON.stringify(o)+'|'+[...PH.values()].map(p=>p.id+(p.fav?1:0)+(p.use?1:0)).sort().join(),h=2166136261;
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+'.'+s.length}
+const bkDays=t=>Math.floor((Date.now()-t)/864e5);
+function bkAgo(){if(!BK.last)return'Jamais sauvegardé hors du téléphone.';const n=bkDays(BK.last);return`Dernière sauvegarde complète : ${n<1?'aujourd\'hui':n===1?'hier':`il y a ${n} jours`} (${new Date(BK.last).toLocaleDateString('fr-FR',{dateStyle:'medium'})}).`}
+function bkDue(){if(!S||!BK.every)return false;const now=Date.now();if(now<BK.snooze)return false;if(dataSig()===BK.sig)return false;return now-(BK.last||BK.first)>BK.every*864e5}
+function renderBKBanner(){const el=$('#bkBanner');if(!el)return;const due=bkDue();el.hidden=!due;if(!due)return;
+  el.innerHTML=`<div class="msg w" style="margin:0"><strong>Pense à sauvegarder.</strong> ${esc(bkAgo())} Si Chrome est effacé ou le téléphone perdu, tes pièces et tes photos le seraient aussi.</div><div class="bar" style="margin-top:10px"><button class="pri" data-bkfull>Sauvegarder maintenant</button><button class="ghost" data-bksnooze>Plus tard</button></div>`}
+const blob64=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]||'');f.onerror=()=>rej(f.error);f.readAsDataURL(b)});
+async function buildBackup(){const photos=[];for(const p of PH.values()){try{photos.push({id:p.id,kind:kind(p),room:p.room||null,inv:p.inv||null,date:p.date||0,
+  before:p.before||null,scen:p.scen||null,mode:p.mode||null,fav:!!p.fav,use:!!p.use,type:p.blob.type||'image/jpeg',data:await blob64(p.blob)})}catch(e){}}
+  const o={format:BK_FMT,v:2,date:new Date().toISOString(),state:S,photos};return{text:JSON.stringify(o),n:photos.length}}
+async function offerBackup(){toast('Préparation de la sauvegarde…');let B;try{B=await buildBackup()}catch(e){return toast('La sauvegarde n\'a pas pu être préparée.')}
+  const day=new Date().toLocaleDateString('fr-CA'),mb=(B.text.length/1e6).toLocaleString('fr-FR',{maximumFractionDigits:1});
+  // Chrome Android ne partage pas les .json : le fichier partagé est en .txt (même contenu, réimportable tel quel).
+  BKF={text:B.text,json:`atelier-deco-sauvegarde-${day}.json`,txt:`atelier-deco-sauvegarde-${day}.txt`,sig:dataSig()};
+  const shareOK=(()=>{try{return !!(navigator.canShare&&navigator.canShare({files:[new File(['x'],'x.txt',{type:'text/plain'})]}))}catch(e){return false}})();
+  modal(`<h3>Sauvegarde prête</h3><p class="small">${S.rooms.length} pièce${S.rooms.length>1?'s':''}, ${S.inv.length} meuble${S.inv.length>1?'s':''} au catalogue, ${B.n} photo${B.n>1?'s':''} · ${mb} Mo.</p>
+  <div class="bar">${shareOK?'<button class="pri" data-bkshare>Envoyer vers Drive, e-mail…</button>':''}<button${shareOK?'':' class="pri"'} data-bksave>Télécharger</button><button data-close>Fermer</button></div>
+  <p class="note">${shareOK?'Dans le menu de partage, choisis « Drive » (ou ton cloud) pour la mettre à l\'abri hors du téléphone. ':''}Pour restaurer : onglet Données, « Importer un fichier ».</p>`)}
+function bkDone(){BK.last=Date.now();BK.sig=BKF?BKF.sig:dataSig();BK.snooze=0;kvSet('backup',BK);renderBKBanner();if(S.tab==='donnees')renderData()}
+function cleanPhoto(p,ids){if(!obj(p))return null;const id=typeof p.id==='string'&&/^[\w-]{1,64}$/.test(p.id)?p.id:null;if(!id||!PH_KINDS.includes(p.kind))return null;
+  const ref=v=>typeof v==='string'&&/^[\w-]{1,64}$/.test(v)?v:null;
+  if(!PH_TYPES.includes(p.type)||typeof p.data!=='string'||p.data.length>PH_BYTES*4/3+4||!/^[A-Za-z0-9+/]+={0,2}$/.test(p.data))return null;
+  let bin;try{bin=atob(p.data)}catch(e){return null}
+  const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const magic={'image/jpeg':u[0]===0xFF&&u[1]===0xD8&&u[2]===0xFF,'image/png':u[0]===0x89&&u[1]===0x50&&u[2]===0x4E&&u[3]===0x47,'image/webp':bin.slice(0,4)==='RIFF'&&bin.slice(8,12)==='WEBP'}[p.type];
+  if(!magic)return null;// le contenu doit vraiment être une image du type annoncé
+  const o={id,kind:p.kind,room:ref(p.room),inv:ref(p.inv),date:Number.isFinite(p.date)?p.date:Date.now(),blob:new Blob([u],{type:p.type})};
+  if(o.kind==='inv'?!ids.inv.has(o.inv):!ids.room.has(o.room))return null;// photo rattachée à rien : ignorée
+  if(o.kind==='render'){o.before=ref(p.before);o.scen=ref(p.scen);o.mode=ENUMS.mode.includes(p.mode)?p.mode:null;o.fav=p.fav===true}
+  if(o.kind==='mood')o.use=p.use===true;
+  return o}
+let BKIN=null;
+function readBackup(t){let raw;try{raw=JSON.parse(t)}catch(e){return null}
+  if(!obj(raw)||raw.format!==BK_FMT)return{old:true,state:cleanState(raw)};// ancienne sauvegarde (sans photos)
+  const st=cleanState(raw.state);if(!st)return null;
+  const ids={room:new Set(st.rooms.map(r=>r.id)),inv:new Set(st.inv.map(v=>v.id))};
+  const photos=arr(raw.photos).slice(0,PH_MAX).map(p=>cleanPhoto(p,ids)).filter(Boolean);
+  return{state:st,photos,skipped:arr(raw.photos).length-photos.length,date:typeof raw.date==='string'?raw.date:''}}
+function importText(t){const B=readBackup(t);if(!B||!B.state)return toast('Ce fichier n\'est pas une sauvegarde valide.');
+  if(B.old)return importJSON(t);
+  BKIN=B;const d=Date.parse(B.date),n=B.photos.length;
+  modal(`<h3>Restaurer cette sauvegarde ?</h3><p>${d?`Sauvegarde du ${esc(new Date(d).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'}))}`:'Sauvegarde'} : ${B.state.rooms.length} pièce${B.state.rooms.length>1?'s':''}, ${B.state.inv.length} meuble${B.state.inv.length>1?'s':''} au catalogue, ${n} photo${n>1?'s':''}.</p>
+  <p class="small">Les pièces et le profil actuels sont remplacés, mais d'abord enregistrés dans l'historique des versions. Les photos de la sauvegarde s'ajoutent à celles du téléphone.${B.skipped?` ${B.skipped} élément${B.skipped>1?'s':''} illisible${B.skipped>1?'s':''} ignoré${B.skipped>1?'s':''}.`:''}</p>
+  <div class="bar"><button class="pri" data-bkrestore data-close>Restaurer</button><button data-close>Annuler</button></div>`)}
+async function restoreBackup(){const B=BKIN;BKIN=null;if(!B)return;await pushHist('Avant import d\'une sauvegarde');const old=S;
+  for(const p of B.photos){const o=PH.get(p.id);if(o&&o.url)URL.revokeObjectURL(o.url);await phPut(p);addPhotoMem(p)}
+  S=B.state;S.rooms.forEach(migrateRoom);S.cur=S.rooms.some(r=>r.id===S.cur)?S.cur:S.rooms[0].id;save();all();go('donnees');
+  BK.sig=dataSig();kvSet('backup',BK);renderBKBanner();
+  toast(`Sauvegarde restaurée (${B.photos.length} photo${B.photos.length>1?'s':''})`,()=>{S=old;save();all()})}
+function extraClick3(b,d){
+  if('bkfull' in d){offerBackup();return true}
+  if('bkshare' in d&&BKF){const f=new File([BKF.text],BKF.txt,{type:'text/plain'});navigator.share({files:[f],title:'Sauvegarde Atelier déco'}).then(()=>{bkDone();$('#modal').style.display='none';toast('Sauvegarde envoyée')}).catch(e=>{if(e&&e.name!=='AbortError')toast('Partage impossible : utilise « Télécharger ».')});return true}
+  if('bksave' in d&&BKF){try{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([BKF.text],{type:'application/json'}));a.href=u;a.download=BKF.json;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);bkDone();toast('Téléchargement lancé : pense à copier le fichier sur Drive ou un ordinateur.')}catch(e){toast('Téléchargement impossible ici.')}return true}
+  if('bksnooze' in d){BK.snooze=Date.now()+2*864e5;kvSet('backup',BK);renderBKBanner();toast('Rappel dans 2 jours');return true}
+  if('bkrestore' in d){restoreBackup();return true}
+  return false}
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')renderBKBanner()});
+
+window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure};// accès console pour le débogage
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
-  await loadHist();if(!HIST.length)pushHist('Première version');
+  await loadHist();if(!HIST.length)pushHist('Première version');await loadBK();
   all();go(S.tab||'piece');$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===S.view));
+  renderBKBanner();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
