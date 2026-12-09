@@ -86,7 +86,23 @@ async function kvSet(k,v){mem.kv.set(k,v);try{if(db){await rq(db.transaction('kv
 async function phPut(p){mem.ph.set(p.id,p);try{if(db)await rq(db.transaction('ph','readwrite').objectStore('ph').put(p))}catch(e){}}
 async function phDel(id){mem.ph.delete(id);try{if(db)await rq(db.transaction('ph','readwrite').objectStore('ph').delete(id))}catch(e){}}
 async function phAll(){try{if(db)return await rq(db.transaction('ph').objectStore('ph').getAll())}catch(e){}return[...mem.ph.values()]}
-let saveT=null;function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{persistOK=await kvSet('state',JSON.parse(JSON.stringify(S)));autoHist()},250)}
+let saveT=null;function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{undoTrack();persistOK=await kvSet('state',JSON.parse(JSON.stringify(S)));autoHist()},250)}
+/* ---------- Annuler / rétablir ----------
+   Chaque enregistrement compare l'état aux données précédentes (sans l'onglet, la vue ni la sélection) :
+   s'il a changé, l'ancien état part sur la pile « annuler ». Les modifications rapprochées (saisie, glisser)
+   forment une seule étape. Piles gardées en mémoire pour la session, 60 étapes au plus. */
+const UNDO={u:[],r:[],last:null,max:60};
+function undoKey(o){const{tab,view,sel,cur,mode,...d}=o;return JSON.stringify(d)}
+function undoTrack(){if(!S)return;const k=undoKey(S);if(UNDO.last===null){UNDO.last={k,s:JSON.stringify(S)};return}if(k===UNDO.last.k)return;
+  UNDO.u.push(UNDO.last.s);if(UNDO.u.length>UNDO.max)UNDO.u.shift();UNDO.r=[];UNDO.last={k,s:JSON.stringify(S)};renderUndo()}
+function undoStep(back){clearTimeout(saveT);undoTrack();const from=back?UNDO.u:UNDO.r,to=back?UNDO.r:UNDO.u;if(!from.length)return;
+  const prev=S,snap=JSON.parse(from.pop());to.push(JSON.stringify(prev));
+  // on garde l'onglet et la vue en cours ; on va dans la pièce modifiée si ce n'est pas celle affichée
+  const was=new Map(prev.rooms.map(r=>[r.id,JSON.stringify(r)])),chg=snap.rooms.filter(r=>was.get(r.id)!==JSON.stringify(r)).map(r=>r.id);
+  S={...snap,tab:prev.tab,view:prev.view,mode:prev.mode,sel:prev.sel,cur:snap.rooms.some(r=>r.id===prev.cur)&&!(chg.length===1&&chg[0]!==prev.cur)?prev.cur:(chg[0]||snap.cur)};
+  if(S.sel&&!room().items.some(i=>i.id===S.sel))S.sel=null;
+  UNDO.last={k:undoKey(S),s:JSON.stringify(S)};drag=null;all();renderUndo();save();toast(back?'Modification annulée':'Modification rétablie')}
+function renderUndo(){const u=$('#undoBtn'),r=$('#redoBtn');if(u)u.disabled=!UNDO.u.length;if(r)r.disabled=!UNDO.r.length}
 const PH=new Map();// id -> {id,room,inv,blob,url,date}
 function addPhotoMem(p){p.url=URL.createObjectURL(p.blob);PH.set(p.id,p)}
 
@@ -148,12 +164,24 @@ function renderSelBar(){const r=room(),it=r.items.find(i=>i.id===S.sel);
   $('#selBar').innerHTML=it?`<span class="small" style="align-self:center">${esc(it.name)} sélectionné</span><button data-rot="${esc(it.id)}">Tourner 90°</button><button data-sugg="${esc(it.id)}">Suggérer une place</button>${it.test?`<button data-keep="${esc(it.id)}">Garder</button>`:''}<button data-unsel>OK</button>`:`<span class="small">Fais glisser un meuble pour le déplacer (pas de 5 cm). Touche-le pour le tourner.</span>`}
 
 /* glisser-déposer des meubles */
+/* Au doigt : le meuble ne bouge qu'après 6 px de glissement (un simple appui le sélectionne sans le décaler),
+   il reste sous le doigt au même point, se cale par pas de 5 cm, s'arrête contre les murs (emprise de la pièce),
+   et un second doigt est ignoré. Le relâcher enregistre une étape annulable. */
 let drag=null;
-$('#planBox').addEventListener('pointerdown',e=>{const g=e.target.closest('[data-item]');if(!g)return;const svg=$('#planBox svg'),r=room(),it=r.items.find(i=>i.id===g.dataset.item);if(!it)return;
-  const pt=svgPt(svg,e);drag={g,it,dx:it.x-pt.x,dy:it.y-pt.y,moved:false};g.setPointerCapture(e.pointerId);if(S.sel!==it.id){S.sel=it.id;renderSelBar()}e.preventDefault()});
-$('#planBox').addEventListener('pointermove',e=>{if(!drag)return;const pt=svgPt($('#planBox svg'),e),sn=v=>Math.round(v/5)*5;drag.it.x=sn(pt.x+drag.dx);drag.it.y=sn(pt.y+drag.dy);drag.moved=true;drag.g.setAttribute('transform',`translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.rot||0})`)});
-const endDrag=()=>{if(!drag)return;drag=null;save();drawPlan();renderItems()};
+$('#planBox').addEventListener('pointerdown',e=>{if(drag||(e.pointerType==='mouse'&&e.button!==0))return;const g=e.target.closest('[data-item]');if(!g)return;const svg=$('#planBox svg'),r=room(),it=r.items.find(i=>i.id===g.dataset.item);if(!it)return;
+  const pt=svgPt(svg,e),p=poly(r),xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);drag={g,it,pid:e.pointerId,cx:e.clientX,cy:e.clientY,dx:(+it.x||0)-pt.x,dy:(+it.y||0)-pt.y,x0:it.x,y0:it.y,box:(()=>{const t=(+it.rot||0)*Math.PI/180,c=Math.abs(Math.cos(t)),sn=Math.abs(Math.sin(t)),hx=(c*(+it.w||0)+sn*(+it.d||0))/2,hy=(sn*(+it.w||0)+c*(+it.d||0))/2,R=Math.round,L=R(Math.min(...xs)),T=R(Math.min(...ys)),Rr=R(Math.max(...xs)),B=R(Math.max(...ys)),f=(lo,hi,h)=>lo+h<=hi-h?[lo+h,hi-h]:[(lo+hi)/2,(lo+hi)/2],X=f(L,Rr,hx),Y=f(T,B,hy);return[X[0],Y[0],X[1],Y[1]]})(),moved:false};
+  try{g.setPointerCapture(e.pointerId)}catch(_){}if(S.sel!==it.id){S.sel=it.id;renderSelBar()}e.preventDefault()});
+$('#planBox').addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pid)return;
+  if(!drag.moved){if(Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)<6)return;drag.moved=true;drag.g.classList.add('dragging');drag.g.parentNode.appendChild(drag.g);if(navigator.vibrate)try{navigator.vibrate(8)}catch(_){}}
+  const pt=svgPt($('#planBox svg'),e),sn=v=>Math.round(v/5)*5,[a,b,c,d]=drag.box,cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  drag.it.x=Math.round(cl(sn(pt.x+drag.dx),a,c));drag.it.y=Math.round(cl(sn(pt.y+drag.dy),b,d));drag.g.setAttribute('transform',`translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.rot||0})`);e.preventDefault()});
+const endDrag=e=>{if(!drag||(e&&e.pointerId!==drag.pid))return;const{moved,it,x0,y0}=drag;drag=null;
+  if(e&&e.type==='pointercancel'&&moved){it.x=x0;it.y=y0}// geste interrompu par le système : le meuble revient
+  if(moved&&(it.x!==x0||it.y!==y0))save();drawPlan();renderItems()};
 $('#planBox').addEventListener('pointerup',endDrag);$('#planBox').addEventListener('pointercancel',endDrag);
+$('.undoBar').addEventListener('click',e=>{const b=e.target.closest('#undoBtn,#redoBtn');if(b)undoStep(b.id==='undoBtn')});
+addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target,ed=t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));if(ed)return;const k=e.key.toLowerCase();
+  if(k==='z'&&!e.shiftKey){e.preventDefault();undoStep(true)}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();undoStep(false)}});
 function svgPt(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
 
 /* Position du soleil (formules simplifiées de l'almanach astronomique, précision d'environ 0,5°) */
@@ -1792,7 +1820,7 @@ window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
   await loadHist();if(!HIST.length)pushHist('Première version');await loadBK();
-  all();go(S.tab||'piece');$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===S.view));
+  all();go(S.tab||'piece');undoTrack();renderUndo();$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===S.view));
   renderBKBanner();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
