@@ -4,6 +4,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 
 ## Ce qu'elle fait
 - **Pièce** : saisie guidée des murs au mètre ruban (rectangle en un geste ou mur par mur avec angles), contrôle de fermeture du contour et contrôle d'équerre par la diagonale, portes / fenêtres / porte-fenêtres / radiateurs / prises cotés depuis un coin, plan 2D coté avec meubles déplaçables au doigt, vue 3D (three.js) orientable.
+- **Plan de l'appartement** (vue « Appartement ») : les pièces sont reliées par leurs portes communes ; la pièce voisine se cale toute seule de l'autre côté de la cloison (épaisseur réglable), le plan suit les cotes modifiées, on fait glisser ou tourner un groupe de pièces, contrôle des portes qui ne tombent pas face à face et des pièces qui se chevauchent, export en image avec la liste des pièces. Le prompt Gemini indique avec quelles pièces la pièce communique.
 - **Goûts** : styles aimés / à éviter, matières, palette (avec noms de couleurs), budget, lumière, ampleur du changement, envies libres, inventaire des meubles à garder (dimensions + photo).
 - **Photos** : prise de vue ou import, compression à 2048 px, stockage dans le téléphone, choix de la photo de référence.
 - **Rendu** : prompt Gemini construit depuis le plan coté et la fiche de goûts, en 3 modes (redécorer la photo, rendu depuis la vue 3D, idées d'agencement cotées). Copie + partage Android vers l'app Gemini avec l'image.
@@ -15,12 +16,14 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Rendus IA dans l'app** (optionnel, avec ta clé Gemini) : la photo choisie (ou la vue 3D), le prompt coté, les photos des meubles à garder et les inspirations partent directement à l'API Gemini ; 1 à 4 variantes (fidèle, audacieuse, épurée, chaleureuse) arrivent dans la galerie avec la liste d'achats et les prix estimés. Modèle au choix (Nano Banana 2.1 recommandé, environ 0,034 $ l'image en 1K), coût estimé avant l'envoi et cumul du mois.
 - **Rendus** : galerie des images reçues de Gemini, favoris, comparaison avant / après au curseur.
 - **Mesure en réalité augmentée** (WebXR / ARCore, Chrome Android, depuis l'adresse GitHub Pages) : deux points visés, la cote remplit le mur, la hauteur ou la diagonale ; repli sur la saisie manuelle si la RA est indisponible.
+- **Mesurer sur une photo** (gratuit, sans clé API, rien ne sort du téléphone) : on touche les 4 coins d'un objet de taille connue (porte 83 × 204, tapis, feuille A4…), l'app en déduit la perspective et propose les cotes prises dans le même plan (longueur du mur de la porte, hauteur sous plafond, ouvertures) avec leur marge d'erreur. Loupe pour placer les points, zoom à deux doigts. Les cotes sont ensuite à confirmer au mètre ruban avant d'être appliquées au plan (annulable).
 - **Export du plan** : image PNG avec légende, ou PDF A4 paysage à l'échelle (1:20 à 1:300, barre de 1 m pour contrôler l'impression).
 - **Plan de déménagement** : ordre des déplacements pour passer d'un scénario à un autre, meubles à mettre de côté, « à deux » pour les gros meubles, numéros sur le plan.
 - **Lumière, prises, chauffage** : orientation des murs, heures de soleil direct par fenêtre (hiver, mi-saison, été), conseils, distance des meubles électriques aux prises, prises cachées.
 - **Catalogue de meubles** partagé entre pièces et scénarios (à garder, à acheter, idées), recherche et filtres.
 - **Historique des versions** : enregistrement automatique toutes les 5 minutes et versions nommées, restauration réversible.
-- **Données** : tout reste dans le navigateur (IndexedDB), sauvegarde JSON à copier / télécharger / réimporter, installation sur l'écran d'accueil, fonctionnement hors ligne.
+- **Données** : tout reste dans le navigateur (IndexedDB), installation sur l'écran d'accueil, fonctionnement hors ligne.
+- **Sauvegarde hors du téléphone** : un fichier complet (profil, pièces, meubles **et photos**) envoyé par le menu de partage Android vers Google Drive, un autre cloud ou un e-mail, ou téléchargé. Rappel réglable (3 jours à 1 mois, ou jamais) qui n'apparaît que s'il y a eu des changements. À l'import, chaque photo est vérifiée (type, taille, signature d'image réelle) et l'état actuel part d'abord dans l'historique. Aucun serveur, aucune connexion Google dans l'app : la CSP est inchangée.
 
 ## Fichiers
 `index.html` (page et styles), `app.js` (toute la logique), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Archivo copiés localement : l'app ne charge rien depuis un autre site).
