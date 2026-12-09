@@ -154,28 +154,52 @@ const endDrag=()=>{if(!drag)return;drag=null;save();drawPlan();renderItems()};
 $('#planBox').addEventListener('pointerup',endDrag);$('#planBox').addEventListener('pointercancel',endDrag);
 function svgPt(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
 
+/* Position du soleil (formules simplifiées de l'almanach astronomique, précision d'environ 0,5°) */
+const CITIES={paris:['Paris / Île-de-France',48.86,2.35],lille:['Lille / Nord',50.63,3.06],rouen:['Rouen / Caen',49.3,.5],rennes:['Rennes / Bretagne',48.11,-1.68],nantes:['Nantes',47.22,-1.55],tours:['Tours / Orléans',47.4,1.2],strasbourg:['Strasbourg / Alsace',48.57,7.75],dijon:['Dijon / Bourgogne',47.32,5.04],lyon:['Lyon',45.76,4.84],grenoble:['Grenoble / Alpes',45.19,5.72],clermont:['Clermont-Ferrand',45.78,3.08],bordeaux:['Bordeaux',44.84,-.58],toulouse:['Toulouse',43.6,1.44],montpellier:['Montpellier',43.61,3.88],marseille:['Marseille',43.3,5.37],nice:['Nice',43.7,7.27],ajaccio:['Ajaccio / Corse',41.93,8.74]};
+const city=()=>CITIES[S.profile.city]||CITIES.paris;
+function sunPos(lat,lon,t){const R=Math.PI/180,d=t/864e5-10957.5,g=(357.529+.98560028*d)*R,q=280.459+.98564736*d,l=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=(23.439-3.6e-7*d)*R,
+  ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),dec=Math.asin(Math.sin(e)*Math.sin(l)),H=(280.46061837+360.98564736629*d+lon)*R-ra,f=lat*R,
+  alt=Math.asin(Math.sin(f)*Math.sin(dec)+Math.cos(f)*Math.cos(dec)*Math.cos(H)),az=Math.atan2(-Math.sin(H)*Math.cos(dec),Math.sin(dec)*Math.cos(f)-Math.cos(dec)*Math.sin(f)*Math.cos(H));
+  return{alt:alt/R,az:((az/R)%360+360)%360}}
+// Instant correspondant à l'heure légale française (heure d'été du dernier dimanche de mars au dernier dimanche d'octobre).
+const lastSun=(y,m)=>{const d=new Date(Date.UTC(y,m+1,0));return d.getUTCDate()-d.getUTCDay()};
+function frTime(y,doy,h){const base=Date.UTC(y,0,1)+(doy-1)*864e5,dt=new Date(base),m=dt.getUTCMonth(),dd=dt.getUTCDate(),ete=(m>2&&m<9)||(m===2&&dd>=lastSun(y,2))||(m===9&&dd<lastSun(y,9));return base+(h-(ete?2:1))*36e5}
+const SUNY=new Date().getFullYear(),doyOf=d=>Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(d.getFullYear(),0,1))/864e5)+1;
+const sunAt=(doy,h)=>{const[,la,lo]=city();return sunPos(la,lo,frTime(SUNY,doy,h))};
+const angDiff=(a,b)=>Math.abs((((a-b)%360)+540)%360-180);
+// Le soleil entre directement par une fenêtre quand il est assez haut et à moins de 75° de l'axe de la fenêtre.
+const sunIn=(p,b)=>p.alt>2&&angDiff(p.az,b)<75;
+const SEASONS=[['Hiver',355],['Mi-saison',265],['Été',172]];
+// Plages de soleil direct (une fenêtre au nord peut en avoir deux en été : tôt le matin et en fin de soirée).
+function sunHours(b){return SEASONS.map(([n,doy])=>{const spans=[];let cur=null;for(let h=4;h<=23;h+=.25){if(sunIn(sunAt(doy,h),b)){if(!cur)spans.push(cur=[h,h]);cur[1]=h}else cur=null}return{n,first:spans.length?spans[0][0]:null,last:spans.length?spans[spans.length-1][1]:null,spans}})}
+const spanTxt=x=>x.spans.map(([a,b])=>`${hh(a)} – ${hh(b)}`).join(' et ');
+function sunTimes(doy){let rise=null,set=null;for(let h=3;h<=23;h+=1/12){if(sunAt(doy,h).alt>-.83){if(rise==null)rise=h;set=h}}return{rise,set}}
+
 /* ---------- Vue 3D (three.js chargé à la demande) ---------- */
 let threeP=null;function loadThree(){if(window.THREE)return Promise.resolve();if(threeP)return threeP;threeP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/three/three.min.js';s.onload=res;s.onerror=()=>{threeP=null;rej(new Error('three'))};document.head.appendChild(s)});return threeP}
 function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color('#e8e3d8');const H=(+r.height||250)/100,th=.1,p=poly(r),W=wallInfo(r),walls=[];
   const pal=S.profile.palette,wallCol=pal[0]||'#f3efe6';
-  sc.add(new T.HemisphereLight(0xffffff,0x8a7a66,.7));const dl=new T.DirectionalLight(0xffffff,.55);dl.position.set(3,6,4);sc.add(dl);
-  const sh=new T.Shape(p.map(([x,y])=>new T.Vector2(x/100,-y/100)));const fl=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshLambertMaterial({color:'#b89b78',side:T.DoubleSide}));fl.rotation.x=-Math.PI/2;sc.add(fl);
+  const hemi=new T.HemisphereLight(0xffffff,0x8a7a66,.7),dl=new T.DirectionalLight(0xffffff,.55);dl.position.set(3,6,4);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-.0004;dl.shadow.normalBias=.02;sc.add(hemi,dl,dl.target);
+  const sh=new T.Shape(p.map(([x,y])=>new T.Vector2(x/100,-y/100)));const fl=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshLambertMaterial({color:'#b89b78',side:T.DoubleSide}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;sc.add(fl);
   const mat=new T.MeshLambertMaterial({color:wallCol}),glass=new T.MeshLambertMaterial({color:'#9cc3e6',transparent:true,opacity:.35}),edge=new T.LineBasicMaterial({color:'#1f2a2e'});
-  const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const ge=new T.BoxGeometry(s1-s0,z1-z0,dep),me=new T.Mesh(ge,m);const mid=(s0+s1)/2,o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
+  const ghost=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false});const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const ge=new T.BoxGeometry(s1-s0,z1-z0,dep),me=new T.Mesh(ge,m);me.castShadow=m!==glass;me.receiveShadow=true;const mid=(s0+s1)/2,o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
   W.forEach((w,i)=>{const grp=new T.Group(),Lm=w.len/100,holes=r.ops.filter(o=>o.wall===i&&!['radiateur','prise'].includes(o.type)).sort((a,b)=>a.offset-b.offset);let s=-th;
-    holes.forEach(o=>{const a=Math.max(0,o.offset/100),b=Math.min(Lm,(+o.offset+ +o.width)/100),sl=(+o.sill||0)/100,top=Math.min(H,sl+(+o.height||0)/100);box(grp,w,s,a,0,H,th,-th/2,mat);box(grp,w,a,b,0,sl,th,-th/2,mat);box(grp,w,a,b,top,H,th,-th/2,mat);if(o.type!=='porte')box(grp,w,a,b,sl,top,.02,-th/2,glass);s=b});
+    holes.forEach(o=>{const a=Math.max(0,o.offset/100),b=Math.min(Lm,(+o.offset+ +o.width)/100),sl=(+o.sill||0)/100,top=Math.min(H,sl+(+o.height||0)/100);box(grp,w,s,a,0,H,th,-th/2,mat);box(grp,w,a,b,0,sl,th,-th/2,mat);box(grp,w,a,b,top,H,th,-th/2,mat);if(o.type!=='porte')box(grp,w,a,b,sl,top,.02,-th/2,glass);else box(grp,w,a,b,sl,top,.02,-th/2,ghost);s=b});
     box(grp,w,s,Lm+th,0,H,th,-th/2,mat);
     r.ops.filter(o=>o.wall===i&&o.type==='radiateur').forEach(o=>box(grp,w,o.offset/100,(+o.offset+ +o.width)/100,(+o.sill||15)/100,((+o.sill||15)+(+o.height||60))/100,.1,.06,new T.MeshLambertMaterial({color:'#f5f5f2'})));
-    sc.add(grp);walls.push({grp,mx:(w.A[0]+w.B[0])/200,mz:(w.A[1]+w.B[1])/200,nx:w.nx,nz:w.ny})});
-  r.items.forEach(it=>{const ge=new T.BoxGeometry(it.w/100,(+it.h||50)/100,it.d/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
+    sc.add(grp);walls.push({grp,ghost,mx:(w.A[0]+w.B[0])/200,mz:(w.A[1]+w.B[1])/200,nx:w.nx,nz:w.ny})});
+  r.items.forEach(it=>{const ge=new T.BoxGeometry(it.w/100,(+it.h||50)/100,it.d/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.castShadow=me.receiveShadow=true;me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
   const xs=p.map(q=>q[0]/100),zs=p.map(q=>q[1]/100),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2,rad=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs),2);
-  return{sc,walls,cx,cz,H,rad}}
+  // Plafond invisible à l'écran mais qui fait de l'ombre : le soleil n'entre que par les fenêtres.
+  {const ce=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false}));ce.rotation.x=-Math.PI/2;ce.position.y=H+.001;ce.castShadow=true;sc.add(ce)}
+  const B={sc,walls,cx,cz,H,rad,hemi,dl};applySun(B,r);return B}
 const cam3={yaw:.7,pitch:.75,dist:0};let V=null;
 function place(cam,B,walls){const d=cam3.dist||B.rad*1.7;cam.position.set(B.cx+d*Math.cos(cam3.pitch)*Math.sin(cam3.yaw),d*Math.sin(cam3.pitch),B.cz+d*Math.cos(cam3.pitch)*Math.cos(cam3.yaw));cam.lookAt(B.cx,B.H*.3,B.cz);
-  walls.forEach(w=>{w.grp.visible=!((cam.position.x-w.mx)*w.nx+(cam.position.z-w.mz)*w.nz<0&&cam3.pitch<1.35)})}
+  // Un mur masqué pour voir dans la pièce reste là pour les ombres : on ne fait que le rendre transparent à l'écran.
+  walls.forEach(w=>{const hide=(cam.position.x-w.mx)*w.nx+(cam.position.z-w.mz)*w.nz<0&&cam3.pitch<1.35;w.grp.children.forEach(o=>{if(o.isMesh){if(!o.userData.m)o.userData.m=o.material;o.material=hide?w.ghost:o.userData.m}else o.visible=!hide})})}
 async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#planBox').hidden=true;if(!window.THREE){box.innerHTML='<p class="small" style="padding:16px">Chargement de la 3D…</p>'}
   try{await loadThree()}catch(e){box.innerHTML='<p class="msg w" style="margin:16px">La 3D n\'a pas pu se charger (pas de connexion ?). Le plan 2D reste disponible.</p>';return}
-  if(V){V.ro.disconnect();V.ren.dispose()}box.innerHTML='';const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(ren.domElement);
+  if(V){V.ro.disconnect();V.ren.dispose()}box.innerHTML='';const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(ren.domElement);
   const B=buildScene(room()),cam=new T.PerspectiveCamera(55,1,.05,100);const draw=()=>{place(cam,B,B.walls);ren.render(B.sc,cam)};
   const ro=new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()});ro.observe(box);
   const pts=new Map();let pinch=0;const c=ren.domElement;c.style.touchAction='none';
@@ -185,9 +209,49 @@ async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#pl
     else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch){cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*pinch/d))}pinch=d}draw()});
   const up=e=>{pts.delete(e.pointerId);pinch=0};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
-  V={ren,ro,draw};draw()}
-function show2D(){leaveApt();$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
-async function snap3D(){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.setSize(1280,960,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,4/3,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
+  V={ren,ro,draw,B};renderSunBar();renderSun();draw()}
+function show2D(){leaveApt();sunStop();$('#sunBar').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
+async function snap3D(){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(1280,960,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,4/3,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
+/* ---------- Lumière du jour dans la vue 3D ---------- */
+const SUN={doy:doyOf(new Date()),h:null,raf:0};
+const dayLabel=doy=>new Date(Date.UTC(SUNY,0,doy)).toLocaleDateString('fr-FR',{day:'numeric',month:'long',timeZone:'UTC'});
+const hasNorth=r=>r.north!==''&&r.north!=null&&r.walls.length>0;
+const mix=(a,b,k)=>{const A=new THREE.Color(a),B2=new THREE.Color(b);return A.lerp(B2,Math.max(0,Math.min(1,k)))};
+function sunHour(){if(SUN.h==null){const n=new Date(),h=Math.round((n.getHours()+n.getMinutes()/60)*4)/4;SUN.h=sunAt(SUN.doy,h).alt>5?h:15}return SUN.h}
+function applySun(B,r){const{hemi,dl,sc}=B;
+  if(!hasNorth(r)){hemi.color.set(0xffffff);hemi.groundColor.set(0x8a7a66);hemi.intensity=.7;dl.color.set(0xffffff);dl.intensity=.55;dl.castShadow=false;dl.position.set(B.cx+3,6,B.cz+4);dl.target.position.set(B.cx,0,B.cz);sc.background.set('#e8e3d8');return null}
+  const P=sunAt(SUN.doy,sunHour()),R=Math.PI/180,W=wallInfo(r),a=Math.atan2(-W[0].ny,-W[0].nx)+(P.az-(+r.north))*R,ca=Math.cos(P.alt*R),D=B.rad*2+B.H*2,
+    day=Math.max(0,Math.min(1,(P.alt+6)/12)),hi=Math.max(0,Math.min(1,P.alt/30));
+  hemi.color.copy(mix('#3a4766','#e4ecf6',day));hemi.groundColor.copy(mix('#1c1f26','#8a7a66',day));hemi.intensity=.3+.3*day;
+  sc.background.copy(mix('#2a3040','#e8e3d8',day));
+  dl.visible=P.alt>0;dl.castShadow=P.alt>0;dl.intensity=P.alt>0?.3+.7*Math.min(1,P.alt/15):0;dl.color.copy(mix('#ffa860','#fff5e6',hi));
+  dl.position.set(B.cx+Math.cos(a)*ca*D,Math.sin(P.alt*R)*D,B.cz+Math.sin(a)*ca*D);dl.target.position.set(B.cx,0,B.cz);
+  const c=dl.shadow.camera,e=B.rad*.8+B.H;c.left=c.bottom=-e;c.right=c.top=e;c.near=.1;c.far=D*2.5;c.updateProjectionMatrix();return P}
+function sunInfo(r){if(!hasNorth(r))return'';const P=sunAt(SUN.doy,sunHour()),T=sunTimes(SUN.doy),B=bearings(r),wins=r.ops.filter(o=>o.type==='fenetre'||o.type==='porte-fenetre');
+  const t=T.rise==null?'':`Lever ${hh(T.rise)}, coucher ${hh(T.set)}. `;
+  if(P.alt<=0)return t+(P.alt>-6?'Le soleil est sous l\'horizon : lumière du crépuscule.':'Il fait nuit.');
+  const inn=wins.filter(o=>sunIn(P,B[o.wall]));
+  return t+`Soleil à ${Math.round(P.alt)}° de hauteur, ${dirArt(dirName(P.az))}. `+(inn.length?`Il entre par : ${inn.map(o=>`${OPS[o.type][0].toLowerCase()} du mur ${L(o.wall)}`).join(', ')}.`:wins.length?'Il n\'entre par aucune fenêtre à cette heure : lumière indirecte.':'')}
+function renderSunBar(){const bar=$('#sunBar'),r=room();bar.hidden=false;const ok=hasNorth(r);
+  bar.innerHTML=`<h3 style="margin:0 0 6px">Lumière du jour</h3>${ok?`
+  <label class="f">Jour : <b id="sunDl">${esc(dayLabel(SUN.doy))}</b><input type="range" id="sunDoy" min="1" max="365" value="${SUN.doy}"></label>
+  <div class="bar" style="margin:-4px 0 10px"><button class="chip" data-sunday="355">Hiver</button><button class="chip" data-sunday="80">Printemps</button><button class="chip" data-sunday="172">Été</button><button class="chip" data-sunday="265">Automne</button><button class="chip" data-sunday="today">Aujourd'hui</button></div>
+  <label class="f">Heure (heure légale) : <b id="sunHl">${hh(sunHour())}</b><input type="range" id="sunHr" min="0" max="24" step="0.25" value="${sunHour()}"></label>
+  <div class="bar" style="margin-top:0"><button data-sunplay>${SUN.raf?'Arrêter':'Faire défiler la journée'}</button></div>
+  <p class="small" id="sunInfo" aria-live="polite">${esc(sunInfo(r))}</p>
+  <p class="note">Calculé pour ${esc(city()[0])} (à changer dans « Lumière, prises et chauffage »), ciel dégagé, sans les immeubles ou arbres en face.</p>`
+  :`<p class="small" style="margin:0">Indique vers où donne le mur A dans « Lumière, prises et chauffage » plus bas : la vue 3D montrera alors le soleil qui entre par tes fenêtres, à l'heure et au jour de ton choix.</p><div class="bar"><button data-sungo>Régler l'orientation</button></div>`}`}
+function sunUpdate(){if(!V||!V.B)return;const r=room();applySun(V.B,r);V.draw();const q=id=>document.getElementById(id);
+  if(q('sunHl')){q('sunHl').textContent=hh(SUN.h);q('sunHr').value=SUN.h;q('sunDl').textContent=dayLabel(SUN.doy);q('sunDoy').value=SUN.doy;q('sunInfo').textContent=sunInfo(r)}}
+function sunStop(){if(SUN.raf){cancelAnimationFrame(SUN.raf);SUN.raf=0;const b=document.querySelector('[data-sunplay]');if(b)b.textContent='Faire défiler la journée'}}
+function sunPlay(){if(SUN.raf)return sunStop();const T=sunTimes(SUN.doy);if(T.rise==null)return;const h0=T.rise-.25,h1=T.set+.25,t0=performance.now(),dur=12000;
+  document.querySelector('[data-sunplay]').textContent='Arrêter';
+  const step=now=>{if($('#three').hidden){SUN.raf=0;return}const k=Math.min(1,(now-t0)/dur);SUN.h=Math.round((h0+(h1-h0)*k)*12)/12;sunUpdate();if(k<1)SUN.raf=requestAnimationFrame(step);else sunStop()};SUN.raf=requestAnimationFrame(step)}
+$('#sunBar').addEventListener('input',e=>{const t=e.target;if(t.id==='sunHr'){sunStop();SUN.h=+t.value;sunUpdate()}else if(t.id==='sunDoy'){sunStop();SUN.doy=+t.value;sunUpdate()}});
+$('#sunBar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();const d=b.dataset;
+  if(d.sunday){SUN.doy=d.sunday==='today'?doyOf(new Date()):+d.sunday;sunUpdate()}
+  else if(d.sunplay!=null)sunPlay();
+  else if(d.sungo!=null)$('#sunCard').scrollIntoView({behavior:'smooth',block:'start'})});
 function planPNG(){return new Promise((res,rej)=>{const svg=planSVG(room(),{px:1600}),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width||1600;c.height=img.height||1200;const x=c.getContext('2d');x.fillStyle='#fbfaf6';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(res,'image/png')};img.onerror=rej;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 
 /* ---------- Rendus des sections ---------- */
@@ -273,7 +337,8 @@ function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(
   if(keep.length)L1.push(`Meubles à garder, dimensions réelles à respecter : ${keep.join(' ; ')}.`);
   if(other.length)L1.push(`Meubles prévus : ${other.join(' ; ')}.`);
   L1.push('',`MES GOÛTS : styles aimés : ${P.liked.join(', ')||'ouvert'}${P.disliked.length?` ; à éviter : ${P.disliked.join(', ')}`:''}.`,`Palette : ${pal||'libre'}${P.avoid?` ; couleurs à éviter : ${P.avoid}`:''}.`);
-  {const A=sunAdvice(r);if(A.rows.length)L1.push(`Exposition : ${A.rows.map(x=>`${OPS[x.o.type][0].toLowerCase()} du mur ${L(x.o.wall)} orientée ${x.dir}${x.hrs[1].first!=null?` (soleil direct vers ${hh(x.hrs[1].first)} – ${hh(x.hrs[1].last)} à la mi-saison)`:' (pas de soleil direct)'}`).join(' ; ')}. Rends la lumière naturelle cohérente avec cette orientation.`)}
+  {const A=sunAdvice(r);if(A.rows.length)L1.push(`Exposition : ${A.rows.map(x=>`${OPS[x.o.type][0].toLowerCase()} du mur ${L(x.o.wall)} orientée ${x.dir}${x.hrs[1].first!=null?` (soleil direct vers ${spanTxt(x.hrs[1])} à la mi-saison)`:' (pas de soleil direct)'}`).join(' ; ')}. Rends la lumière naturelle cohérente avec cette orientation.`)}
+  if(S.mode==='plan3d'&&hasNorth(r)){const p=sunAt(SUN.doy,sunHour());L1.push(p.alt>0?`La maquette 3D simule le soleil du ${dayLabel(SUN.doy)} à ${hh(SUN.h)} (${dirArt(dirName(p.az))}, ${Math.round(p.alt)}° de hauteur) : garde la même direction de lumière et les mêmes taches de soleil au sol.`:`La maquette 3D est réglée le ${dayLabel(SUN.doy)} à ${hh(SUN.h)}, soleil couché : rendu en lumière du soir, éclairage artificiel allumé.`)}
   if(P.mats.length)L1.push(`Matières préférées : ${P.mats.join(', ')}.`);
   L1.push(`Ambiance lumineuse : ${P.light}. Ampleur : ${LEVEL[+P.level||0].toLowerCase()}.`);
   if(P.notes)L1.push(`Envies : ${P.notes}`);
@@ -717,8 +782,6 @@ const DIRS=['nord','nord-est','est','sud-est','sud','sud-ouest','ouest','nord-ou
 const dirArt=d=>/^[eo]/.test(d)?`à l'${d}`:`au ${d}`,dirLe=d=>/^[eo]/.test(d)?`l'${d}`:`le ${d}`;
 const dirName=b=>DIRS[Math.round((((b%360)+360)%360)/45)%8];
 function bearings(r){if(r.north===''||r.north==null||!r.walls.length)return null;const W=wallInfo(r),f=w=>Math.atan2(-w.ny,-w.nx),a0=f(W[0]);return W.map(w=>(((+r.north+(f(w)-a0)*180/Math.PI)%360)+360)%360)}
-const SEASONS=[['Hiver',8.7,17.2,122,238],['Mi-saison',7.6,19.8,90,270],['Été',6.1,22,52,308]];
-function sunHours(b){return SEASONS.map(([n,h0,h1,a0,a1])=>{let first=null,last=null;for(let h=h0;h<=h1+1e-6;h+=.25){const az=a0+(a1-a0)*(h-h0)/(h1-h0),d=Math.abs((((az-b)%360)+540)%360-180);if(d<75){if(first==null)first=h;last=h}}return{n,first,last}})}
 const hh=h=>{let H=Math.floor(h),m=Math.round((h-H)*60);if(m===60){H++;m=0}return m?`${H} h ${String(m).padStart(2,'0')}`:`${H} h`};
 function sunAdvice(r){const B=bearings(r),wins=r.ops.filter(o=>o.type==='fenetre'||o.type==='porte-fenetre');if(!B)return{rows:[],tips:wins.length?['Indique vers où donne le mur A pour calculer l\'ensoleillement de chaque fenêtre.']:[]};
   const rows=wins.map(o=>({o,b:B[o.wall],dir:dirName(B[o.wall]),hrs:sunHours(B[o.wall])})),ds=rows.map(x=>x.dir),tips=[],bed=/chambre/i.test(r.type);
@@ -734,8 +797,9 @@ function powerCheck(r){const W=wallInfo(r),soc=r.ops.filter(o=>o.type==='prise')
 function renderSun(){const r=room(),A=sunAdvice(r),pw=powerCheck(r),rad=r.ops.filter(o=>o.type==='radiateur'),has=r.north!==''&&r.north!=null;
   $('#sunCard').innerHTML=`<h3>Lumière, prises et chauffage</h3>
   <label class="f">Le mur A${r.walls[0]&&r.walls[0].label?` (${esc(r.walls[0].label)})`:''} donne vers<select data-b="room.north" data-n><option value="">je ne sais pas encore</option>${DIRS.map((d,i)=>`<option value="${i*45}"${has&&+r.north===i*45?' selected':''}>${dirLe(d)}</option>`).join('')}</select></label>
+  <label class="f">Ville la plus proche (pour la hauteur du soleil)<select data-b="profile.city">${Object.entries(CITIES).map(([k,c])=>`<option value="${k}"${city()===c?' selected':''}>${esc(c[0])}</option>`).join('')}</select></label>
   <p class="note" style="margin-top:-4px">Ouvre l'app Boussole ou Google Maps en regardant par la fenêtre du mur A (direction vers l'extérieur).</p>
-  ${A.rows.length?`<table class="stack" style="margin-top:8px"><thead><tr><th>Fenêtre</th><th>Exposition</th><th>Hiver</th><th>Mi-saison</th><th>Été</th></tr></thead><tbody>${A.rows.map(x=>`<tr><td>${OPS[x.o.type][0]} mur ${L(x.o.wall)}</td><td>${x.dir}</td>${x.hrs.map(h=>`<td>${h.first==null?'pas de soleil direct':`${hh(h.first)} – ${hh(h.last)}`}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="note">Heures de soleil direct approximatives pour la France, sans les immeubles ou arbres en face.</p>`:''}
+  ${A.rows.length?`<table class="stack" style="margin-top:8px"><thead><tr><th>Fenêtre</th><th>Exposition</th><th>Hiver</th><th>Mi-saison</th><th>Été</th></tr></thead><tbody>${A.rows.map(x=>`<tr><td>${OPS[x.o.type][0]} mur ${L(x.o.wall)}</td><td>${x.dir}</td>${x.hrs.map(h=>`<td>${h.first==null?'pas de soleil direct':spanTxt(h)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="note">Heures de soleil direct (heure légale) calculées pour ${esc(city()[0])} le 21 décembre, le 22 septembre et le 21 juin, sans les immeubles ou arbres en face. Pour voir les taches de soleil, passe en vue 3D.</p>`:''}
   ${A.tips.map(t=>`<div class="msg" style="background:color-mix(in srgb,var(--oak) 35%,transparent)">${esc(t)}</div>`).join('')}
   <h3 style="margin-top:16px">Prises</h3>${pw.length?pw.map(x=>`<div class="msg ${x.lv}">${esc(x.t)}</div>`).join(''):'<p class="small">Saisis tes prises dans « Portes, fenêtres et équipements ». Les meubles nommés lampe, bureau, télé, chevet ou lit seront vérifiés.</p>'}
   <h3 style="margin-top:16px">Chauffage</h3><p class="small" style="margin:0">${rad.length?`${rad.length} radiateur${rad.length>1?'s':''} : ${rad.map(o=>`mur ${L(o.wall)}, ${fmt(o.width)} cm`).join(' ; ')}. Garde 15 cm devant (vérifié automatiquement) et évite les rideaux longs qui les couvrent.`:'Aucun radiateur saisi.'}</p>`}
@@ -1156,7 +1220,7 @@ const AL={a:'',b:''};
 
 let AD=null;// glisser une pièce (et son groupe)
 function drawApt(){if(!AD)relayout();
-  $('#planBox').hidden=true;$('#three').hidden=true;$('#aptBox').hidden=false;$('#aptCard').hidden=false;$$('[data-exppdf]').forEach(b=>b.hidden=true);
+  sunStop();$('#sunBar').hidden=true;$('#planBox').hidden=true;$('#three').hidden=true;$('#aptBox').hidden=false;$('#aptCard').hidden=false;$$('[data-exppdf]').forEach(b=>b.hidden=true);
   $('#aptBox').innerHTML=aptSVG(AD?{box:AD.box}:{});if(AD)return;
   $('#roomTitle').textContent='Appartement';$('#roomSum').textContent=aptSummary();
   const r=room();$('#selBar').innerHTML=`<span class="small" style="align-self:center">« ${esc(r.name)} » choisie</span><button data-aptrot>Tourner 90°</button><button data-aptopen>Ouvrir son plan</button>`;
