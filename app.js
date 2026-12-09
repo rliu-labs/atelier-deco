@@ -67,7 +67,7 @@ function cleanState(raw){
     r.ops=arr(r.ops).filter(x=>obj(x)&&x.id&&Object.prototype.hasOwnProperty.call(OPS,x.type)&&typeof x.wall==='number'&&x.wall>=0&&x.wall<r.walls.length);
     r.items=items(r.items);r.shop=arr(r.shop).filter(x=>obj(x)&&x.id);
     if(Array.isArray(r.scens))r.scens=r.scens.filter(s=>obj(s)&&s.id).map(s=>({...s,name:typeof s.name==='string'?s.name:'Scénario',items:items(s.items)}));
-    r.paint=cleanPaint(r.paint,r.walls.length);
+    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);
     if(typeof r.name!=='string')r.name='Pièce';if(typeof r.type!=='string')r.type=RTYPES[0];if(typeof r.extra!=='string')r.extra='';
     return r});
   if(!o.rooms.length||!obj(o.profile))return null;
@@ -194,7 +194,7 @@ function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color(
   const xs=p.map(q=>q[0]/100),zs=p.map(q=>q[1]/100),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2,rad=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs),2);
   // Plafond invisible à l'écran mais qui fait de l'ombre : le soleil n'entre que par les fenêtres.
   {const ce=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false}));ce.rotation.x=-Math.PI/2;ce.position.y=H+.001;ce.castShadow=true;sc.add(ce)}
-  const B={sc,walls,cx,cz,H,rad,hemi,dl,wallMats};applySun(B,r);return B}
+  const B={sc,walls,cx,cz,H,rad,hemi,dl,wallMats};applySun(B,r);applyLamps(B,r);return B}
 const cam3={yaw:.7,pitch:.75,dist:0};let V=null;
 function place(cam,B,walls){const d=cam3.dist||B.rad*1.7;cam.position.set(B.cx+d*Math.cos(cam3.pitch)*Math.sin(cam3.yaw),d*Math.sin(cam3.pitch),B.cz+d*Math.cos(cam3.pitch)*Math.cos(cam3.yaw));cam.lookAt(B.cx,B.H*.3,B.cz);
   // Un mur masqué pour voir dans la pièce reste là pour les ombres : on ne fait que le rendre transparent à l'écran.
@@ -209,10 +209,10 @@ async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#pl
   c.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const[px,py]=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
     if(pts.size===1){cam3.yaw-=(e.clientX-px)*.008;cam3.pitch=Math.max(.08,Math.min(1.5,cam3.pitch+(e.clientY-py)*.006))}
     else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch){cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*pinch/d))}pinch=d}draw()});
-  const up=e=>{pts.delete(e.pointerId);pinch=0;if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8)paintTap(e,c,cam,B);tap=null};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+  const up=e=>{pts.delete(e.pointerId);pinch=0;if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8&&!lampTap(e,c,cam,B))paintTap(e,c,cam,B);tap=null};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
-  V={ren,ro,draw,B};renderSunBar();renderSun();draw();renderPaint()}
-function show2D(){leaveApt();sunStop();$('#sunBar').hidden=true;$('#paintCard').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
+  V={ren,ro,draw,B};renderSunBar();renderSun();draw();renderPaint();renderLamps()}
+function show2D(){leaveApt();sunStop();EVE.placing=false;$('#sunBar').hidden=true;$('#paintCard').hidden=true;$('#lampCard').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
 async function snap3D(){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(1280,960,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,4/3,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
 /* ---------- Lumière du jour dans la vue 3D ---------- */
 const SUN={doy:doyOf(new Date()),h:null,raf:0};
@@ -221,6 +221,9 @@ const hasNorth=r=>r.north!==''&&r.north!=null&&r.walls.length>0;
 const mix=(a,b,k)=>{const A=new THREE.Color(a),B2=new THREE.Color(b);return A.lerp(B2,Math.max(0,Math.min(1,k)))};
 function sunHour(){if(SUN.h==null){const n=new Date(),h=Math.round((n.getHours()+n.getMinutes()/60)*4)/4;SUN.h=sunAt(SUN.doy,h).alt>5?h:15}return SUN.h}
 function applySun(B,r){const{hemi,dl,sc}=B;
+  // Soirée : plus de soleil, un reste de ciel nocturne très faible ; seules les lampes éclairent.
+  if(EVE.on){hemi.color.set('#2b3554');hemi.groundColor.set('#0e0f13');hemi.intensity=.12;dl.visible=false;dl.castShadow=false;dl.intensity=0;sc.background.set('#14161d');return null}
+  dl.visible=true;
   if(!hasNorth(r)){hemi.color.set(0xffffff);hemi.groundColor.set(0x8a7a66);hemi.intensity=.7;dl.color.set(0xffffff);dl.intensity=.55;dl.castShadow=false;dl.position.set(B.cx+3,6,B.cz+4);dl.target.position.set(B.cx,0,B.cz);sc.background.set('#e8e3d8');return null}
   const P=sunAt(SUN.doy,sunHour()),R=Math.PI/180,W=wallInfo(r),a=Math.atan2(-W[0].ny,-W[0].nx)+(P.az-(+r.north))*R,ca=Math.cos(P.alt*R),D=B.rad*2+B.H*2,
     day=Math.max(0,Math.min(1,(P.alt+6)/12)),hi=Math.max(0,Math.min(1,P.alt/30));
@@ -249,11 +252,103 @@ function sunStop(){if(SUN.raf){cancelAnimationFrame(SUN.raf);SUN.raf=0;const b=d
 function sunPlay(){if(SUN.raf)return sunStop();const T=sunTimes(SUN.doy);if(T.rise==null)return;const h0=T.rise-.25,h1=T.set+.25,t0=performance.now(),dur=12000;
   document.querySelector('[data-sunplay]').textContent='Arrêter';
   const step=now=>{if($('#three').hidden){SUN.raf=0;return}const k=Math.min(1,(now-t0)/dur);SUN.h=Math.round((h0+(h1-h0)*k)*12)/12;sunUpdate();if(k<1)SUN.raf=requestAnimationFrame(step);else sunStop()};SUN.raf=requestAnimationFrame(step)}
-$('#sunBar').addEventListener('input',e=>{const t=e.target;if(t.id==='sunHr'){sunStop();SUN.h=+t.value;sunUpdate()}else if(t.id==='sunDoy'){sunStop();SUN.doy=+t.value;sunUpdate()}});
+$('#sunBar').addEventListener('input',e=>{const t=e.target;if(EVE.on&&(t.id==='sunHr'||t.id==='sunDoy')){EVE.on=false;renderLamps()}if(t.id==='sunHr'){sunStop();SUN.h=+t.value;sunUpdate()}else if(t.id==='sunDoy'){sunStop();SUN.doy=+t.value;sunUpdate()}});
 $('#sunBar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();const d=b.dataset;
+  if(EVE.on&&(d.sunday||d.sunplay!=null)){EVE.on=false;renderLamps()}
   if(d.sunday){SUN.doy=d.sunday==='today'?doyOf(new Date()):+d.sunday;sunUpdate()}
   else if(d.sunplay!=null)sunPlay();
   else if(d.sungo!=null)$('#sunCard').scrollIntoView({behavior:'smooth',block:'start'})});
+/* ---------- Éclairage du soir dans la vue 3D ----------
+   Lampes placées dans la pièce (plafonnier, suspension, lampadaire, lampes à poser, appliques), flux en lumens et
+   température de couleur en kelvins. Le mode « Soirée » coupe la lumière du jour pour ne garder que les lampes. */
+const LAMPS={plafonnier:['Plafonnier',800,-12,'principal'],suspension:['Suspension',600,-70,'principal'],lampadaire:['Lampadaire',1000,155,'appoint'],poser:['Lampe à poser',450,95,'appoint'],chevet:['Lampe de chevet',300,75,'appoint'],applique:['Applique murale',400,170,'appoint']};
+const KELV=[[2200,'Très chaude (bougie)'],[2700,'Chaude'],[3000,'Blanc chaud'],[4000,'Neutre'],[5000,'Froide'],[6500,'Très froide (lumière du jour)']];
+const LUX={Chambre:[100,150],'Chambre d\'enfant':[150,300],Salon:[150,300],'Séjour':[150,300],'Salle à manger':[200,300],Cuisine:[300,500],Bureau:[300,500],'Salle de bain':[200,300],'Entrée':[100,150],Autre:[100,300]};
+const EVE={on:false,sel:null,placing:false};
+function cleanLamps(l){return arr(l).filter(x=>obj(x)&&x.id&&Object.prototype.hasOwnProperty.call(LAMPS,x.type)).slice(0,24).map(x=>({id:String(x.id),type:x.type,x:Number.isFinite(x.x)?x.x:0,y:Number.isFinite(x.y)?x.y:0,
+  z:Number.isFinite(x.z)?Math.max(5,Math.min(600,x.z)):null,lm:Number.isFinite(x.lm)?Math.max(50,Math.min(5000,Math.round(x.lm))):LAMPS[x.type][1],k:Number.isFinite(x.k)?Math.max(1800,Math.min(6500,Math.round(x.k))):2700,on:x.on!==false}))}
+const lampsOf=r=>(r.lamps=Array.isArray(r.lamps)?r.lamps:[]);
+// Hauteur de l'ampoule (cm) : saisie, sinon valeur type ; plafonnier et suspension se calent sous le plafond.
+const lampZ=(r,l)=>{const H=+r.height||250,d=LAMPS[l.type][2];return l.z!=null?Math.min(H-5,l.z):d<0?H+d:Math.min(H-10,d)};
+// Couleur d'une ampoule à partir de sa température (approximation du corps noir de Tanner Helland).
+function kRGB(k){const t=k/100;let r,g,b;if(t<=66){r=255;g=99.47*Math.log(t)-161.12;b=t<=19?0:138.52*Math.log(t-10)-305.04}else{r=329.7*Math.pow(t-60,-.1332);g=288.12*Math.pow(t-60,-.0755);b=255}
+  const c=v=>Math.max(0,Math.min(255,Math.round(v)));return`rgb(${c(r)},${c(g)},${c(b)})`}
+const kName=k=>(KELV.find(x=>x[0]===k)||KELV.reduce((a,b)=>Math.abs(b[0]-k)<Math.abs(a[0]-k)?b:a))[1];
+const roomM2=r=>Math.abs(area(poly(r)))/1e4;
+// Éclairement moyen au sol (méthode des lumens) : facteur d'utilisation 0,45 (murs clairs, pièce d'habitation) × maintenance 0,8.
+function luxAvg(r){const a=roomM2(r);if(!a)return 0;return lampsOf(r).filter(l=>l.on).reduce((s,l)=>s+l.lm,0)*.45*.8/a}
+function lampAdvice(r){const L0=lampsOf(r).filter(l=>l.on),tips=[],rec=LUX[r.type]||LUX.Autre,lx=luxAvg(r),bed=/chambre/i.test(r.type);if(!L0.length)return tips;
+  tips.push([lx<rec[0]*.8?'w':lx>rec[1]*1.5?'w':'k',`≈ ${fmt(lx)} lux en moyenne au sol (${fmt(L0.reduce((s,l)=>s+l.lm,0))} lm pour ${fmtM2(roomM2(r))}). Conseillé pour ${r.type.toLowerCase()} : ${rec[0]} à ${rec[1]} lux${lx<rec[0]*.8?' : un peu sombre, ajoute une lampe ou monte la puissance.':lx>rec[1]*1.5?' : très lumineux, pense à un variateur.':'.'}`]);
+  const ks=L0.map(l=>l.k);if(Math.max(...ks)-Math.min(...ks)>=1000)tips.push(['w',`Températures mélangées (${Math.min(...ks)} K et ${Math.max(...ks)} K) : les zones auront des teintes différentes. Garde un écart de 300 K au plus dans une même pièce.`]);
+  if(bed&&L0.some(l=>l.k>3000))tips.push(['w','Le soir dans une chambre, préfère 2 700 K ou moins : une lumière froide retarde l\'endormissement.']);
+  const main=L0.filter(l=>LAMPS[l.type][3]==='principal'),app=L0.filter(l=>LAMPS[l.type][3]==='appoint');
+  if(main.length&&!app.length)tips.push(['w','Seulement un éclairage principal : ajoute une ou deux lampes d\'appoint basses pour une ambiance du soir plus douce.']);
+  if(!main.length&&roomM2(r)>14)tips.push(['w','Pas d\'éclairage principal dans une pièce de plus de 14 m² : prévois un plafonnier ou une suspension pour le ménage et les rangements.']);
+  return tips}
+function lampLine(r){const L0=lampsOf(r).filter(l=>l.on);if(!L0.length)return'';return`Éclairage artificiel prévu : ${L0.map(l=>`${LAMPS[l.type][0].toLowerCase()} ${fmt(l.lm)} lm en ${l.k} K (${kName(l.k).toLowerCase()}) à ${fmt(lampZ(r,l))} cm du sol`).join(' ; ')}.${EVE.on&&S.mode==='plan3d'?' La maquette 3D montre l\'ambiance du soir avec ces lampes seules allumées : garde leurs positions, leurs halos et leur couleur de lumière.':''}`}
+// Construit (ou reconstruit) les lumières et les luminaires dans la scène 3D.
+function applyLamps(B,r){const T=THREE;if(B.lampGrp){B.sc.remove(B.lampGrp);B.lampGrp.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()})}
+  const g=new T.Group();B.lampGrp=g;B.sc.add(g);const L0=lampsOf(r),H=B.H;
+  // Ombres portées pour les deux lampes allumées les plus puissantes seulement (chaque ombre ponctuelle coûte six rendus).
+  const shad=new Set(L0.filter(l=>l.on).sort((a,b)=>b.lm-a.lm).slice(0,2).map(l=>l.id));
+  L0.forEach(l=>{const col=new T.Color(kRGB(l.k)),x=l.x/100,z=l.y/100,y=lampZ(r,l)/100,on=l.on,sel=EVE.sel===l.id;
+    const mat=c=>new T.MeshLambertMaterial({color:c}),add=(ge,m,px,py,pz)=>{const me=new T.Mesh(ge,m);me.position.set(px,py,pz);me.castShadow=false;me.receiveShadow=false;g.add(me);return me};
+    const shade=new T.MeshLambertMaterial({color:'#f3ece0',emissive:on?col.clone().multiplyScalar(.85):new T.Color(0),side:T.DoubleSide,transparent:true,opacity:.92}),dark=mat(sel?'#c2410c':'#3b3b3b');
+    const t=l.type;
+    if(t==='plafonnier'){add(new T.CylinderGeometry(.2,.22,.08,24),shade,x,H-.05,z)}
+    else if(t==='suspension'){add(new T.CylinderGeometry(.006,.006,H-y-.1,6),dark,x,(H+y+.1)/2,z);add(new T.ConeGeometry(.2,.2,24,1,true),shade,x,y+.05,z)}
+    else if(t==='lampadaire'){add(new T.CylinderGeometry(.14,.14,.02,20),dark,x,.01,z);add(new T.CylinderGeometry(.012,.012,y,8),dark,x,y/2,z);add(new T.CylinderGeometry(.16,.22,.3,24,1,true),shade,x,y,z)}
+    else if(t==='applique'){add(new T.CylinderGeometry(.1,.06,.16,20,1,true),shade,x,y,z)}
+    else{const s=t==='chevet'?.8:1;add(new T.CylinderGeometry(.05*s,.07*s,.22*s,16),dark,x,y-.2*s,z);add(new T.CylinderGeometry(.1*s,.15*s,.2*s,24,1,true),shade,x,y,z)}
+    if(sel)add(new T.RingGeometry(.22,.27,32),new T.MeshBasicMaterial({color:'#c2410c',side:T.DoubleSide}),x,.004,z).rotation.x=-Math.PI/2;
+    if(!on)return;add(new T.SphereGeometry(.035,12,8),new T.MeshBasicMaterial({color:col}),x,y,z);
+    // Intensité réglée sur le flux : 800 lm donnent l'éclairage d'un plafonnier ordinaire ; portée de 3 à 8 m selon la puissance.
+    const pl=new T.PointLight(col,(EVE.on?1:.35)*Math.pow(l.lm/800,.8),Math.max(3,Math.min(8,2.2*Math.sqrt(l.lm/100))),1.6);pl.position.set(x,t==='plafonnier'?y-.08:y,z);
+    if(shad.has(l.id)){pl.castShadow=true;pl.shadow.mapSize.set(512,512);pl.shadow.camera.near=.08;pl.shadow.bias=-.002;pl.shadow.normalBias=.03}g.add(pl)})}
+function lampsRefresh(){const r=room();if(V&&V.B){applySun(V.B,r);applyLamps(V.B,r);V.draw()}renderLamps();save()}
+function renderLamps(){const el=$('#lampCard');if(!el)return;const show=S.view==='3d'&&S.tab==='piece';el.hidden=!show;if(!show)return;const r=room(),L0=lampsOf(r),sel=L0.find(l=>l.id===EVE.sel);
+  el.innerHTML=`<h3 style="margin:14px 0 4px">Éclairage du soir</h3><p class="small" style="margin:0 0 8px">Place tes lampes, choisis la puissance et la couleur des ampoules, puis passe en soirée pour voir l'ambiance avec les lampes seules.</p>
+  <div class="chips"><button class="chip${EVE.on?'':' on'}" data-eve="0" aria-pressed="${!EVE.on}">Jour</button><button class="chip${EVE.on?' on':''}" data-eve="1" aria-pressed="${EVE.on}">Soirée : lampes seules</button>${L0.length?`<button class="chip" data-lampall>${L0.some(l=>l.on)?'Tout éteindre':'Tout allumer'}</button>`:''}</div>
+  <label class="f" style="margin-top:10px">Ajouter une lampe<select id="lampNew"><option value="">Choisir…</option>${Object.entries(LAMPS).map(([k,v])=>`<option value="${k}">${v[0]} (${v[3]==='principal'?'éclairage principal':'appoint'}, ${fmt(v[1])} lm)</option>`).join('')}</select></label>
+  ${EVE.placing&&sel?`<div class="msg w" role="status">Touche le sol dans la 3D pour placer : ${esc(LAMPS[sel.type][0].toLowerCase())}${sel.type==='applique'?' (touche le mur à la hauteur voulue)':sel.type==='poser'||sel.type==='chevet'?' (sur un meuble, elle se pose dessus)':''}. <button class="ghost" data-lampdone>Annuler</button></div>`:''}
+  ${L0.length?`<div class="chips" style="margin-top:4px">${L0.map((l,i)=>`<button class="chip wchip${l.id===EVE.sel?' on':''}" data-lampsel="${esc(l.id)}" aria-pressed="${l.id===EVE.sel}"><i style="background:${l.on?kRGB(l.k):'#555'}"></i>${i+1}. ${esc(LAMPS[l.type][0])}</button>`).join('')}</div>`:'<p class="small">Aucune lampe pour l\'instant.</p>'}
+  ${sel?`<div class="sunbar" style="margin-top:10px">
+    <label class="f">Ampoule : <b id="lampKl">${sel.k} K · ${esc(kName(sel.k))}</b><select id="lampK">${KELV.map(([k,n])=>`<option value="${k}"${k===sel.k?' selected':''}>${k} K · ${n}</option>`).join('')}</select></label>
+    <label class="f">Puissance : <b id="lampLl">${fmt(sel.lm)} lm ≈ ${fmt(sel.lm/100)} W LED (${fmt(sel.lm/13.5)} W ancienne ampoule)</b><input type="range" id="lampLm" min="100" max="3000" step="50" value="${sel.lm}"></label>
+    <label class="f">Hauteur de l'ampoule : <b id="lampZl">${fmt(lampZ(r,sel))} cm</b><input type="range" id="lampZ" min="20" max="${Math.max(30,(+r.height||250)-5)}" step="5" value="${Math.round(lampZ(r,sel))}"></label>
+    <div class="bar" style="margin-top:0"><button data-lampon>${sel.on?'Éteindre':'Allumer'}</button><button data-lampmove>Déplacer</button><button class="ghost danger" data-lampdel>Suppr.</button></div></div>`:''}
+  ${lampAdvice(r).map(([lv,t])=>`<div class="msg ${lv}">${esc(t)}</div>`).join('')}
+  ${L0.length?'<p class="note">Lux estimés par la méthode des lumens (murs clairs, facteur 0,36) : un ordre de grandeur, pas une mesure. Les ombres sont calculées pour les deux lampes les plus puissantes.</p>':''}`}
+// Touche dans la 3D pendant le placement : la lampe va au point du sol visé.
+function lampTap(e,c,cam,B){if(!EVE.placing)return false;const r=room(),l=lampsOf(r).find(x=>x.id===EVE.sel);if(!l){EVE.placing=false;return false}
+  const T=THREE,rc=c.getBoundingClientRect(),v=new T.Vector2((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1),ray=new T.Raycaster();ray.setFromCamera(v,cam);
+  // Applique : on vise directement le mur, à la hauteur touchée.
+  if(l.type==='applique'){const ms=[];B.walls.forEach(w=>w.grp.children.forEach(m=>{if(m.isMesh&&m.userData.wall!=null&&m.material!==w.ghost)ms.push(m)}));const h=ray.intersectObjects(ms,false)[0];
+    if(h){const w=wallInfo(r)[h.object.userData.wall];l.x=Math.round(h.point.x*100+w.nx*10);l.y=Math.round(h.point.z*100+w.ny*10);l.z=Math.max(40,Math.min((+r.height||250)-15,Math.round(h.point.y*100)));EVE.placing=false;lampsRefresh();return true}}
+  const p=new T.Vector3();if(!ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),p))return true;let x=p.x*100,y=p.z*100;const P=poly(r);
+  if(!inPoly(x,y,P))return toast('Touche le sol à l\'intérieur de la pièce.'),true;
+  if(l.type==='applique'){const W=wallInfo(r);let best=null;W.forEach(w=>{const d=dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1]);if(!best||d<best.d)best={w,d}});const w=best.w,t=Math.max(0,Math.min(Math.hypot(w.B[0]-w.A[0],w.B[1]-w.A[1]),(x-w.A[0])*w.ux+(y-w.A[1])*w.uy));x=w.A[0]+w.ux*t+w.nx*10;y=w.A[1]+w.uy*t+w.ny*10}
+  if(l.type==='lampadaire'&&r.items.some(i=>inPoly(x,y,corners(i))))return toast('Un lampadaire se pose au sol : touche à côté du meuble.'),true;
+  if(l.type==='poser'||l.type==='chevet'){const it=r.items.find(i=>inPoly(x,y,corners(i)));l.z=it?(+it.h||50)+(l.type==='chevet'?30:38):null}
+  l.x=Math.round(x);l.y=Math.round(y);EVE.placing=false;lampsRefresh();return true}
+$('#lampCard').addEventListener('change',e=>{const t=e.target,r=room(),l=lampsOf(r).find(x=>x.id===EVE.sel);
+  if(t.id==='lampNew'&&t.value){const p=poly(r),ty=t.value,n={id:uid(),type:ty,x:Math.round(p.reduce((s,q)=>s+q[0],0)/p.length),y:Math.round(p.reduce((s,q)=>s+q[1],0)/p.length),z:null,lm:LAMPS[ty][1],k:/chambre/i.test(r.type)?2700:3000,on:true};
+    lampsOf(r).push(n);EVE.sel=n.id;EVE.placing=LAMPS[ty][2]>0||lampsOf(r).some(o=>o!==n&&o.type===ty);lampsRefresh()}
+  else if(t.id==='lampK'&&l){l.k=+t.value;lampsRefresh()}
+  else if((t.id==='lampLm'||t.id==='lampZ')&&l)lampsRefresh()});
+$('#lampCard').addEventListener('input',e=>{const t=e.target,r=room(),l=lampsOf(r).find(x=>x.id===EVE.sel);if(!l)return;
+  if(t.id==='lampLm'){l.lm=+t.value;$('#lampLl').textContent=`${fmt(l.lm)} lm ≈ ${fmt(l.lm/100)} W LED (${fmt(l.lm/13.5)} W ancienne ampoule)`}
+  else if(t.id==='lampZ'){l.z=+t.value;$('#lampZl').textContent=`${fmt(l.z)} cm`}else return;
+  if(V&&V.B){applyLamps(V.B,r);V.draw()}});
+$('#lampCard').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();const d=b.dataset,r=room(),L0=lampsOf(r),l=L0.find(x=>x.id===EVE.sel);
+  if(d.eve!=null){EVE.on=d.eve==='1';if(EVE.on)sunStop();lampsRefresh();if(EVE.on&&!L0.some(x=>x.on))toast('Aucune lampe allumée : la pièce est dans le noir.')}
+  else if(d.lampall!=null){const on=!L0.some(x=>x.on);L0.forEach(x=>x.on=on);lampsRefresh()}
+  else if(d.lampsel){EVE.sel=EVE.sel===d.lampsel?null:d.lampsel;EVE.placing=false;lampsRefresh()}
+  else if(d.lampdone!=null){EVE.placing=false;renderLamps()}
+  else if(!l)return;
+  else if(d.lampon!=null){l.on=!l.on;lampsRefresh()}
+  else if(d.lampmove!=null){EVE.placing=true;renderLamps()}
+  else if(d.lampdel!=null){const i=L0.indexOf(l);L0.splice(i,1);EVE.sel=null;EVE.placing=false;lampsRefresh();toast(`${LAMPS[l.type][0]} retiré`,()=>{L0.splice(i,0,l);lampsRefresh()})}});
 function planPNG(){return new Promise((res,rej)=>{const svg=planSVG(room(),{px:1600}),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width||1600;c.height=img.height||1200;const x=c.getContext('2d');x.fillStyle='#fbfaf6';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(res,'image/png')};img.onerror=rej;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 
 /* ---------- Rendus des sections ---------- */
@@ -343,6 +438,7 @@ function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(
   if(S.mode==='plan3d'&&hasNorth(r)){const p=sunAt(SUN.doy,sunHour());L1.push(p.alt>0?`La maquette 3D simule le soleil du ${dayLabel(SUN.doy)} à ${hh(SUN.h)} (${dirArt(dirName(p.az))}, ${Math.round(p.alt)}° de hauteur) : garde la même direction de lumière et les mêmes taches de soleil au sol.`:`La maquette 3D est réglée le ${dayLabel(SUN.doy)} à ${hh(SUN.h)}, soleil couché : rendu en lumière du soir, éclairage artificiel allumé.`)}
   if(P.mats.length)L1.push(`Matières préférées : ${P.mats.join(', ')}.`);
   {const pt=paintLine(r);if(pt)L1.push(pt)}
+  {const ll=lampLine(r);if(ll)L1.push(ll)}
   L1.push(`Ambiance lumineuse : ${P.light}. Ampleur : ${LEVEL[+P.level||0].toLowerCase()}.`);
   if(P.notes)L1.push(`Envies : ${P.notes}`);
   L1.push(`BUDGET : ${fmt(+P.budget||0)} € maximum pour l'ensemble.`);
@@ -1224,7 +1320,7 @@ const AL={a:'',b:''};
 
 let AD=null;// glisser une pièce (et son groupe)
 function drawApt(){$('#paintCard').hidden=true;if(!AD)relayout();
-  sunStop();$('#sunBar').hidden=true;$('#planBox').hidden=true;$('#three').hidden=true;$('#aptBox').hidden=false;$('#aptCard').hidden=false;$$('[data-exppdf]').forEach(b=>b.hidden=true);
+  sunStop();$('#sunBar').hidden=true;$('#lampCard').hidden=true;$('#planBox').hidden=true;$('#three').hidden=true;$('#aptBox').hidden=false;$('#aptCard').hidden=false;$$('[data-exppdf]').forEach(b=>b.hidden=true);
   $('#aptBox').innerHTML=aptSVG(AD?{box:AD.box}:{});if(AD)return;
   $('#roomTitle').textContent='Appartement';$('#roomSum').textContent=aptSummary();
   const r=room();$('#selBar').innerHTML=`<span class="small" style="align-self:center">« ${esc(r.name)} » choisie</span><button data-aptrot>Tourner 90°</button><button data-aptopen>Ouvrir son plan</button>`;
