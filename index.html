@@ -137,6 +137,30 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 #pmPanel .item{margin:0 0 8px;padding:10px}
 .res{border-radius:12px;padding:14px;margin-top:12px;border:1px solid var(--line)}
 .res .big{font-size:22px;white-space:normal}
+/* Planches d'ambiance et essai de peinture */
+.board{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 14px;background:light-dark(#fff,#182023)}
+.board .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.board .bh h3{margin:0;font-size:19px}
+.bgrid{display:grid;grid-template-columns:1.6fr 1fr 1fr;grid-template-rows:repeat(2,minmax(78px,auto));gap:6px}
+.bgrid>div{border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.3;display:flex;flex-direction:column;justify-content:flex-end;border:1px solid rgba(0,0,0,.08)}
+.bgrid>div b{font-size:13px;font-weight:600}
+.bgrid .bw{grid-row:span 2;min-height:162px}
+.bgrid .mine::after{content:"★ ta palette";font-size:11px;opacity:.85}
+.ratio{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:10px 0 4px;border:1px solid var(--line)}
+.ratio i{display:block;height:100%}
+.bmats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 6px}
+.bmats figure{margin:0;text-align:center;font-size:12px;line-height:1.25;color:var(--mut)}
+.bmats img{display:block;width:100%;aspect-ratio:1;border-radius:10px;margin:0 0 4px;border:1px solid rgba(0,0,0,.1)}
+.btips{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--mut)}.btips li{margin:0 0 3px}
+.sw.on{outline:3px solid var(--acc);outline-offset:2px}
+.wchip{display:inline-flex;align-items:center;gap:6px}.wchip i{width:18px;height:18px;border-radius:5px;border:1px solid rgba(0,0,0,.25);display:inline-block}
+#pt{position:fixed;inset:0;z-index:20;background:#111;display:flex;flex-direction:column}
+#pt .pmTop{background:var(--top);color:#f3f1ea;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:10px;align-items:flex-start}
+#pt .pmTop h2{font-size:18px;color:#fff;margin:0}#pt .pmTop p{margin:2px 0 0;font-size:14px;color:#cfd6d6}
+#pt .pmTop button{background:transparent;color:#fff;border-color:#5a6a70}
+#ptWrap{flex:1 1 auto;position:relative;overflow:hidden;touch-action:none;min-height:180px;cursor:crosshair}
+#ptCv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#ptPanel{flex:none;background:var(--card);color:var(--ink);padding:12px 14px calc(12px + env(safe-area-inset-bottom));max-height:46vh;overflow:auto}
 @media(prefers-reduced-motion:no-preference){section.on{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
 </style>
 </head>
@@ -151,6 +175,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
       <div class="seg" role="group" aria-label="Vue"><button data-view="2d" class="on">Plan 2D</button><button data-view="3d">3D</button><button data-view="apt">Appartement</button></div>
     </div>
     <div class="sheet" id="sheet"><div id="planBox"></div><div id="three" hidden></div><div id="aptBox" hidden></div></div>
+    <div id="paintCard" hidden></div>
     <div id="selBar" class="bar"></div>
     <div id="checks"></div>
     <div class="bar"><button data-exppng>Exporter en image</button><button data-exppdf>PDF à l'échelle</button></div>
@@ -168,6 +193,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 <section data-tab="gouts">
   <div class="card" id="styleCard"></div>
   <div class="card" id="colorCard"></div>
+  <div class="card" id="boardCard"></div>
   <div class="card" id="budgetCard"></div>
   <div class="card" id="invCard"></div>
 </section>
@@ -210,6 +236,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 <div id="toast" role="status"><span></span><button hidden>Annuler</button></div>
 <div id="arUI" hidden><div class="arTop"><span id="arTxt"></span></div><div class="arBot"><select id="arTarget" aria-label="Cote à remplir"></select><button class="pri" id="arUse" data-aruse hidden>Utiliser cette mesure</button><button data-arend>Terminer</button></div></div>
 <div id="pm" hidden role="dialog" aria-modal="true" aria-labelledby="pmTitle"><div class="pmTop"><div style="flex:1"><h2 id="pmTitle"></h2><p id="pmTxt" aria-live="polite"></p></div><button data-pmclose aria-label="Fermer la mesure sur photo">Fermer</button></div><div id="pmWrap"><canvas id="pmCv"></canvas><canvas id="pmLoupe" hidden></canvas><div class="pmZ"><button data-pmzoom="1.6" aria-label="Zoomer">＋</button><button data-pmzoom="0.625" aria-label="Dézoomer">－</button><button data-pmzoom="0" aria-label="Photo entière">⤢</button></div></div><div id="pmPanel"></div></div>
+<div id="pt" hidden role="dialog" aria-modal="true" aria-labelledby="ptTitle"><div class="pmTop"><div style="flex:1"><h2 id="ptTitle">Essayer une peinture sur la photo</h2><p id="ptTxt" aria-live="polite"></p></div><button data-ptclose aria-label="Fermer l'essai de peinture">Fermer</button></div><div id="ptWrap"><canvas id="ptCv"></canvas></div><div id="ptPanel"></div></div>
 <div id="modal"><div class="card" id="modalBody"></div></div>
 
 <script src="app.js"></script>

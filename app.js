@@ -58,6 +58,7 @@ function cleanState(raw){
   o.profile=P;P.liked=arr(P.liked).filter(x=>typeof x==='string');P.disliked=arr(P.disliked).filter(x=>typeof x==='string');P.mats=arr(P.mats).filter(x=>typeof x==='string');
   P.palette=arr(P.palette).filter(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c));
   P.level=Math.min(LEVEL.length-1,Math.max(0,Math.round(+P.level||0)));
+  P.boardSeed=Number.isFinite(P.boardSeed)?Math.max(0,Math.round(P.boardSeed))%1e6:0;
   ['avoid','light','notes'].forEach(k=>{if(typeof P[k]!=='string')P[k]=k==='light'?LIGHT[0]:''});
   o.inv=arr(o.inv).filter(v=>obj(v)&&v.id);
   const items=l=>arr(l).filter(it=>obj(it)&&it.id).map(it=>{['x','y','w','d','h'].forEach(k=>{if(typeof it[k]!=='number')it[k]=k==='x'||k==='y'?0:it[k]}); if(typeof it.rot!=='number')it.rot=0;if(typeof it.name!=='string')it.name='Meuble';return it});
@@ -66,6 +67,7 @@ function cleanState(raw){
     r.ops=arr(r.ops).filter(x=>obj(x)&&x.id&&Object.prototype.hasOwnProperty.call(OPS,x.type)&&typeof x.wall==='number'&&x.wall>=0&&x.wall<r.walls.length);
     r.items=items(r.items);r.shop=arr(r.shop).filter(x=>obj(x)&&x.id);
     if(Array.isArray(r.scens))r.scens=r.scens.filter(s=>obj(s)&&s.id).map(s=>({...s,name:typeof s.name==='string'?s.name:'Scénario',items:items(s.items)}));
+    r.paint=cleanPaint(r.paint,r.walls.length);
     if(typeof r.name!=='string')r.name='Pièce';if(typeof r.type!=='string')r.type=RTYPES[0];if(typeof r.extra!=='string')r.extra='';
     return r});
   if(!o.rooms.length||!obj(o.profile))return null;
@@ -155,19 +157,19 @@ function svgPt(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;r
 /* ---------- Vue 3D (three.js chargé à la demande) ---------- */
 let threeP=null;function loadThree(){if(window.THREE)return Promise.resolve();if(threeP)return threeP;threeP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/three/three.min.js';s.onload=res;s.onerror=()=>{threeP=null;rej(new Error('three'))};document.head.appendChild(s)});return threeP}
 function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color('#e8e3d8');const H=(+r.height||250)/100,th=.1,p=poly(r),W=wallInfo(r),walls=[];
-  const pal=S.profile.palette,wallCol=pal[0]||'#f3efe6';
-  sc.add(new T.HemisphereLight(0xffffff,0x8a7a66,.7));const dl=new T.DirectionalLight(0xffffff,.55);dl.position.set(3,6,4);sc.add(dl);
+  const wallMats=r.walls.map((_,i)=>{const m=new T.MeshLambertMaterial({color:wallColor(r,i)});m.userData.wall=i;return m});
+  sc.add(new T.HemisphereLight(0xffffff,0x8a7a66,.7));sc.add(new T.AmbientLight(0xffffff,.22));const dl=new T.DirectionalLight(0xffffff,.55);dl.position.set(3,6,4);sc.add(dl);
   const sh=new T.Shape(p.map(([x,y])=>new T.Vector2(x/100,-y/100)));const fl=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshLambertMaterial({color:'#b89b78',side:T.DoubleSide}));fl.rotation.x=-Math.PI/2;sc.add(fl);
-  const mat=new T.MeshLambertMaterial({color:wallCol}),glass=new T.MeshLambertMaterial({color:'#9cc3e6',transparent:true,opacity:.35}),edge=new T.LineBasicMaterial({color:'#1f2a2e'});
-  const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const ge=new T.BoxGeometry(s1-s0,z1-z0,dep),me=new T.Mesh(ge,m);const mid=(s0+s1)/2,o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
-  W.forEach((w,i)=>{const grp=new T.Group(),Lm=w.len/100,holes=r.ops.filter(o=>o.wall===i&&!['radiateur','prise'].includes(o.type)).sort((a,b)=>a.offset-b.offset);let s=-th;
+  glass=new T.MeshLambertMaterial({color:'#9cc3e6',transparent:true,opacity:.35}),edge=new T.LineBasicMaterial({color:'#1f2a2e'});
+  const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const ge=new T.BoxGeometry(s1-s0,z1-z0,dep),me=new T.Mesh(ge,m);if(m.userData.wall!=null)me.userData.wall=m.userData.wall;const mid=(s0+s1)/2,o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
+  W.forEach((w,i)=>{const grp=new T.Group(),mat=wallMats[i],Lm=w.len/100,holes=r.ops.filter(o=>o.wall===i&&!['radiateur','prise'].includes(o.type)).sort((a,b)=>a.offset-b.offset);let s=-th;
     holes.forEach(o=>{const a=Math.max(0,o.offset/100),b=Math.min(Lm,(+o.offset+ +o.width)/100),sl=(+o.sill||0)/100,top=Math.min(H,sl+(+o.height||0)/100);box(grp,w,s,a,0,H,th,-th/2,mat);box(grp,w,a,b,0,sl,th,-th/2,mat);box(grp,w,a,b,top,H,th,-th/2,mat);if(o.type!=='porte')box(grp,w,a,b,sl,top,.02,-th/2,glass);s=b});
     box(grp,w,s,Lm+th,0,H,th,-th/2,mat);
     r.ops.filter(o=>o.wall===i&&o.type==='radiateur').forEach(o=>box(grp,w,o.offset/100,(+o.offset+ +o.width)/100,(+o.sill||15)/100,((+o.sill||15)+(+o.height||60))/100,.1,.06,new T.MeshLambertMaterial({color:'#f5f5f2'})));
     sc.add(grp);walls.push({grp,mx:(w.A[0]+w.B[0])/200,mz:(w.A[1]+w.B[1])/200,nx:w.nx,nz:w.ny})});
   r.items.forEach(it=>{const ge=new T.BoxGeometry(it.w/100,(+it.h||50)/100,it.d/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
   const xs=p.map(q=>q[0]/100),zs=p.map(q=>q[1]/100),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2,rad=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs),2);
-  return{sc,walls,cx,cz,H,rad}}
+  return{sc,walls,cx,cz,H,rad,wallMats}}
 const cam3={yaw:.7,pitch:.75,dist:0};let V=null;
 function place(cam,B,walls){const d=cam3.dist||B.rad*1.7;cam.position.set(B.cx+d*Math.cos(cam3.pitch)*Math.sin(cam3.yaw),d*Math.sin(cam3.pitch),B.cz+d*Math.cos(cam3.pitch)*Math.cos(cam3.yaw));cam.lookAt(B.cx,B.H*.3,B.cz);
   walls.forEach(w=>{w.grp.visible=!((cam.position.x-w.mx)*w.nx+(cam.position.z-w.mz)*w.nz<0&&cam3.pitch<1.35)})}
@@ -177,14 +179,14 @@ async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#pl
   const B=buildScene(room()),cam=new T.PerspectiveCamera(55,1,.05,100);const draw=()=>{place(cam,B,B.walls);ren.render(B.sc,cam)};
   const ro=new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()});ro.observe(box);
   const pts=new Map();let pinch=0;const c=ren.domElement;c.style.touchAction='none';
-  c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])});
+  let tap=null;c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);tap=pts.size===1?[e.clientX,e.clientY]:null});
   c.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const[px,py]=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
     if(pts.size===1){cam3.yaw-=(e.clientX-px)*.008;cam3.pitch=Math.max(.08,Math.min(1.5,cam3.pitch+(e.clientY-py)*.006))}
     else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch){cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*pinch/d))}pinch=d}draw()});
-  const up=e=>{pts.delete(e.pointerId);pinch=0};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+  const up=e=>{pts.delete(e.pointerId);pinch=0;if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8)paintTap(e,c,cam,B);tap=null};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
-  V={ren,ro,draw};draw()}
-function show2D(){leaveApt();$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
+  V={ren,ro,draw,B};draw();renderPaint()}
+function show2D(){leaveApt();$('#three').hidden=true;$('#paintCard').hidden=true;$('#planBox').hidden=false;drawPlan()}
 async function snap3D(){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.setSize(1280,960,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,4/3,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
 function planPNG(){return new Promise((res,rej)=>{const svg=planSVG(room(),{px:1600}),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width||1600;c.height=img.height||1200;const x=c.getContext('2d');x.fillStyle='#fbfaf6';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(res,'image/png')};img.onerror=rej;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 
@@ -211,20 +213,20 @@ function renderItems(){const r=room();
   <div class="row" style="align-items:end"><label class="f" style="margin:0">Depuis le catalogue<select data-placesel><option value="">Choisir un meuble…</option>${Object.entries(ST).map(([k,t])=>{const g=S.inv.filter(v=>(v.status||'garder')===k);return g.length?`<optgroup label="${t}">${g.map(v=>`<option value="${esc(v.id)}">${esc(v.name||'Meuble')} · ${fmt(+v.w||0)}×${fmt(+v.d||0)}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><button data-newitem>＋ Nouveau meuble</button></div><p class="note">Le catalogue se gère dans l'onglet Goûts.</p>`}
 function renderStyles(){const P=S.profile;
   $('#styleCard').innerHTML=`<h2>Ta fiche de goûts</h2><p class="lead">Touche un style une fois s'il te plaît, deux fois si tu n'en veux pas, trois fois pour l'effacer.</p><div class="chips">${STYLES.map(s=>`<button class="chip ${P.liked.includes(s)?'on':P.disliked.includes(s)?'no':''}" data-style="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-  <h3 style="margin-top:18px">Matières que tu aimes</h3><div class="chips">${MATS.map(s=>`<button class="chip ${P.mats.includes(s)?'on':''}" data-mat="${esc(s)}">${esc(s)}</button>`).join('')}</div>`}
+  <h3 style="margin-top:18px">Matières que tu aimes</h3><div class="chips">${MATS.map(s=>`<button class="chip ${P.mats.includes(s)?'on':''}" data-mat="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;renderBoards()}
 function renderColors(){const P=S.profile;
   $('#colorCard').innerHTML=`<h3>Palette</h3><div class="chips" style="align-items:center">${P.palette.map((c,i)=>`<button class="sw" style="background:${esc(c)}" data-delcol="${i}" aria-label="Retirer ${esc(cname(c))}"><b>×</b></button>`).join('')}<input type="color" id="addcol" value="#a3b1a0" aria-label="Ajouter une couleur"></div>
   <p class="small">${P.palette.map(c=>esc(cname(c))).join(', ')||'Aucune couleur'}</p>
   <div class="chips">${PRESETS.map((p,i)=>`<button class="chip" data-preset="${i}">${esc(p[0])}</button>`).join('')}</div>
   <div class="bar"><label class="btn">Extraire d'une photo d'inspiration<input type="file" accept="image/*" data-inspi></label></div>
-  <label class="f" style="margin-top:12px">Couleurs à éviter<input data-b="profile.avoid" value="${esc(P.avoid)}" placeholder="ex. rose vif, gris froid"></label>`}
+  <label class="f" style="margin-top:12px">Couleurs à éviter<input data-b="profile.avoid" value="${esc(P.avoid)}" placeholder="ex. rose vif, gris froid"></label>`;renderBoards()}
 function renderBudget(){const P=S.profile;
   $('#budgetCard').innerHTML=`<h3>Budget et ambiance</h3><div class="row"><label class="f">Budget pour la pièce (€)<input type="number" inputmode="numeric" data-b="profile.budget" value="${esc(P.budget)}"></label><label class="f">Lumière<select data-b="profile.light">${LIGHT.map(l=>`<option${l===P.light?' selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
   <div class="chips" style="margin-bottom:12px">${[300,800,1500,3000,6000].map(b=>`<button class="chip ${+P.budget===b?'on':''}" data-budget="${b}">${fmt(b)} €</button>`).join('')}</div>
   <label class="f">Ampleur du changement<select data-b="profile.level" data-n>${LEVEL.map((l,i)=>`<option value="${i}"${+P.level===i?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
   <label class="f">Tes envies et contraintes, en vrac<textarea data-b="profile.notes" placeholder="ex. j'ai un chat, je travaille parfois dans la chambre…">${esc(P.notes)}</textarea></label>`}
 function renderPhotos(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
-  $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
+  $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
 function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
   $('#renduCard').innerHTML=`<h2>Préparer le rendu Gemini</h2><p class="lead">L'app écrit la demande à partir de ton plan coté et de ta fiche de goûts. Gemini fait l'image, gratuitement.</p>
   <div class="chips" role="group" aria-label="Type de rendu">${[['photo','Redécorer ma photo'],['plan3d','Depuis la vue 3D'],['agencement','Idées d\'agencement']].map(([k,t])=>`<button data-mode="${k}" class="chip ${S.mode===k?'on':''}">${t}</button>`).join('')}</div>
@@ -272,6 +274,7 @@ function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(
   L1.push('',`MES GOÛTS : styles aimés : ${P.liked.join(', ')||'ouvert'}${P.disliked.length?` ; à éviter : ${P.disliked.join(', ')}`:''}.`,`Palette : ${pal||'libre'}${P.avoid?` ; couleurs à éviter : ${P.avoid}`:''}.`);
   {const A=sunAdvice(r);if(A.rows.length)L1.push(`Exposition : ${A.rows.map(x=>`${OPS[x.o.type][0].toLowerCase()} du mur ${L(x.o.wall)} orientée ${x.dir}${x.hrs[1].first!=null?` (soleil direct vers ${hh(x.hrs[1].first)} – ${hh(x.hrs[1].last)} à la mi-saison)`:' (pas de soleil direct)'}`).join(' ; ')}. Rends la lumière naturelle cohérente avec cette orientation.`)}
   if(P.mats.length)L1.push(`Matières préférées : ${P.mats.join(', ')}.`);
+  {const pt=paintLine(r);if(pt)L1.push(pt)}
   L1.push(`Ambiance lumineuse : ${P.light}. Ampleur : ${LEVEL[+P.level||0].toLowerCase()}.`);
   if(P.notes)L1.push(`Envies : ${P.notes}`);
   L1.push(`BUDGET : ${fmt(+P.budget||0)} € maximum pour l'ensemble.`);
@@ -309,6 +312,7 @@ function setB(el){const path=el.dataset.b.split('.'),k=path[0];let obj=find(el.d
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset||!el.dataset.b)return;const k=setB(el);save();
   if(k==='room'||k==='op'||k==='item'||k==='inv'){if(S.view==='3d'&&S.tab==='piece'){}else drawPlan();if(el.dataset.b==='room.name'){$('#roomTitle').textContent=room().name;renderRoomSel()}}
   if(el.id==='extra'){$('#prompt').value=buildPrompt()}
+  if(el.dataset.b==='profile.avoid'||el.dataset.b==='profile.light'){clearTimeout(boardT);boardT=setTimeout(renderBoards,400)}
   if(k==='shop')renderShopTotals()});
 document.addEventListener('input',e=>{if(e.target.id==='baR')setBA(+e.target.value);if(e.target.id==='catQ'){CATQ=e.target.value;renderCatList()}});
 document.addEventListener('change',e=>{const el=e.target;
@@ -345,7 +349,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('addinv' in d){S.inv.push({id:uid(),name:'',w:'',d:'',h:'',finish:'',photo:null,status:CATF==='all'?'garder':CATF,cat:''});save();renderInv();renderItems();return}
   if(d.delinv){const i=S.inv.findIndex(v=>v.id===d.delinv),v=S.inv.splice(i,1)[0];S.rooms.forEach(x=>x.items.forEach(it=>{if(it.inv===v.id)it.inv=null}));save();renderInv();renderItems();toast(`${v.name||'Meuble'} supprimé`,()=>{S.inv.splice(i,0,v);save();renderInv();renderItems()});return}
   if(d.selitem){S.sel=d.selitem;if(S.view!=='2d')S.view='2d',show2D(),$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
-  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P)||aptClick(b,d)||extraClick3(b,d))return;
+  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P)||aptClick(b,d)||extraClick3(b,d)||boardClick(b,d,r,P))return;
   if(d.pick){r.photo=d.pick;save();renderPhotos();toast('Photo choisie pour le rendu');return}
   if(d.delphoto){const p=PH.get(d.delphoto);PH.delete(p.id);if(r.photo===p.id)r.photo=null;refreshImgs();save();let undone=false;toast('Image supprimée',()=>{undone=true;PH.set(p.id,p);refreshImgs()});setTimeout(()=>{if(!undone)phDel(p.id)},5200);return}
   if(d.mode){S.mode=d.mode;save();renderRendu();return}
@@ -914,7 +918,7 @@ function renderAptCard(){const A=apt(),fd=freeDoors(),opts=sel=>`<option value="
 const AL={a:'',b:''};
 
 let AD=null;// glisser une pièce (et son groupe)
-function drawApt(){if(!AD)relayout();
+function drawApt(){$('#paintCard').hidden=true;if(!AD)relayout();
   $('#planBox').hidden=true;$('#three').hidden=true;$('#aptBox').hidden=false;$('#aptCard').hidden=false;$$('[data-exppdf]').forEach(b=>b.hidden=true);
   $('#aptBox').innerHTML=aptSVG(AD?{box:AD.box}:{});if(AD)return;
   $('#roomTitle').textContent='Appartement';$('#roomSum').textContent=aptSummary();
@@ -1035,7 +1039,248 @@ function extraClick3(b,d){
   return false}
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')renderBKBanner()});
 
-window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure};// accès console pour le débogage
+/* ---------- Couleurs : conversions (sRGB, CIELAB, LRV) ---------- */
+const s2l=c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4};
+const l2s=v=>{v=v<=.0031308?12.92*v:1.055*Math.max(0,v)**(1/2.4)-.055;return Math.max(0,Math.min(255,Math.round(v*255)))};
+function rgbLab(r,g,b){const R=s2l(r),G=s2l(g),B=s2l(b),f=t=>t>.008856?Math.cbrt(t):7.787*t+16/116;
+  const fx=f((R*.4124+G*.3576+B*.1805)/.95047),fy=f(R*.2126+G*.7152+B*.0722),fz=f((R*.0193+G*.1192+B*.9505)/1.08883);return[116*fy-16,500*(fx-fy),200*(fy-fz)]}
+function labRgb(L,a,b){const fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200,g=t=>t**3>.008856?t**3:(t-16/116)/7.787,X=g(fx)*.95047,Y=g(fy),Z=g(fz)*1.08883;
+  return[l2s(X*3.2406-Y*1.5372-Z*.4986),l2s(-X*.9689+Y*1.8758+Z*.0415),l2s(X*.0557-Y*.204+Z*1.057)]}
+const rgbHex=a=>'#'+a.map(v=>v.toString(16).padStart(2,'0')).join('');
+const LABC=new Map();function hexLab(h){let v=LABC.get(h);if(!v){v=rgbLab(...hexRgb(h));LABC.set(h,v)}return v}
+const dE=(a,b)=>{const x=hexLab(a),y=hexLab(b);return Math.hypot(x[0]-y[0],x[1]-y[1],x[2]-y[2])};
+const lrv=h=>{const[r,g,b]=hexRgb(h).map(s2l);return Math.round((r*.2126+g*.7152+b*.0722)*100)};// valeur de réflexion lumineuse, comme sur les nuanciers
+const chroma=h=>{const[,a,b]=hexLab(h);return Math.hypot(a,b)};
+const mixHex=(a,b,t)=>{const x=hexRgb(a),y=hexRgb(b);return rgbHex(x.map((v,i)=>Math.round(v+(y[i]-v)*t)))};
+const inkOn=h=>hexLab(h)[0]>62?'#1f2a2e':'#fbfaf6';
+const isHex=h=>typeof h==='string'&&/^#[0-9a-f]{6}$/i.test(h);
+const nrm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+
+/* ---------- Planches d'ambiance : référentiel par style ----------
+   Pour chaque style : teintes de murs, de grandes surfaces, d'accent et de détails, matières typiques, trois mots. */
+const KIT={
+ 'Scandinave':{w:['#f4f2ee','#ecebe6','#e9e4da'],b:['#d9d4cc','#c8c2b6','#b9bfc1'],a:['#a3b1a6','#7f93a6','#d6b48a','#e3c2bc'],d:['#2f3437','#1f1f1f','#c9a978'],m:['Bois clair','Laine / bouclette','Lin','Céramique','Coton'],k:'lumineux · simple · douillet'},
+ 'Japandi':{w:['#efe8dc','#e8e1d3','#e4ddd0'],b:['#c9b79c','#b5a48a','#d8cdbb'],a:['#7d8471','#a3b1a0','#8a6f55'],d:['#3e3a35','#2b2824','#5a4636'],m:['Bois clair','Lin','Céramique','Rotin / cannage','Bois foncé'],k:'calme · épuré · artisanal'},
+ 'Minimaliste':{w:['#f5f5f2','#efefec','#f1eee8'],b:['#d6d6d4','#e3ded5','#c9c6c0'],a:['#9a9a98','#b8a68a','#7f93a6'],d:['#151515','#3a3d40'],m:['Verre','Céramique','Bois clair','Coton','Métal noir'],k:'net · aéré · essentiel'},
+ 'Contemporain chaleureux':{w:['#efe3d3','#e9ddcc','#eae2d6'],b:['#c9b28a','#b9a48c','#d8c8ac'],a:['#c4673f','#9c4a26','#6b7041','#c89b3c'],d:['#3e2a20','#2e2622'],m:['Bois foncé','Velours','Laine / bouclette','Travertin','Laiton'],k:'enveloppant · doux · actuel'},
+ 'Industriel':{w:['#d6d6d4','#c9c6c0','#e6e3de'],b:['#8b7d6b','#6b4a35','#9a9a98'],a:['#9c4a26','#2f4a36','#c89b3c'],d:['#151515','#3a3d40'],m:['Métal noir','Béton ciré','Bois foncé','Cuir','Verre'],k:'brut · graphique · atelier'},
+ 'Bohème':{w:['#f2e6d6','#efe1cc','#ece3d2'],b:['#d8b48a','#c9a27a','#d8c8ac'],a:['#c4673f','#d1a32a','#1f5f66','#6b2430'],d:['#3e2a20','#6b4a35'],m:['Rotin / cannage','Jute','Coton','Terre cuite','Velours'],k:'libre · chaleureux · voyageur'},
+ 'Mid-century':{w:['#f1ebe0','#e9e2d4','#efe8dc'],b:['#b07a4f','#8a5a3a','#c9b28a'],a:['#d1a32a','#1f5f66','#c4673f','#6b7041'],d:['#2b2824','#b08d57'],m:['Bois foncé','Velours','Laiton','Cuir','Verre'],k:'rétro · graphique · joyeux'},
+ 'Méditerranéen':{w:['#f6f1e7','#f3ece0','#efe6d6'],b:['#d8c8ac','#c9b28a','#e3d6bf'],a:['#1f5f66','#2c4a6b','#c4673f','#6b7041'],d:['#9c4a26','#3e2a20'],m:['Terre cuite','Lin','Rotin / cannage','Céramique','Bois clair'],k:'solaire · minéral · vacances'},
+ 'Wabi-sabi':{w:['#e6ddd0','#ddd3c4','#d9cfbf'],b:['#b9a68e','#a89880','#c9bba6'],a:['#7a6a55','#6b7041','#9b8b76'],d:['#3e3a35','#4a3f35'],m:['Béton ciré','Lin','Céramique','Bois foncé','Travertin'],k:'imparfait · mat · apaisant'},
+ 'Classique chic':{w:['#f3efe6','#ece6da','#efebe3'],b:['#d6d0c4','#c9c3b7','#b9b2a6'],a:['#22324f','#6b2430','#7f93a6'],d:['#b08d57','#151515'],m:['Marbre','Velours','Laiton','Bois foncé','Lin'],k:'élégant · symétrique · intemporel'},
+ 'Art déco':{w:['#ece4d6','#e4dccb','#efe8dc'],b:['#2f4a36','#22324f','#1f5f66'],a:['#b08d57','#c89b3c','#6b2430'],d:['#151515','#3e2a20'],m:['Velours','Laiton','Marbre','Verre','Bois foncé'],k:'graphique · précieux · théâtral'},
+ 'Campagne moderne':{w:['#f3efe6','#ece7dc','#efe9de'],b:['#d8c8ac','#c9c3b7','#b9a48c'],a:['#a3b1a0','#7f93a6','#6b7041'],d:['#3a3d40','#6b4a35'],m:['Bois clair','Lin','Céramique','Jute','Métal noir'],k:'authentique · simple · chaleureux'},
+ 'Éclectique':{w:['#efe3c8','#e9e4da','#f0e9dc'],b:['#a3b1a0','#c9b28a','#7f93a6'],a:['#c4673f','#1f5f66','#d1a32a','#6b2430'],d:['#151515','#b08d57'],m:['Velours','Rotin / cannage','Laiton','Céramique','Bois foncé'],k:'audacieux · personnel · collectionneur'},
+ 'Haussmannien':{w:['#f5f3ee','#efece5','#f1ede4'],b:['#d6d0c4','#b9a48c','#c9c3b7'],a:['#22324f','#2f4a36','#b08d57'],d:['#151515','#8b7d6b'],m:['Marbre','Bois foncé','Laiton','Velours','Lin'],k:'moulures · lumière · parquet'}};
+const ROLES=[['w','Murs',60],['c','Plafond et boiseries',0],['b','Grandes surfaces',30],['a','Accent',7],['d','Détails',3]];
+const ROLEHINT={w:'60 % : les murs',c:'portes, plinthes',b:'30 % : textiles, tapis',a:'10 % : coussins, objets',d:'poignées, cadres'};
+// Couleurs à éviter : on lit le texte libre (« rose vif, gris froid ») et on écarte les teintes proches.
+const AVOIDREF=[['rose vif',['#e0457b','#d6336c']],['rouge',[],fam(10,45,30)],['orange',[],fam(45,75,30)],['violet',[],fam(290,345,12)],['mauve',['#b39bc8']],['jaune',[],fam(75,105,25)],['turquoise',['#30b5b0']],['vert pomme',['#8cc63f']],['vert',[],fam(105,200,7)],['bleu',[],fam(200,295,7)],['rose',[],h=>hexLab(h)[0]>50&&fam(345,385,12)(h)],['gris',[],h=>chroma(h)<6&&hexLab(h)[0]>25&&hexLab(h)[0]<88],['marron',['#6b4a35','#5a3d2b']],['gris froid',[],h=>{const[L,a,b]=hexLab(h);return b<-1.5&&Math.hypot(a,b)<14&&L>30&&L<93}],['blanc froid',[],h=>{const[L,,b]=hexLab(h);return b<-1&&L>=90}],['fluo',['#c6ff00','#ff3fa4']],['dore',['#c9a227']],['kaki',['#6b6b3a']],['pastel',['#f4c2c2','#c2d4f4','#c8ecd4']],...CNAMES.map(([n,h])=>[n,[h]])];
+// Famille de teintes : angle de teinte CIELAB (degrés) et saturation minimale.
+function fam(h0,h1,cmin){return h=>{const[,a,b]=hexLab(h);if(Math.hypot(a,b)<cmin)return false;let d=Math.atan2(b,a)*180/Math.PI;if(d<0)d+=360;return(d>=h0&&d<h1)||(d+360>=h0&&d+360<h1)}}
+function avoidHexes(t){let s=' '+nrm(t)+' ';const out=[];AVOIDREF.slice().sort((a,b)=>b[0].length-a[0].length).forEach(([n,hs,f])=>{const k=nrm(n);if(new RegExp(`(^|[^a-z])${k}([^a-z]|$)`).test(s)){out.push(...hs);if(f)out.push(f);s=s.split(k).join(' ')}});return out}
+const avoided=(h,A)=>A.some(x=>typeof x==='function'?x(h):dE(x,h)<12);
+function hashStr(t){let h=2166136261;for(const c of String(t)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* Exposition de la pièce : vrai si les fenêtres donnent surtout au nord (lumière froide). */
+function northish(r){const B=bearings(r);if(!B)return false;const w=r.ops.filter(o=>o.type==='fenetre'||o.type==='porte-fenetre');if(!w.length)return false;return w.every(o=>{const b=B[o.wall];return b>=290||b<=70})}
+function roomArea(r){const a=Math.abs(area(poly(r)))/1e4;return a}
+
+function boardCtx(r){const P=S.profile,A=avoidHexes(P.avoid);
+  return{P,A,north:northish(r),light:nrm(P.light),small:roomArea(r)<11,
+    dislikedMats:new Set(P.disliked.flatMap(s=>KIT[s]?KIT[s].m.slice(0,2):[]).filter(m=>!P.mats.includes(m)))}}
+function scoreRole(h,role,C){const[L,,b]=hexLab(h);let s=0;const pal=C.P.palette;
+  if(pal.length)s+=Math.max(0,25-Math.min(...pal.map(p=>dE(p,h))))*.12;// proche de ta palette
+  if(role==='w'){if(C.north)s+=b*.25;if(C.light.includes('chaleureuse'))s+=b*.15;if(C.light.includes('lumineuse'))s+=L*.08;if(C.light.includes('tamisee'))s-=L*.04;if(C.small)s+=L*.05}
+  return s}
+// Prend la teinte du rôle : la mieux notée pour la variante 0, puis on tourne avec « Autres propositions ».
+function pickRole(list,role,C,turn){const ok=list.filter(h=>!avoided(h,C.A)),src=ok.length?ok:list.map(h=>mixHex(h,'#f3efe6',.5)).filter(h=>!avoided(h,C.A));
+  const sorted=(src.length?src:['#ece8e0']).map(h=>[h,scoreRole(h,role,C)]).sort((x,y)=>y[1]-x[1]).map(x=>x[0]);return sorted[turn%sorted.length]}
+// Remplace la teinte du kit par une couleur de ta palette quand elles sont proches (dans le même rôle).
+function personal(h,role,C,used){const L=hexLab(h)[0];let best=null;
+  C.P.palette.forEach(p=>{if(used.has(p)||avoided(p,C.A))return;const Lp=hexLab(p)[0],okBand=role==='w'?Lp>=72:role==='d'?Lp<45:role==='a'?chroma(p)>10&&Lp<85:Math.abs(Lp-L)<22,d=dE(p,h);
+    if(okBand&&d<({w:10,b:12,a:20,d:12}[role])&&(!best||d<best[1]))best=[p,d]});
+  return best?best[0]:null}
+function matsFor(kit,C){const P=C.P,out=[];const add=m=>{if(m&&!out.includes(m)&&!C.dislikedMats.has(m))out.push(m)};
+  kit.m.filter(m=>P.mats.includes(m)).forEach(add);let extra=0;P.mats.forEach(m=>{if(extra<2&&!out.includes(m)&&!C.dislikedMats.has(m)){add(m);extra++}});kit.m.forEach(add);return out.slice(0,5)}
+function makeBoard(style,C,turn){const kit=KIT[style],used=new Set(),col={},mine={};
+  ['w','b','a','d'].forEach(k=>{let h=pickRole(kit[k],k,C,turn+(k==='a'?Math.floor(turn/2):0));const p=personal(h,k,C,used);if(p){h=p;mine[k]=true;used.add(p)}col[k]=h});
+  col.c=mixHex(col.w,'#fbfaf6',.6);
+  return{key:style,name:style,words:kit.k,col,mine,mats:matsFor(kit,C)}}
+function myBoard(C){const pal=C.P.palette.filter(h=>!avoided(h,C.A));if(pal.length<3)return null;
+  const byL=[...pal].sort((x,y)=>hexLab(y)[0]-hexLab(x)[0]),w=byL[0],d=byL[byL.length-1],rest=byL.slice(1,-1),
+    a=rest.length?[...rest].sort((x,y)=>chroma(y)-chroma(x))[0]:mixHex(w,d,.5),others=rest.filter(h=>h!==a),
+    b=others.length?others.sort((x,y)=>Math.abs(hexLab(x)[0]-65)-Math.abs(hexLab(y)[0]-65))[0]:mixHex(w,d,.3);
+  const st=C.P.liked.find(s=>KIT[s])||'Contemporain chaleureux',kit=KIT[st];
+  return{key:'__mine',name:'Ta palette',words:'tes couleurs, mises en proportions',col:{w,c:mixHex(w,'#fbfaf6',.6),b,a,d},mine:{},mats:matsFor(kit,C)}}
+function boardTips(B,r,C){const t=[],w=B.col.w,Lw=lrv(w),L=hexLab(w),P=C.P;
+  if(Lw>=70)t.push(`Murs : réflexion lumineuse (LRV) ${Lw} %, la pièce reste claire.`);
+  else if(Lw>=50)t.push(`Murs : LRV ${Lw} %, teinte moyenne ; garde le plafond plus clair pour ne pas tasser la pièce.`);
+  else t.push(`Murs : LRV ${Lw} %, teinte soutenue ; idéale sur un seul mur ou dans une pièce bien exposée.`);
+  if(C.north)t.push(L[2]>=4?'Fenêtres au nord : ce blanc chaud compense la lumière froide.':'Fenêtres au nord : cette teinte froide risque de paraître grise, essaie-la d\'abord sur un grand échantillon.');
+  if(C.small&&Lw<60)t.push(`Pièce de ${roomArea(r).toLocaleString('fr-FR',{maximumFractionDigits:1})} m² : une teinte aussi soutenue partout réduit la sensation d'espace.`);
+  const cA=dE(B.col.a,w);if(cA<18)t.push('Accent très proche des murs : effet ton sur ton, à relever avec les matières.');
+  if(+P.level===0)t.push('Changement léger : peins un seul mur en accent et joue sur les textiles.');
+  const pa=paintArea(r);if(pa>0)t.push(`Pour « ${r.name} » : environ ${fmtM2(pa)} de murs, soit ${litres(pa)} pour deux couches.`);
+  return t}
+let BOARDS=[],boardT=null;
+function buildBoards(){const r=room(),C=boardCtx(r),P=S.profile,seed=+P.boardSeed||0;let styles=P.liked.filter(s=>KIT[s]);
+  if(!styles.length)styles=['Contemporain chaleureux','Scandinave','Japandi'].filter(s=>!P.disliked.includes(s));
+  const out=[];const mb=myBoard(C);if(mb)out.push(mb);styles.slice(0,3).forEach((s,i)=>out.push(makeBoard(s,C,seed+i)));
+  out.forEach(B=>B.tips=boardTips(B,r,C));return out}
+
+/* ---------- Échantillons de matières, dessinés sur place (aucune image téléchargée) ---------- */
+const MATC=new Map();
+const TEXTILE={'Lin':'b','Coton':'c','Laine / bouclette':'b','Velours':'a'};
+function matSwatch(name,B,px=120){const tk=TEXTILE[name],tint=tk?B.col[tk]:'',key=`${name}|${tint}|${px}`;if(MATC.has(key))return MATC.get(key);
+  const c=document.createElement('canvas');c.width=c.height=px;drawMat(c.getContext('2d'),name,tint,px);const u=c.toDataURL('image/png');MATC.set(key,u);return u}
+function drawMat(x,name,tint,n){const R=rng(hashStr(name+tint)),fill=(c)=>{x.fillStyle=c;x.fillRect(0,0,n,n)},
+  noise=(a,cs=2)=>{for(let i=0;i<n*n/(cs*cs)*.6;i++){x.fillStyle=R()<.5?`rgba(0,0,0,${a*R()})`:`rgba(255,255,255,${a*R()})`;x.fillRect(R()*n,R()*n,cs,cs)}},
+  lines=(col,cnt,amp,alpha,vert=true)=>{for(let i=0;i<cnt;i++){const o=R()*n,ph=R()*6,f=2+R()*3;x.strokeStyle=col;x.globalAlpha=alpha*(.4+R()*.6);x.lineWidth=.6+R()*1.6;x.beginPath();for(let t=0;t<=n;t+=4){const d=Math.sin(t/n*f+ph)*amp;vert?(t?x.lineTo(o+d,t):x.moveTo(o+d,t)):(t?x.lineTo(t,o+d):x.moveTo(t,o+d))}x.stroke()}x.globalAlpha=1},
+  grad=(a,b,ang=0)=>{const g=x.createLinearGradient(0,0,n*Math.cos(ang)+n*.2,n*Math.sin(ang)+n);g.addColorStop(0,a);g.addColorStop(1,b);x.fillStyle=g;x.fillRect(0,0,n,n)};
+  switch(name){
+    case'Bois clair':fill('#d9b98c');lines('#b08a5a',26,6,.5);lines('#f0d8b0',10,5,.35);break;
+    case'Bois foncé':fill('#6b4630');lines('#3e2618',26,6,.55);lines('#8a5d40',10,5,.4);break;
+    case'Lin':{fill(mixHex(tint||'#d8cdbb','#ffffff',.1));for(let i=0;i<n;i+=2){x.fillStyle=`rgba(0,0,0,${.03+R()*.07})`;x.fillRect(0,i,n,1);x.fillStyle=`rgba(255,255,255,${.04+R()*.08})`;x.fillRect(i,0,1,n)}lines('rgba(0,0,0,.25)',8,1,.3,false);break}
+    case'Coton':fill(tint||'#efe8dc');noise(.06,1);break;
+    case'Velours':{const g=x.createRadialGradient(n*.3,n*.25,n*.05,n*.5,n*.5,n*.8);g.addColorStop(0,mixHex(tint||'#6b7041','#ffffff',.28));g.addColorStop(.6,tint||'#6b7041');g.addColorStop(1,mixHex(tint||'#6b7041','#000000',.35));x.fillStyle=g;x.fillRect(0,0,n,n);noise(.04,1);break}
+    case'Laine / bouclette':{fill(mixHex(tint||'#ece6da','#ffffff',.35));for(let i=0;i<n*n/30;i++){x.strokeStyle=`rgba(${R()<.5?'0,0,0':'255,255,255'},${.12+R()*.2})`;x.lineWidth=1.2;x.beginPath();x.arc(R()*n,R()*n,1.5+R()*2.5,0,Math.PI*2);x.stroke()}break}
+    case'Rotin / cannage':{fill('#d4b483');x.strokeStyle='#a07a45';x.lineWidth=3;for(let i=-n;i<2*n;i+=14){x.beginPath();x.moveTo(i,0);x.lineTo(i+n,n);x.stroke();x.beginPath();x.moveTo(i+n,0);x.lineTo(i,n);x.stroke()}x.fillStyle='#3e2a1a';for(let i=7;i<n;i+=14)for(let j=0;j<n;j+=14){x.beginPath();x.arc(i,j,3.6,0,Math.PI*2);x.fill()}break}
+    case'Métal noir':grad('#3a3d40','#141516',.3);lines('rgba(255,255,255,.35)',40,0,.25,false);break;
+    case'Laiton':grad('#e3c77a','#9a7429',.5);lines('rgba(255,255,255,.6)',40,0,.25,false);lines('rgba(80,50,0,.6)',20,0,.2,false);break;
+    case'Marbre':{fill('#f1efea');noise(.05,3);for(let i=0;i<6;i++){x.strokeStyle=`rgba(90,90,95,${.25+R()*.35})`;x.lineWidth=.6+R()*1.8;x.beginPath();let px0=R()*n,py0=0;x.moveTo(px0,py0);for(let k=0;k<6;k++){const nx=px0+(R()-.5)*n*.6,ny=py0+n/5;x.quadraticCurveTo(px0+(R()-.5)*n*.5,py0+n/10,nx,ny);px0=nx;py0=ny}x.stroke()}break}
+    case'Travertin':{fill('#dccbad');noise(.06,3);x.fillStyle='rgba(120,90,50,.35)';for(let i=0;i<70;i++)x.fillRect(R()*n,R()*n,3+R()*10,1+R()*1.5);lines('rgba(150,120,80,.5)',6,1,.4,false);break}
+    case'Béton ciré':{fill('#a9a6a0');for(let i=0;i<40;i++){x.fillStyle=`rgba(${R()<.5?'60,60,60':'230,230,225'},${.05+R()*.08})`;x.beginPath();x.arc(R()*n,R()*n,6+R()*24,0,Math.PI*2);x.fill()}noise(.05,1);break}
+    case'Céramique':{const base=tint||'#d8e0dc',cols=['#e9e4d8','#d6cfbf','#c9d3cf','#e3d9c6'];const s=n/3;for(let i=0;i<3;i++)for(let j=0;j<3;j++){x.fillStyle=cols[Math.floor(R()*cols.length)];x.fillRect(i*s,j*s,s,s);const g=x.createLinearGradient(i*s,j*s,i*s+s,j*s+s);g.addColorStop(0,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(0,0,0,.08)');x.fillStyle=g;x.fillRect(i*s,j*s,s,s)}x.strokeStyle='#f7f5f0';x.lineWidth=2.5;for(let i=0;i<=3;i++){x.beginPath();x.moveTo(i*s,0);x.lineTo(i*s,n);x.stroke();x.beginPath();x.moveTo(0,i*s);x.lineTo(n,i*s);x.stroke()}void base;break}
+    case'Verre':{grad('#dfe9ec','#a9c0c6',.8);x.fillStyle='rgba(255,255,255,.45)';x.beginPath();x.moveTo(n*.15,0);x.lineTo(n*.35,0);x.lineTo(n*.05,n);x.lineTo(-n*.15,n);x.fill();x.fillStyle='rgba(255,255,255,.25)';x.beginPath();x.moveTo(n*.5,0);x.lineTo(n*.58,0);x.lineTo(n*.28,n);x.lineTo(n*.2,n);x.fill();break}
+    case'Cuir':{fill('#8a4f2a');noise(.08,1);const g=x.createRadialGradient(n*.35,n*.3,4,n*.5,n*.5,n*.8);g.addColorStop(0,'rgba(255,220,180,.25)');g.addColorStop(1,'rgba(0,0,0,.25)');x.fillStyle=g;x.fillRect(0,0,n,n);x.setLineDash([5,4]);x.strokeStyle='rgba(240,220,190,.7)';x.lineWidth=1.5;x.strokeRect(8,8,n-16,n-16);x.setLineDash([]);break}
+    case'Jute':{fill('#b89565');for(let i=0;i<n;i+=6){x.fillStyle=`rgba(80,55,25,${.2+R()*.2})`;x.fillRect(0,i,n,2);x.fillStyle=`rgba(240,210,160,${.15+R()*.2})`;x.fillRect(i,0,2,n)}noise(.06,2);break}
+    case'Terre cuite':{const s=n/2;for(let i=0;i<2;i++)for(let j=0;j<2;j++){x.fillStyle=['#b85c38','#c4673f','#a9522f','#c97a52'][Math.floor(R()*4)];x.fillRect(i*s,j*s,s,s)}noise(.07,2);x.strokeStyle='#e3d6c3';x.lineWidth=3;x.strokeRect(0,0,n,n);x.beginPath();x.moveTo(s,0);x.lineTo(s,n);x.moveTo(0,s);x.lineTo(n,s);x.stroke();break}
+    default:fill(tint||'#d8d4cc');noise(.05,2)}}
+
+/* ---------- Rendu de la carte « Planches d'ambiance » ---------- */
+function boardHTML(B,i){const sw=(k,cls='')=>{const h=B.col[k],role=ROLES.find(x=>x[0]===k);return`<div class="${cls}${B.mine[k]?' mine':''}" style="background:${h};color:${inkOn(h)}"><b>${esc(role[1])}</b>${esc(cname(h))}<br>${h.toUpperCase()}${k==='w'?` · LRV ${lrv(h)} %`:''}<span style="opacity:.75">${esc(ROLEHINT[k])}</span></div>`};
+  return`<article class="board" aria-label="Planche ${esc(B.name)}"><div class="bh"><h3>${esc(B.name)}</h3><span class="small">${esc(B.words)}</span></div>
+  <div class="bgrid">${sw('w','bw')}${sw('b')}${sw('a')}${sw('c')}${sw('d')}</div>
+  <div class="ratio" aria-hidden="true">${ROLES.filter(x=>x[2]).map(([k,,p])=>`<i style="width:${p}%;background:${B.col[k]}"></i>`).join('')}</div>
+  <p class="note" style="margin:0">Règle 60 / 30 / 10 : murs, grandes surfaces, accent.</p>
+  <div class="bmats">${B.mats.map(m=>`<figure><img src="${matSwatch(m,B)}" alt="">${esc(m)}</figure>`).join('')}</div>
+  <ul class="btips">${B.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+  <div class="bar"><button class="pri" data-btry="${i}">Essayer sur les murs</button><button data-badopt="${i}">Adopter cette palette</button><button data-bimg="${i}">Image</button><button data-bmood="${i}">Joindre au rendu</button></div></article>`}
+function renderBoards(){const el=$('#boardCard');if(!el||!S)return;BOARDS=buildBoards();const P=S.profile;
+  el.innerHTML=`<h2>Planches d'ambiance</h2><p class="lead">Générées depuis ta fiche : styles aimés, palette, matières, lumière, couleurs à éviter${northish(room())?' et exposition nord de la pièce':''}. Tout est calculé sur le téléphone.</p>
+  ${P.liked.length?'':'<div class="msg w" style="margin:0 0 12px">Aucun style coché : voici trois propositions de départ. Coche tes styles plus haut pour des planches à ton goût.</div>'}
+  ${BOARDS.map(boardHTML).join('')}
+  <div class="bar"><button data-bmore>Autres propositions</button>${+P.boardSeed?'<button class="ghost" data-bfirst>Revenir aux premières</button>':''}</div>
+  <p class="note">Les teintes affichées sur un écran varient : avant d'acheter, compare au nuancier en magasin ou peins un échantillon A4 sur le mur et regarde-le le matin et le soir.</p>`}
+
+/* ---------- Image de la planche (PNG) ---------- */
+function imgFrom(u){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u})}
+async function boardPNG(B){const Wd=1200,pad=56,c=document.createElement('canvas'),x=c.getContext('2d');c.width=Wd;c.height=1500;
+  x.fillStyle='#fbfaf6';x.fillRect(0,0,Wd,c.height);x.fillStyle='#1f2a2e';x.font='700 52px Archivo, Arial, sans-serif';x.fillText(B.name,pad,pad+46);
+  x.font='26px Inter, Arial, sans-serif';x.fillStyle='#5f6a6c';x.fillText(`${B.words} · ${room().name} · ${new Date().toLocaleDateString('fr-FR')}`,pad,pad+92);
+  const top=pad+130,gw=Wd-2*pad,colW=[gw*.44,gw*.28,gw*.28],H=520,gap=10;
+  const cell=(k,X,Y,w,h)=>{const col=B.col[k],role=ROLES.find(r=>r[0]===k);x.fillStyle=col;x.beginPath();x.roundRect?x.roundRect(X,Y,w,h,14):x.rect(X,Y,w,h);x.fill();x.fillStyle=inkOn(col);x.font='600 26px Inter, Arial, sans-serif';x.fillText(role[1],X+18,Y+h-62);x.font='22px Inter, Arial, sans-serif';x.fillText(`${cname(col)} · ${col.toUpperCase()}${k==='w'?` · LRV ${lrv(col)} %`:''}`,X+18,Y+h-30)};
+  cell('w',pad,top,colW[0]-gap,H);cell('b',pad+colW[0],top,colW[1]-gap,H/2-gap/2);cell('a',pad+colW[0]+colW[1],top,colW[2],H/2-gap/2);cell('c',pad+colW[0],top+H/2+gap/2,colW[1]-gap,H/2-gap/2);cell('d',pad+colW[0]+colW[1],top+H/2+gap/2,colW[2],H/2-gap/2);
+  let y=top+H+30,xx=pad;ROLES.filter(r=>r[2]).forEach(([k,,p])=>{x.fillStyle=B.col[k];x.fillRect(xx,y,gw*p/100,26);xx+=gw*p/100});x.strokeStyle='#d9d4c8';x.strokeRect(pad,y,gw,26);
+  y+=64;x.fillStyle='#1f2a2e';x.font='700 30px Inter, Arial, sans-serif';x.fillText('Matières',pad,y);y+=22;const mw=(gw-4*20)/5;
+  for(let i=0;i<B.mats.length;i++){const im=await imgFrom(matSwatch(B.mats[i],B,240)),X=pad+i*(mw+20);x.drawImage(im,X,y,mw,mw);x.fillStyle='#1f2a2e';x.font='22px Inter, Arial, sans-serif';x.fillText(B.mats[i],X,y+mw+32)}
+  y+=mw+80;x.font='22px Inter, Arial, sans-serif';x.fillStyle='#3a4548';B.tips.forEach(t=>{wrapTxt(t,gw-30,22).forEach((l,j)=>{x.fillText((j?'   ':'•  ')+l,pad,y);y+=32});y+=6});
+  const out=document.createElement('canvas');out.width=Wd;out.height=Math.min(c.height,Math.round(y+pad));out.getContext('2d').drawImage(c,0,0);
+  return new Promise(res=>out.toBlob(res,'image/png'))}
+const slug=t=>nrm(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'planche';
+
+/* ---------- Essai de couleurs de murs (3D) ---------- */
+function cleanPaint(p,n){const o={all:'',walls:[]};if(!obj(p))return o;if(isHex(p.all))o.all=p.all.toLowerCase();o.walls=arr(p.walls).slice(0,n).map(h=>isHex(h)?h.toLowerCase():'');return o}
+function wallColor(r,i){const p=r.paint||{};return(p.walls&&p.walls[i])||p.all||S.profile.palette[0]||'#f3efe6'}
+const painted=r=>!!(r.paint&&(r.paint.all||(r.paint.walls||[]).some(Boolean)));
+function wallNet(r,i){const H=(+r.height||250)/100,w=(+r.walls[i].len||0)/100;let a=w*H;r.ops.filter(o=>o.wall===i&&['porte','fenetre','porte-fenetre'].includes(o.type)).forEach(o=>{a-=(+o.width||0)*(+o.height||0)/1e4});return Math.max(0,a)}
+const paintArea=r=>r.walls.reduce((s,_,i)=>s+wallNet(r,i),0);
+const fmtM2=a=>`${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m²`;
+const litres=a=>{const l=a*2/10;return`≈ ${l.toLocaleString('fr-FR',{maximumFractionDigits:1})} L (prévoir ${(Math.ceil(l*2)/2).toLocaleString('fr-FR')} L)`};// 10 m²/L par couche, deux couches
+function paintGroups(r){const g=new Map();r.walls.forEach((_,i)=>{const h=wallColor(r,i);if(!g.has(h))g.set(h,{h,walls:[],a:0});const x=g.get(h);x.walls.push(i);x.a+=wallNet(r,i)});return[...g.values()]}
+function paintLine(r){if(!painted(r))return'';return`Couleurs des murs à appliquer : ${paintGroups(r).map(x=>`${x.walls.length===r.walls.length?'tous les murs':`mur${x.walls.length>1?'s':''} ${x.walls.map(L).join(', ')}`} en ${cname(x.h)} (${x.h})`).join(' ; ')}.`}
+let BRUSH=null;
+function brushList(){const s=[],add=h=>{if(isHex(h)&&!s.includes(h.toLowerCase()))s.push(h.toLowerCase())};S.profile.palette.forEach(add);(BOARDS.length?BOARDS:buildBoards()).forEach(B=>{add(B.col.w);add(B.col.a);add(B.col.b)});return s.slice(0,16)}
+function renderPaint(){const el=$('#paintCard');if(!el)return;const show=S.view==='3d'&&S.tab==='piece';el.hidden=!show;if(!show)return;const r=room(),L0=brushList();if(!BRUSH)BRUSH=L0[0]||'#a3b1a0';
+  el.innerHTML=`<h3 style="margin:14px 0 4px">Essai de couleurs de murs</h3><p class="small" style="margin:0 0 8px">Choisis une teinte, puis touche un mur dans la 3D ou sa lettre ci-dessous.</p>
+  <div class="chips" style="align-items:center">${L0.map(h=>`<button class="sw${h===BRUSH?' on':''}" style="background:${h}" data-brush="${h}" aria-label="Pinceau ${esc(cname(h))}" aria-pressed="${h===BRUSH}"></button>`).join('')}<input type="color" id="brushCol" value="${BRUSH}" aria-label="Autre teinte"></div>
+  <p class="small" style="margin:6px 0">Pinceau : <strong>${esc(cname(BRUSH))}</strong> ${BRUSH.toUpperCase()} · LRV ${lrv(BRUSH)} %</p>
+  <div class="chips">${r.walls.map((w,i)=>`<button class="chip wchip" data-paintw="${i}" aria-label="Peindre le mur ${L(i)}"><i style="background:${wallColor(r,i)}"></i>${L(i)}</button>`).join('')}<button class="chip" data-paintall>Tous les murs</button>${painted(r)?'<button class="chip" data-paintreset>Effacer l\'essai</button>':''}</div>
+  <div class="small" style="margin-top:8px">${paintGroups(r).map(x=>`<div class="wchip" style="margin:2px 0"><i style="background:${x.h}"></i>${esc(cname(x.h))} · mur${x.walls.length>1?'s':''} ${x.walls.map(L).join(', ')} · ${fmtM2(x.a)} · ${litres(x.a)}</div>`).join('')}</div>
+  <p class="note">Surfaces nettes, portes et fenêtres déduites ; rendement compté à 10 m²/L par couche, vérifie celui indiqué sur le pot.</p>
+  <div class="bar"><button data-ptroom>Essayer sur ma photo</button></div>`}
+function setWallPaint(r,i,h){r.paint=cleanPaint(r.paint,r.walls.length);while(r.paint.walls.length<r.walls.length)r.paint.walls.push('');if(i==null){r.paint.all=h;r.paint.walls=r.paint.walls.map(()=>'')}else r.paint.walls[i]=h;applyPaint(r)}
+function applyPaint(r){r.paint=cleanPaint(r.paint,r.walls.length);if(V&&V.B&&V.B.wallMats)V.B.wallMats.forEach((m,k)=>m.color.set(wallColor(r,k)));if(V)V.draw();save();renderPaint()}
+function paintTap(e,c,cam,B){if(!BRUSH||!B.wallMats)return;const T=THREE,rc=c.getBoundingClientRect(),v=new T.Vector2((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1),ray=new T.Raycaster();ray.setFromCamera(v,cam);
+  const meshes=[];B.walls.forEach(w=>{if(w.grp.visible)w.grp.children.forEach(m=>{if(m.isMesh&&m.userData.wall!=null)meshes.push(m)})});const hit=ray.intersectObjects(meshes,false)[0];if(!hit)return;
+  const r=room(),i=hit.object.userData.wall,old=JSON.parse(JSON.stringify(r.paint||{}));setWallPaint(r,i,BRUSH);toast(`Mur ${L(i)} en ${cname(BRUSH)}`,()=>{r.paint=old;applyPaint(r)})}
+
+/* ---------- Essai de peinture sur une photo ----------
+   On touche le mur : l'app sélectionne la zone de même couleur (en suivant les ombres), puis la repeint
+   en gardant la lumière d'origine (luminance relative), pour un rendu crédible. Tout reste dans le navigateur. */
+let PT=null;
+async function ptOpen(id){const p=PH.get(id);if(!p)return;let img;try{img=await blobImg(p.blob)}catch(e){return toast('Photo illisible.')}
+  const k=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight)),W=Math.round(img.naturalWidth*k),H=Math.round(img.naturalHeight*k),cv=$('#ptCv');cv.width=W;cv.height=H;
+  const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);const src=x.getImageData(0,0,W,H),lab=new Float32Array(W*H*3);
+  for(let i=0,j=0;i<src.data.length;i+=4,j+=3){const v=rgbLab(src.data[i],src.data[i+1],src.data[i+2]);lab[j]=v[0];lab[j+1]=v[1];lab[j+2]=v[2]}
+  PT={id,W,H,src,lab,zone:new Uint16Array(W*H),zones:[],tol:12,orig:false};if(!BRUSH)BRUSH=brushList()[0]||'#a3b1a0';$('#pt').hidden=false;document.body.style.overflow='hidden';ptPanel();ptDraw()}
+function ptClose(){$('#pt').hidden=true;document.body.style.overflow='';PT=null}
+function ptFill(z){const{W,H,lab,zone}=PT,n=W*H;for(let i=0;i<n;i++)if(zone[i]===z.id)zone[i]=0;
+  const[sx,sy]=z.seed;let sL=0,sa=0,sb=0,m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=Math.min(W-1,Math.max(0,sx+dx)),Y=Math.min(H-1,Math.max(0,sy+dy)),j=(Y*W+X)*3;sL+=lab[j];sa+=lab[j+1];sb+=lab[j+2];m++}sL/=m;sa/=m;sb/=m;
+  const tol=z.tol,tS=tol*1.1,tN=tol*.4,st=new Int32Array(n),seen=new Uint8Array(n);let sp=0;const s0=sy*W+sx;if(zone[s0])return;st[sp++]=s0;seen[s0]=1;
+  const dS=j=>Math.hypot((lab[j]-sL)*.35,lab[j+1]-sa,lab[j+2]-sb),dN=(j,k)=>Math.hypot(lab[j]-lab[k],lab[j+1]-lab[k+1],lab[j+2]-lab[k+2]);
+  while(sp){const p=st[--sp];zone[p]=z.id;const X=p%W,Y=(p-X)/W,j=p*3;for(const q of[X>0?p-1:-1,X<W-1?p+1:-1,Y>0?p-W:-1,Y<H-1?p+W:-1]){if(q<0||seen[q]||zone[q])continue;const k=q*3;if(dS(k)<=tS&&dN(j,k)<=tN){seen[q]=1;st[sp++]=q}}}
+  for(let it=0;it<2;it++){const add=[];for(let p=W;p<n-W;p++){if(zone[p])continue;const X=p%W;if(!X||X===W-1)continue;let c=0;if(zone[p-1]===z.id)c++;if(zone[p+1]===z.id)c++;if(zone[p-W]===z.id)c++;if(zone[p+W]===z.id)c++;if(c>=3)add.push(p)}add.forEach(p=>zone[p]=z.id)}
+  let cnt=0,ml=0;for(let i=0;i<n;i++)if(zone[i]===z.id){cnt++;ml+=lab[i*3]}z.n=cnt;z.mL=cnt?ml/cnt:sL}
+function ptDraw(){const{W,H,src,lab,zone,zones}=PT,x=$('#ptCv').getContext('2d');if(PT.orig||!zones.length){x.putImageData(src,0,0);return}
+  const out=new ImageData(new Uint8ClampedArray(src.data),W,H),d=out.data,Z=new Map(zones.map(z=>[z.id,{z,t:hexLab(z.col)}]));
+  for(let p=0;p<W*H;p++){const id=zone[p];if(!id)continue;const e=Z.get(id);if(!e)continue;const j=p*3,i=p*4,L=Math.max(0,Math.min(100,e.t[0]+(lab[j]-e.z.mL)*.9)),c=labRgb(L,e.t[1],e.t[2]);
+    const X=p%W,edge=(X>0&&zone[p-1]!==id)||(X<W-1&&zone[p+1]!==id)||(p>=W&&zone[p-W]!==id)||(p<W*(H-1)&&zone[p+W]!==id),k=edge?.55:1;
+    d[i]=d[i]*(1-k)+c[0]*k;d[i+1]=d[i+1]*(1-k)+c[1]*k;d[i+2]=d[i+2]*(1-k)+c[2]*k}
+  x.putImageData(out,0,0)}
+function ptPanel(){const L0=brushList(),last=PT.zones.at(-1);$('#ptTxt').textContent=PT.zones.length?`${PT.zones.length} zone${PT.zones.length>1?'s':''} peinte${PT.zones.length>1?'s':''}. Touche une zone déjà peinte pour changer sa teinte.`:'Touche un mur sur la photo : la zone de même couleur est repeinte.';
+  $('#ptPanel').innerHTML=`<div class="chips" style="align-items:center">${L0.map(h=>`<button class="sw${h===BRUSH?' on':''}" style="background:${h}" data-ptbrush="${h}" aria-label="Teinte ${esc(cname(h))}" aria-pressed="${h===BRUSH}"></button>`).join('')}<input type="color" id="ptCol" value="${BRUSH}" aria-label="Autre teinte"></div>
+  <p class="small" style="margin:6px 0">Teinte : <strong>${esc(cname(BRUSH))}</strong> ${BRUSH.toUpperCase()}</p>
+  <label class="f">Tolérance de la sélection${last?' (zone en cours)':''}<input type="range" id="ptTol" min="4" max="30" step="1" value="${last?last.tol:PT.tol}"></label>
+  <div class="bar" style="margin-top:0"><button data-ptundo ${PT.zones.length?'':'disabled'}>Annuler la dernière zone</button><button data-ptorig aria-pressed="${PT.orig}" ${PT.zones.length?'':'disabled'}>${PT.orig?'Voir l\'essai':'Voir l\'original'}</button><button class="pri" data-ptsave ${PT.zones.length?'':'disabled'}>Enregistrer dans mes rendus</button></div>
+  <p class="note">Si la peinture déborde sur le plafond ou un meuble, baisse la tolérance ; si des taches restent, monte-la ou touche-les.</p>`}
+function ptPoint(e){const cv=$('#ptCv'),rc=cv.getBoundingClientRect(),k=Math.min(rc.width/PT.W,rc.height/PT.H),ox=(rc.width-PT.W*k)/2,oy=(rc.height-PT.H*k)/2,X=Math.floor((e.clientX-rc.left-ox)/k),Y=Math.floor((e.clientY-rc.top-oy)/k);return X>=0&&Y>=0&&X<PT.W&&Y<PT.H?[X,Y]:null}
+$('#ptWrap').addEventListener('click',e=>{if(!PT)return;const pt=ptPoint(e);if(!pt)return;PT.orig=false;const id=PT.zone[pt[1]*PT.W+pt[0]];
+  if(id){const z=PT.zones.find(q=>q.id===id);if(z)z.col=BRUSH}else{const z={id:(PT.zones.reduce((m,q)=>Math.max(m,q.id),0)+1),seed:pt,tol:PT.tol,col:BRUSH};ptFill(z);if(z.n<30){toast('Zone trop petite : monte la tolérance ou touche une surface plus unie.');PT.zone.forEach((v,i)=>{if(v===z.id)PT.zone[i]=0})}else PT.zones.push(z)}
+  ptDraw();ptPanel()});
+document.addEventListener('input',e=>{if(!PT)return;if(e.target.id==='ptTol'){PT.tol=+e.target.value;const z=PT.zones.at(-1);if(z){z.tol=PT.tol;clearTimeout(PT.tt);PT.tt=setTimeout(()=>{ptFill(z);ptDraw()},120)}}});
+document.addEventListener('change',e=>{if(e.target.id==='ptCol'&&PT){BRUSH=e.target.value.toLowerCase();ptPanel()}if(e.target.id==='brushCol'){BRUSH=e.target.value.toLowerCase();renderPaint()}});
+$('#pt').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!PT)return;e.stopPropagation();const d=b.dataset;
+  if('ptclose' in d)return ptClose();
+  if(d.ptbrush){BRUSH=d.ptbrush;ptPanel();return}
+  if('ptundo' in d){const z=PT.zones.pop();if(z)PT.zone.forEach((v,i)=>{if(v===z.id)PT.zone[i]=0});ptDraw();ptPanel();return}
+  if('ptorig' in d){PT.orig=!PT.orig;ptDraw();ptPanel();return}
+  if('ptsave' in d){PT.orig=false;ptDraw();const blob=await new Promise(res=>$('#ptCv').toBlob(res,'image/jpeg',.9)),src=PH.get(PT.id),r=S.rooms.find(x=>x.id===(src&&src.room))||room();if(!blob)return toast('Enregistrement impossible.');
+    const p={id:uid(),room:r.id,inv:null,blob,date:Date.now(),kind:'render',before:PT.id,scen:r.scen,mode:'photo',fav:false};await phPut(p);addPhotoMem(p);renderGal();ptClose();toast('Essai enregistré dans l\'onglet Rendu : compare-le en avant / après.');return}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&PT)ptClose()});
+
+/* ---------- Clics : planches et peinture ---------- */
+function boardClick(b,d,r,P){
+  if('bmore' in d){P.boardSeed=(+P.boardSeed||0)+1;save();renderBoards();return true}
+  if('bfirst' in d){P.boardSeed=0;save();renderBoards();return true}
+  const B=BOARDS[+(d.btry??d.badopt??d.bimg??d.bmood)];
+  if(d.btry!=null&&B){const old=JSON.parse(JSON.stringify(r.paint||{}));r.paint={all:B.col.w,walls:[]};BRUSH=B.col.a;save();S.view='3d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='3d'));go('piece');
+    toast(`Murs en ${cname(B.col.w)}. Touche un mur pour l'accent ${cname(B.col.a)}.`,()=>{r.paint=old;applyPaint(r)});return true}
+  if(d.badopt!=null&&B){const old=[...P.palette];P.palette=['w','b','a','d','c'].map(k=>B.col[k]).filter((h,i,a)=>a.indexOf(h)===i);save();renderColors();toast(`Palette « ${B.name} » adoptée : elle part dans le prompt Gemini.`,()=>{P.palette=old;save();renderColors()});return true}
+  if(d.bimg!=null&&B){toast('Préparation de l\'image…');boardPNG(B).then(blob=>{EXP={blob,name:`planche-${slug(B.name)}.png`};const u=URL.createObjectURL(blob);modal(`<h3>Planche « ${esc(B.name)} »</h3><img src="${u}" alt="Planche d'ambiance ${esc(B.name)}"><p class="small">Appui long sur l'image pour l'enregistrer.</p><div class="bar">${canShareFiles()?'<button class="pri" data-expshare>Partager / enregistrer</button>':''}<button data-expsave>Télécharger</button><button data-close>Fermer</button></div>`)}).catch(()=>toast('L\'image n\'a pas pu être créée.'));return true}
+  if(d.bmood!=null&&B){boardPNG(B).then(async blob=>{const a=await addPhotos([new File([blob],`planche-${slug(B.name)}.png`,{type:'image/png'})],r.id,null,'mood');if(a&&a[0]){a[0].use=true;phPut(a[0]);renderMood();toast(`Planche « ${B.name} » jointe au rendu Gemini (onglet Images, moodboard).`)}});return true}
+  if(d.brush){BRUSH=d.brush;renderPaint();return true}
+  if(d.paintw!=null){if(!BRUSH)return true;setWallPaint(r,+d.paintw,BRUSH);return true}
+  if('paintall' in d){if(!BRUSH)return true;const old=JSON.parse(JSON.stringify(r.paint||{}));setWallPaint(r,null,BRUSH);toast(`Tous les murs en ${cname(BRUSH)}`,()=>{r.paint=old;applyPaint(r)});return true}
+  if('paintreset' in d){const old=JSON.parse(JSON.stringify(r.paint||{}));r.paint={all:'',walls:[]};applyPaint(r);toast('Essai effacé : murs à la première couleur de ta palette',()=>{r.paint=old;applyPaint(r)});return true}
+  if('ptroom' in d){const id=r.photo&&PH.has(r.photo)?r.photo:([...PH.values()].find(p=>kind(p)==='room'&&p.room===r.id)||{}).id;if(id)ptOpen(id);else{toast('Ajoute d\'abord une photo de la pièce (onglet Images).');go('photos')}return true}
+  if(d.ptphoto){ptOpen(d.ptphoto);return true}
+  return false}
+
+window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure,buildBoards,boardPNG,ptOpen,pt:()=>PT,dE,lrv,avoidHexes};// accès console pour le débogage
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
