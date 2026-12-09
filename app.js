@@ -25,17 +25,17 @@ function demo(){
    inv:[{id:bed,name:'Lit',w:160,d:200,h:45,finish:'chêne clair, tête de lit basse',photo:null},{id:com,name:'Commode',w:100,d:45,h:80,finish:'blanche, 3 tiroirs',photo:null}],
    rooms:[{id:rid,name:'Chambre (exemple)',type:'Chambre',height:250,diag:496,walls:rect(380,320).map((w,i)=>({...w,label:['mur fenêtre','','mur porte',''][i]})),
      ops:[{id:uid(),type:'fenetre',wall:0,offset:120,width:140,height:135,sill:90},{id:uid(),type:'radiateur',wall:0,offset:150,width:80,height:60,sill:15},{id:uid(),type:'porte',wall:2,offset:40,width:83,height:204,sill:0},{id:uid(),type:'prise',wall:1,offset:30,width:8,height:8,sill:30}],
-     items:[{id:uid(),inv:bed,name:'Lit',w:160,d:200,h:45,x:100,y:235,rot:90},{id:uid(),inv:com,name:'Commode',w:100,d:45,h:80,x:355,y:115,rot:90}],
+     items:[{id:uid(),inv:bed,name:'Lit',w:160,d:200,h:45,x:100,y:235,rot:90},{id:uid(),inv:com,name:'Commode',w:100,d:45,h:80,x:355,y:115,rot:90,ouv:'tiroirs'}],
      photo:null,extra:''}],
    apt:{wall:10,pos:{},links:[]},mode:'photo'};
 }
 /* ---------- Validation des données (import, restauration, chargement) ----------
    Une sauvegarde est un fichier que l'on peut modifier à la main : on n'en garde que
    des valeurs du bon type, pour qu'aucun texte ne se glisse là où l'app attend un nombre. */
-const NUMK=new Set(['x','y','w','d','h','rot','height','diag','len','turn','offset','width','sill','budget','level','passage','qty','price','wall','north','v']);
+const NUMK=new Set(['x','y','w','d','h','rot','height','diag','len','turn','offset','width','sill','budget','level','passage','qty','price','wall','north','v','clr']);
 const BOOLK=new Set(['test','bought','fav','use','demo']);
 const IDK=new Set(['id','cur','sel','scen','inv','shop','photo','before']);
-const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement']};
+const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement'],ouv:['','tiroirs','battantes','coulissantes','abattant']};
 const BADK=new Set(['__proto__','constructor','prototype']);
 function cleanVal(v,k){
   if(v===null||v===undefined)return null;
@@ -122,8 +122,10 @@ function planSVG(r,opt={}){
   p.forEach((q,i)=>{const a=W[i],b=W[(i-1+W.length)%W.length];const ox=-(a.nx+b.nx),oy=-(a.ny+b.ny),l=Math.hypot(ox,oy)||1;const cx=q[0]+ox/l*fs*1.3,cy=q[1]+oy/l*fs*1.3;s+=`<circle cx="${cx}" cy="${cy}" r="${fs*.62}" fill="#1f2a2e"/><text x="${cx}" y="${cy}" font-size="${fs*.7}" fill="#fbfaf6" text-anchor="middle" dominant-baseline="central">${i+1}</text>`});
   // meubles
   const iss=evaluate(r,IT),eI=new Set(iss.filter(i=>i.lv==='e').flatMap(i=>i.ids)),wI=new Set(iss.filter(i=>i.lv==='w').flatMap(i=>i.ids));
+  if(showCirc&&!opt.px&&!opt.items)s+=circSVG(r,IT);
+  IT.forEach(it=>{const dep=ouvDep(it);if(!it.ouv||!OUV[it.ouv])return;const bad=iss.some(i=>i.lv==='e'&&i.ids[0]===it.id&&/ouvrir/.test(i.t));if(dep)s+=`<polygon points="${frontPoly(it,dep).map(q=>q.join(',')).join(' ')}" fill="${bad?'#b4441f':'#2f5bea'}" fill-opacity=".1" stroke="${bad?'#b4441f':'#2f5bea'}" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>`});
   IT.forEach(it=>{const out=eI.has(it.id)&&!opt.px,wr=wI.has(it.id)&&!opt.px,sel=S.sel===it.id&&!opt.px&&!opt.items,kept=!!it.inv&&invStatus(it.inv)==='garder',st=sel?'#2f5bea':out?'#b4441f':wr?'#c98a12':it.test?'#2f5bea':'#1f2a2e';
-    s+=`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><rect x="${-it.w/2}" y="${-it.d/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test?' stroke-dasharray="10 6"':''}/><text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="-2">${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
+    s+=`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><rect x="${-it.w/2}" y="${-it.d/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test?' stroke-dasharray="10 6"':''}/>${it.ouv&&OUV[it.ouv]?`<line x1="${-it.w/2+4}" y1="${it.d/2-4}" x2="${it.w/2-4}" y2="${it.d/2-4}" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/>`:''}<text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="-2">${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
   if(opt.badges)Object.entries(opt.badges).forEach(([id,n])=>{const it=IT.find(i=>i.id===id);if(it)s+=`<circle cx="${+it.x||0}" cy="${+it.y||0}" r="${fs*.85}" fill="#2f5bea" stroke="#fff" stroke-width="2"/><text x="${+it.x||0}" y="${+it.y||0}" font-size="${fs*.9}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">${n}</text>`});
   if(r.north!==''&&r.north!=null&&W[0]){const na=Math.atan2(-W[0].ny,-W[0].nx)-(+r.north)*Math.PI/180,cx=x0+vw-fs*1.7,cy=y0+fs*1.7,ux=Math.cos(na),uy=Math.sin(na);s+=`<circle cx="${cx}" cy="${cy}" r="${fs*1.4}" fill="#fbfaf6" stroke="#1f2a2e" stroke-width="1.5"/><line x1="${cx-ux*fs*.9}" y1="${cy-uy*fs*.9}" x2="${cx+ux*fs*.35}" y2="${cy+uy*fs*.35}" stroke="#b4441f" stroke-width="${fs*.2}" stroke-linecap="round"/><text x="${cx+ux*fs*.85}" y="${cy+uy*fs*.85}" font-size="${fs*.7}" font-weight="700" fill="#b4441f" text-anchor="middle" dominant-baseline="central">N</text>`}
   return s+'</svg>';
@@ -136,9 +138,9 @@ function renderChecks(){const r=room(),g=gap(r),out=[];
   if(r.walls.length===4&&+r.diag>0){const p=verts(r),c=Math.hypot(p[2][0],p[2][1]),d=+r.diag-c;out.push(`<div class="msg ${Math.abs(d)>2?'w':'k'}">Diagonale coin 1 → coin 3 : calculée ${fmt(c)} cm, mesurée ${fmt(+r.diag)} cm (écart ${d>0?'+':''}${fmt(d)} cm).${Math.abs(d)>2?' La pièce n\'est pas tout à fait d\'équerre, ou une cote est à reprendre.':''}</div>`)}
   const W=wallInfo(r);r.ops.forEach(o=>{const w=W[o.wall];if(w&&(+o.offset)+(+o.width)>w.len+0.5)out.push(`<div class="msg w">${OPS[o.type][0]} du mur ${L(o.wall)} : ${fmt(+o.offset)} + ${fmt(+o.width)} cm dépasse la longueur du mur (${fmt(w.len)} cm).</div>`)});
   const iss=evaluate(r),ne=iss.filter(i=>i.lv==='e').length,nw=iss.length-ne;
-  out.push(`<h3 style="margin:16px 0 4px">Vérification de l'agencement</h3><p class="small" style="margin:0">Passage minimum : <select data-b="profile.passage" data-n style="min-height:36px;padding:4px 8px">${[60,70,80,90].map(v=>`<option value="${v}"${(+S.profile.passage||60)===v?' selected':''}>${v} cm</option>`).join('')}</select> · ${iss.length?`${ne} blocage${ne>1?'s':''}, ${nw} gêne${nw>1?'s':''}`:'aucun problème'}</p>`);
-  if(!iss.length&&r.items.length)out.push(`<div class="msg k">Rien ne bloque les portes, fenêtres et radiateurs, et tous les passages font au moins ${+S.profile.passage||60} cm.</div>`);
-  iss.sort((a,b)=>a.lv<b.lv?-1:1).forEach(i=>out.push(`<button class="iss ${i.lv}" data-selitem="${esc(i.ids[0])}"><b><span>${i.lv==='e'?'Bloque':'Gêne'}</span></b><span>${esc(i.t)}</span></button>`));
+  out.push(`<h3 style="margin:16px 0 4px">Vérification de l'agencement</h3><p class="small" style="margin:0">Passage minimum : <select data-b="profile.passage" data-n style="min-height:36px;padding:4px 8px">${[60,70,80,90].map(v=>`<option value="${v}"${(+S.profile.passage||60)===v?' selected':''}>${v} cm</option>`).join('')}</select> · ${iss.length?`${ne} blocage${ne>1?'s':''}, ${nw} gêne${nw>1?'s':''}`:'aucun problème'} · <button class="ghost" data-circ style="min-height:36px;padding:4px 10px">${showCirc?'Masquer':'Voir'} la circulation</button></p>${showCirc?`<p class="small" style="margin:4px 0 0">En vert : là où l'on circule depuis la porte avec ${+S.profile.passage||60} cm de large. Le trait bleu marque l'avant des meubles qui s'ouvrent, les pointillés leur dégagement.</p>`:''}`);
+  if(!iss.length&&r.items.length)out.push(`<div class="msg k">Rien ne bloque les portes, fenêtres et radiateurs, tous les passages font au moins ${+S.profile.passage||60} cm, on atteint chaque meuble depuis la porte et les tiroirs et portes de meubles s'ouvrent.</div>`);
+  iss.sort((a,b)=>a.lv<b.lv?-1:1).forEach(i=>out.push(`<button class="iss ${i.lv}" ${i.ids.length?`data-selitem="${esc(i.ids[0])}"`:''}><b><span>${i.lv==='e'?'Bloque':'Gêne'}</span></b><span>${esc(i.t)}</span></button>`));
   $('#checks').innerHTML=out.join('')}
 function renderSelBar(){const r=room(),it=r.items.find(i=>i.id===S.sel);
   $('#selBar').innerHTML=it?`<span class="small" style="align-self:center">${esc(it.name)} sélectionné</span><button data-rot="${esc(it.id)}">Tourner 90°</button><button data-sugg="${esc(it.id)}">Suggérer une place</button>${it.test?`<button data-keep="${esc(it.id)}">Garder</button>`:''}<button data-unsel>OK</button>`:`<span class="small">Fais glisser un meuble pour le déplacer (pas de 5 cm). Touche-le pour le tourner.</span>`}
@@ -207,7 +209,8 @@ function renderOps(){const r=room();
 function renderItems(){const r=room();
   $('#itemCard').innerHTML=`<h3>3. Meubles dans la pièce</h3><p class="lead">Position du centre du meuble, en cm depuis le coin 1. Le plus simple : glisser le meuble sur le plan.</p>
   ${r.items.map(it=>`<div class="item"><div class="top"><input data-b="item.${esc(it.id)}.name" value="${esc(it.name)}" aria-label="Nom"><span class="small">${it.test?'en test':it.inv?(ST[invStatus(it.inv)]||'catalogue').toLowerCase():it.shop?'achat':'nouveau'}</span>${!it.inv&&!it.test?`<button class="ghost" data-tocat="${esc(it.id)}">Au catalogue</button>`:''}${!it.test&&+it.w>0&&+it.d>0?`<button class="ghost" data-arf="${it.inv?'inv:'+esc(it.inv):'item:'+esc(it.id)}" aria-label="Voir ${esc(it.name)} en réalité augmentée">RA</button>`:''}<button class="ghost danger" data-delitem="${esc(it.id)}">Suppr.</button></div>
-  <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.w" value="${esc(it.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.d" value="${esc(it.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.h" value="${esc(it.h)}"></label><label class="f">Rotation<select data-b="item.${esc(it.id)}.rot" data-n>${[0,90,180,270].map(v=>`<option value="${v}"${(+it.rot||0)===v?' selected':''}>${v}°</option>`).join('')}</select></label><label class="f">x (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.x" value="${esc(it.x)}"></label><label class="f">y (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.y" value="${esc(it.y)}"></label></div></div>`).join('')||'<p class="small">Aucun meuble placé.</p>'}
+  <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.w" value="${esc(it.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.d" value="${esc(it.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.h" value="${esc(it.h)}"></label><label class="f">Rotation<select data-b="item.${esc(it.id)}.rot" data-n>${[0,90,180,270].map(v=>`<option value="${v}"${(+it.rot||0)===v?' selected':''}>${v}°</option>`).join('')}</select></label><label class="f">x (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.x" value="${esc(it.x)}"></label><label class="f">y (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.y" value="${esc(it.y)}"></label></div>
+  <div class="row3"><label class="f">Ouverture<select data-b="item.${esc(it.id)}.ouv">${Object.entries(OUV).map(([k,t])=>`<option value="${k}"${(it.ouv||'')===k?' selected':''}>${t}</option>`).join('')}</select></label>${it.ouv&&it.ouv!=='coulissantes'?`<label class="f">Dégagement (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.clr" value="${esc(it.clr)}" placeholder="auto : ${ouvAuto(it)}"></label>`:''}</div></div>`).join('')||'<p class="small">Aucun meuble placé.</p>'}
   <div class="row" style="align-items:end"><label class="f" style="margin:0">Depuis le catalogue<select data-placesel><option value="">Choisir un meuble…</option>${Object.entries(ST).map(([k,t])=>{const g=S.inv.filter(v=>(v.status||'garder')===k);return g.length?`<optgroup label="${t}">${g.map(v=>`<option value="${esc(v.id)}">${esc(v.name||'Meuble')} · ${fmt(+v.w||0)}×${fmt(+v.d||0)}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><button data-newitem>＋ Nouveau meuble</button></div><p class="note">Le catalogue se gère dans l'onglet Goûts.</p>`}
 function renderStyles(){const P=S.profile;
   $('#styleCard').innerHTML=`<h2>Ta fiche de goûts</h2><p class="lead">Touche un style une fois s'il te plaît, deux fois si tu n'en veux pas, trois fois pour l'effacer.</p><div class="chips">${STYLES.map(s=>`<button class="chip ${P.liked.includes(s)?'on':P.disliked.includes(s)?'no':''}" data-style="${esc(s)}">${esc(s)}</button>`).join('')}</div>
@@ -261,7 +264,7 @@ function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(
   const pal=P.palette.map(c=>`${cname(c)} (${c})`).join(', ');
   const task={photo:`Redécore la pièce de la photo jointe. Garde exactement la même architecture, le même cadrage et la même perspective : murs, plafond, sol, fenêtres, portes et radiateurs restent à leur place et à leur taille. Produis une image photoréaliste, lumière naturelle, même format que la photo.`,
     plan3d:`L'image jointe est une maquette 3D simplifiée de ma pièce : les boîtes beiges sont mes meubles à garder, les grises des meubles prévus. Transforme-la en rendu photoréaliste décoré, depuis le même point de vue, sans déplacer les murs, les ouvertures ni les meubles.`,
-    agencement:`Propose 3 agencements différents pour cette pièce, sans image. Pour chaque meuble, donne sa position en cm depuis le coin 1 (x le long du mur A, y le long du mur ${L(W.length-1)}) et son orientation. Respecte des passages de 60 à 90 cm, le débattement des portes, l'accès aux fenêtres et aux radiateurs. Termine par le plan que tu recommandes et pourquoi.`}[S.mode];
+    agencement:`Propose 3 agencements différents pour cette pièce, sans image. Pour chaque meuble, donne sa position en cm depuis le coin 1 (x le long du mur A, y le long du mur ${L(W.length-1)}) et son orientation. Respecte des passages de 60 à 90 cm, le débattement des portes, le dégagement devant les tiroirs et portes des meubles, l'accès aux fenêtres et aux radiateurs. Termine par le plan que tu recommandes et pourquoi.`}[S.mode];
   const L1=[`Tu es architecte d'intérieur. ${task}`,'',
    `PIÈCE : ${r.type.toLowerCase()}, ${rectish?`rectangulaire de ${fmt(W[0].len)} × ${fmt(W[1].len)} cm`:`à ${r.walls.length} murs`}, ${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m², hauteur sous plafond ${fmt(r.height)} cm.`,
    `Murs (dans l'ordre, depuis le coin 1) : ${walls}.`];
@@ -308,6 +311,7 @@ function setB(el){const path=el.dataset.b.split('.'),k=path[0];let obj=find(el.d
 /* ---------- Événements ---------- */
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset||!el.dataset.b)return;const k=setB(el);save();
   if(k==='room'||k==='op'||k==='item'||k==='inv'){if(S.view==='3d'&&S.tab==='piece'){}else drawPlan();if(el.dataset.b==='room.name'){$('#roomTitle').textContent=room().name;renderRoomSel()}}
+  if(/^item\.[^.]+\.(ouv|w|d)$/.test(el.dataset.b)&&e.type==='input'&&el.tagName==='SELECT')renderItems();
   if(el.id==='extra'){$('#prompt').value=buildPrompt()}
   if(k==='shop')renderShopTotals()});
 document.addEventListener('input',e=>{if(e.target.id==='baR')setBA(+e.target.value);if(e.target.id==='catQ'){CATQ=e.target.value;renderCatList()}});
@@ -338,6 +342,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if(d.addop){const[,w,h,s]=OPS[d.addop];r.ops.push({id:uid(),type:d.addop,wall:0,offset:20,width:w,height:h,sill:s});save();renderOps();drawPlan();return}
   if(d.delop){const i=r.ops.findIndex(o=>o.id===d.delop),o=r.ops.splice(i,1)[0],ap=JSON.parse(JSON.stringify(S.apt||null));aptPrune();save();renderOps();drawPlan();toast('Ouverture supprimée',()=>{r.ops.splice(i,0,o);S.apt=ap;aptPrune();save();renderOps();drawPlan()});return}
   if(d.place){placeInv(d.place);return}
+  if('circ' in d){showCirc=!showCirc;drawPlan();return}
   if('newitem' in d){const p=poly(r),it={id:uid(),inv:null,name:'Nouveau meuble',w:80,d:40,h:75,x:Math.round(p.reduce((s,q)=>s+q[0],0)/p.length),y:Math.round(p.reduce((s,q)=>s+q[1],0)/p.length),rot:0};r.items.push(it);S.sel=it.id;save();renderItems();drawPlan();return}
   if(d.delitem){const i=r.items.findIndex(o=>o.id===d.delitem),it=r.items.splice(i,1)[0];if(S.sel===it.id)S.sel=null;save();renderItems();drawPlan();toast(`${it.name} retiré du plan`,()=>{r.items.splice(i,0,it);save();renderItems();drawPlan()});return}
   if(d.rot){const it=r.items.find(o=>o.id===d.rot);it.rot=((it.rot||0)+90)%360;save();S.view==='3d'?show3D():drawPlan();return}
@@ -380,6 +385,55 @@ function sepAxis(a,b){for(const Pg of[a,b])for(let i=0;i<Pg.length;i++){const[x1
 const overlap=(a,b)=>!sepAxis(a,b);
 function pdist(a,b){if(overlap(a,b))return 0;let m=1e9;for(const[A,B]of[[a,b],[b,a]])for(const[x,y]of A)for(let i=0;i<B.length;i++){const[ax,ay]=B[i],[bx,by]=B[(i+1)%B.length];m=Math.min(m,dSeg(x,y,ax,ay,bx,by))}return m}
 function zones(r){const W=wallInfo(r),z=[];r.ops.forEach(o=>{const w=W[o.wall];if(!w)return;const a=+o.offset||0,b=a+(+o.width||0),t=o.type,dep=t==='porte'?(+o.width||80):t==='porte-fenetre'?Math.min(+o.width||0,90):t==='fenetre'?40:t==='radiateur'?15:0;if(!dep)return;const Pt=(u,k)=>[w.A[0]+w.ux*u+w.nx*k,w.A[1]+w.uy*u+w.ny*k];z.push({o,poly:[Pt(a,1),Pt(b,1),Pt(b,dep),Pt(a,dep)]})});return z}
+/* Ouverture des meubles : l'avant est le côté +profondeur (dos contre le mur quand « Suggérer une place » le pose). */
+const OUV={'':'Aucune',tiroirs:'Tiroirs',battantes:'Battantes',coulissantes:'Coulissantes',abattant:'Abattant'};
+const OUVT={tiroirs:'les tiroirs',battantes:'les portes',coulissantes:'les portes',abattant:"l'abattant"},OUVO={tiroirs:'ses tiroirs ouverts',battantes:'ses portes ouvertes',abattant:'son abattant ouvert'};
+function ouvAuto(it){const t=it.ouv,w=+it.w||0,d=+it.d||0;return t==='tiroirs'?Math.max(30,Math.round(d-5)):t==='battantes'?Math.round(Math.min(w>70?w/2:w,60)):t==='abattant'?40:0}
+function ouvDep(it){return it.ouv&&OUV[it.ouv]?(+it.clr>0?+it.clr:ouvAuto(it)):0}
+function frontPoly(it,dep){const a=(it.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),hw=it.w/2,v0=it.d/2+1,v1=it.d/2+Math.max(1.5,dep);return[[-hw,v0],[hw,v0],[hw,v1],[-hw,v1]].map(([u,v])=>[it.x+u*c-v*s,it.y+u*s+v*c])}
+function openIssues(r,it,items,Z,Pl){const out=[],dep=ouvDep(it);if(!dep)return out;const nm=it.name||'Meuble',what=OUVT[it.ouv],fz=frontPoly(it,dep),others=items.filter(o=>o!==it&&o.id!==it.id);
+  const blockedAt=k=>{const z=frontPoly(it,k);if(z.some(([x,y])=>!inPoly(x,y,Pl)))return{wall:true};const o=others.find(o=>overlap(z,corners(o)));return o?{o}:null};
+  const b=blockedAt(dep);if(b){let k=0;while(k+5<dep&&!blockedAt(k+5))k+=5;const ids=b.o?[it.id,b.o.id]:[it.id];
+    out.push({lv:'e',ids,t:`${nm} : ${b.o?nmOf(b.o.name):'le mur'} empêche d'ouvrir ${what} (${fmt(k)} cm libres devant, il en faut ${fmt(dep)}).`})}
+  Z.forEach(z=>{const t=z.o.type;if((t==='porte'||t==='porte-fenetre')&&overlap(fz,z.poly))out.push({lv:'w',ids:[it.id],t:`${nm} : ${OUVO[it.ouv]} et la ${OPS[t][0].toLowerCase()} du mur ${L(z.o.wall)} se gênent, impossible d'ouvrir les deux en même temps.`})});
+  others.forEach(o=>{const d2=ouvDep(o);if(!d2||overlap(fz,corners(o)))return;const fo=frontPoly(o,d2);if(!overlap(fo,corners(it))&&overlap(fz,fo))out.push({lv:'w',ids:[it.id,o.id],t:`${nm} et ${o.name} ne peuvent pas être ouverts en même temps : leurs dégagements se croisent.`})});
+  return out}
+const nmOf=s=>String(s||'Meuble');
+/* Circulation : grille de points où une personne (disque de « passage minimum » de diamètre) tient, parcourue depuis la porte. */
+function ptPolyDist(x,y,P){if(inPoly(x,y,P))return 0;let m=1e9;for(let i=0;i<P.length;i++){const[a,b]=P[i],[c,d]=P[(i+1)%P.length];m=Math.min(m,dSeg(x,y,a,b,c,d))}return m}
+function circGrid(r,items,skip){const Pl=poly(r),W=wallInfo(r),R=(+S.profile.passage||60)/2,ar=Math.abs(area(Pl));if(!Pl.length||ar<1)return null;
+  const st=Math.max(2.5,Math.sqrt(ar/40000)),xs=Pl.map(q=>q[0]),ys=Pl.map(q=>q[1]),x0=Math.min(...xs),y0=Math.min(...ys),nx=Math.ceil((Math.max(...xs)-x0)/st)+1,ny=Math.ceil((Math.max(...ys)-y0)/st)+1,tol=st/2+.01;
+  const obs=items.filter(o=>o.id!==skip).map(o=>{const c=corners(o),xs=c.map(q=>q[0]),ys=c.map(q=>q[1]);return{c,bx0:Math.min(...xs)-R,bx1:Math.max(...xs)+R,by0:Math.min(...ys)-R,by1:Math.max(...ys)+R}});
+  const free=new Uint8Array(nx*ny);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=x0+i*st,y=y0+j*st;if(!inPoly(x,y,Pl))continue;let ok=true;
+    for(const w of W){if(dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])<R-tol){ok=false;break}}
+    if(ok)for(const o of obs){if(x<o.bx0||x>o.bx1||y<o.by0||y>o.by1)continue;if(ptPolyDist(x,y,o.c)<R-tol){ok=false;break}}
+    if(ok)free[j*nx+i]=1}
+  return{x0,y0,nx,ny,st,R,free,W}}
+function circSeed(G,x,y,rad){let best=-1,bd=1e9;const{x0,y0,nx,ny,st}=G,i0=Math.max(0,Math.floor((x-rad-x0)/st)),i1=Math.min(nx-1,Math.ceil((x+rad-x0)/st)),j0=Math.max(0,Math.floor((y-rad-y0)/st)),j1=Math.min(ny-1,Math.ceil((y+rad-y0)/st));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){if(!G.free[j*nx+i])continue;const d=Math.hypot(x0+i*st-x,y0+j*st-y);if(d<=rad&&d<bd){bd=d;best=j*nx+i}}return best}
+function circFlood(G,seed){const{nx,ny,free}=G,reach=new Uint8Array(nx*ny);if(seed<0)return reach;const q=[seed];reach[seed]=1;
+  while(q.length){const k=q.pop(),i=k%nx,j=(k-i)/nx;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const a=i+di,b=j+dj;if(a<0||b<0||a>=nx||b>=ny)continue;const n=b*nx+a;if(free[n]&&!reach[n]){reach[n]=1;q.push(n)}}}return reach}
+function circNear(G,reach,P,lim){const{x0,y0,nx,st}=G;for(let k=0;k<reach.length;k++){if(!reach[k])continue;const i=k%nx,j=(k-i)/nx;if(ptPolyDist(x0+i*st,y0+j*st,P)<=lim)return true}return false}
+function doorPts(r,G){const W=G.W;return r.ops.filter(o=>(o.type==='porte'||o.type==='porte-fenetre')&&W[o.wall]).map(o=>{const w=W[o.wall],m=(+o.offset||0)+(+o.width||0)/2,k=G.R+G.st;return{o,x:w.A[0]+w.ux*m+w.nx*k,y:w.A[1]+w.uy*m+w.ny*k,rad:Math.max(G.st*2,(+o.width||0)/2)}})}
+function circRun(r,items,skip){const G=circGrid(r,items,skip);if(!G)return null;const D=doorPts(r,G);D.forEach(d=>d.seed=circSeed(G,d.x,d.y,d.rad));
+  const src=D.find(d=>d.o.type==='porte'&&d.seed>=0)||D.find(d=>d.seed>=0);const reach=src?circFlood(G,src.seed):new Uint8Array(G.nx*G.ny);
+  const lim=G.R+G.st*1.5,tgt=items.filter(o=>o.id!==skip).map(o=>{const dep=ouvDep(o),P=o.ouv&&OUV[o.ouv]?frontPoly(o,dep):corners(o);return{o,ok:!!src&&circNear(G,reach,P,lim)}});
+  const win=r.ops.filter(o=>o.type==='fenetre'&&G.W[o.wall]).map(o=>{const w=G.W[o.wall],a=+o.offset||0,b2=a+(+o.width||0),A=[w.A[0]+w.ux*a,w.A[1]+w.uy*a],B=[w.A[0]+w.ux*b2,w.A[1]+w.uy*b2];let ok=false;if(src){const{x0,y0,nx,st}=G;for(let k=0;k<reach.length&&!ok;k++){if(!reach[k])continue;const i=k%nx,j=(k-i)/nx;if(dSeg(x0+i*st,y0+j*st,A[0],A[1],B[0],B[1])<=G.R+60)ok=true}}return{o,ok}});
+  return{G,D,src,reach,tgt,win,doorsOk:D.map(d=>d.seed>=0&&!!reach[d.seed])}}
+let circMemo={k:'',v:null};
+function circulation(r,items=r.items){const key=JSON.stringify([r.walls,r.ops,items.map(i=>[i.id,i.x,i.y,i.w,i.d,i.rot,i.ouv,i.clr]),S.profile.passage]);if(circMemo.k===key)return circMemo.v;
+  const C=circRun(r,items),out=[],min=+S.profile.passage||60;if(C&&C.D.length){
+    const SK=new Map(),culprits=test=>{const ids=[];items.forEach(o=>{if(!SK.has(o.id))SK.set(o.id,circRun(r,items,o.id));const c2=SK.get(o.id);if(c2&&test(c2))ids.push(o.id)});return ids},nm=id=>nmOf((items.find(o=>o.id===id)||{}).name),hint=ids=>ids.length?` Déplace ${ids.map(nm).join(' ou ')} pour libérer le passage.`:'';
+    C.D.forEach((d,i)=>{const lab=`la ${OPS[d.o.type][0].toLowerCase()} du mur ${L(d.o.wall)}`;
+      if(d.seed<0){const ids=culprits(c2=>c2.D[i].seed>=0);out.push({lv:'e',ids,t:`On ne peut pas entrer par ${lab} : moins de ${min} cm de passage juste derrière.${hint(ids)}`})}
+      else if(C.src&&d!==C.src&&!C.doorsOk[i]){const ids=culprits(c2=>c2.doorsOk[i]);out.push({lv:'e',ids,t:`Pas de passage de ${min} cm entre la ${OPS[C.src.o.type][0].toLowerCase()} du mur ${L(C.src.o.wall)} et ${lab}.${hint(ids)}`})}});
+    if(C.src)C.tgt.forEach(({o,ok})=>{if(ok)return;const ids=culprits(c2=>{const t=c2.tgt.find(x=>x.o.id===o.id);return t&&t.ok});const op=o.ouv&&OUV[o.ouv];
+      out.push({lv:op?'e':'w',ids:[o.id,...ids],t:op?`${nmOf(o.name)} : aucun passage de ${min} cm ne mène devant pour ouvrir ${OUVT[o.ouv]}.${hint(ids)}`:`${nmOf(o.name)} : aucun passage de ${min} cm ne mène jusqu'à ce meuble depuis la porte.${hint(ids)}`})});
+    if(C.src)C.win.forEach(({o,ok},i)=>{if(ok)return;const ids=culprits(c2=>c2.win[i]&&c2.win[i].ok);out.push({lv:'w',ids,t:`On ne peut pas approcher la fenêtre du mur ${L(o.wall)} pour l'ouvrir : aucun passage de ${min} cm n'y mène.${hint(ids)}`})})}
+  circMemo={k:key,v:{C,out}};return circMemo.v}
+function circSVG(r,items){const v=circulation(r,items),C=v&&v.C;if(!C||!C.src)return'';const{G,reach}=C,{x0,y0,nx,ny,st}=G;let s='';
+  for(let j=0;j<ny;j++){let i=0;while(i<nx){if(!reach[j*nx+i]){i++;continue}let e=i;while(e+1<nx&&reach[j*nx+e+1])e++;s+=`<rect x="${x0+(i-.5)*st}" y="${y0+(j-.5)*st}" width="${(e-i+1)*st}" height="${st}"/>`;i=e+1}}
+  return`<g fill="#3a9a5b" fill-opacity=".22" pointer-events="none">${s}</g>`}
 function issuesFor(r,it,items,Z,W,Pl){const out=[],c=corners(it),min=+S.profile.passage||60,nm=it.name||'Meuble';
   const outside=c.some(([x,y])=>!inPoly(x,y,Pl));if(outside)out.push({lv:'e',ids:[it.id],t:`${nm} dépasse des murs.`});
   if(+it.h>+r.height)out.push({lv:'e',ids:[it.id],t:`${nm} (${fmt(it.h)} cm) est plus haut que le plafond.`});
@@ -389,13 +443,15 @@ function issuesFor(r,it,items,Z,W,Pl){const out=[],c=corners(it),min=+S.profile.
     else if(t==='radiateur')out.push({lv:'w',ids:[it.id],t:`${nm} est collé au radiateur du mur ${L(o.wall)} : laisse 15 cm pour la chaleur.`})});
   if(!outside)W.forEach((w,i)=>{const d=Math.min(...c.map(([x,y])=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])));if(d>5&&d<min-.5)out.push({lv:'w',ids:[it.id],t:`${fmt(d)} cm entre ${nm} et le mur ${L(i)} : trop étroit pour passer (${min} cm). Colle-le au mur ou laisse ${min} cm.`})});
   items.forEach(o=>{if(o===it||o.id===it.id)return;const d=pdist(c,corners(o));if(d===0)out.push({lv:'e',ids:[it.id,o.id],t:`${nm} chevauche ${o.name}.`});else if(d>5&&d<min-.5)out.push({lv:'w',ids:[it.id,o.id],t:`Passage de ${fmt(d)} cm entre ${nm} et ${o.name} (${min} cm conseillés).`})});
+  out.push(...openIssues(r,it,items,Z,Pl));
   return out}
 function evaluate(r,items=r.items){const Z=zones(r),W=wallInfo(r),Pl=poly(r),seen=new Set(),out=[];
-  items.forEach(it=>issuesFor(r,it,items,Z,W,Pl).forEach(x=>{if(x.ids.length>1){const k=[...x.ids].sort().join('|')+x.lv;if(seen.has(k))return;seen.add(k)}out.push(x)}));return out}
+  items.forEach(it=>issuesFor(r,it,items,Z,W,Pl).forEach(x=>{if(x.ids.length>1){const k=[...x.ids].sort().join('|')+x.lv+(x.t.includes('ouverts en même temps')?'o':'');if(seen.has(k))return;seen.add(k)}out.push(x)}));
+  if(items.length){const blk=new Set(out.filter(x=>x.lv==='e'&&/empêche d'ouvrir/.test(x.t)).map(x=>x.ids[0]));out.push(...circulation(r,items).out.filter(x=>!(blk.has(x.ids[0])&&/ne mène devant/.test(x.t))))}return out}
 function candidates(r,it,items){const W=wallInfo(r),Z=zones(r),Pl=poly(r),others=items.filter(o=>o.id!==it.id),res=[];
-  W.forEach((w,wi)=>{if(w.len<20)return;const na=Math.atan2(w.ny,w.nx)*180/Math.PI;[[+it.w,+it.d,na-90],[+it.d,+it.w,na]].forEach(([along,deep,rot])=>{if(along>w.len)return;for(let t=along/2;t<=w.len-along/2+.1;t+=10){const x=Math.round(w.A[0]+w.ux*t+w.nx*(deep/2+1)),y=Math.round(w.A[1]+w.uy*t+w.ny*(deep/2+1)),rr=((Math.round(rot)%360)+360)%360,c={...it,x,y,rot:rr},is=issuesFor(r,c,[...others,c],Z,W,Pl),e=is.filter(i=>i.lv==='e').length,wn=is.length-e;res.push({x,y,rot:rr,e,wn,wi,score:e*100+wn*10+Math.abs(t-w.len/2)/w.len})}})});
+  W.forEach((w,wi)=>{if(w.len<20)return;const na=Math.atan2(w.ny,w.nx)*180/Math.PI;(it.ouv&&OUV[it.ouv]?[[+it.w,+it.d,na-90]]:[[+it.w,+it.d,na-90],[+it.d,+it.w,na]]).forEach(([along,deep,rot])=>{if(along>w.len)return;for(let t=along/2;t<=w.len-along/2+.1;t+=10){const x=Math.round(w.A[0]+w.ux*t+w.nx*(deep/2+1)),y=Math.round(w.A[1]+w.uy*t+w.ny*(deep/2+1)),rr=((Math.round(rot)%360)+360)%360,c={...it,x,y,rot:rr},is=issuesFor(r,c,[...others,c],Z,W,Pl),e=is.filter(i=>i.lv==='e').length,wn=is.length-e;res.push({x,y,rot:rr,e,wn,wi,score:e*100+wn*10+Math.abs(t-w.len/2)/w.len})}})});
   res.sort((a,b)=>a.score-b.score);const top=[];for(const c of res){if(top.some(o=>Math.hypot(o.x-c.x,o.y-c.y)<45&&o.rot===c.rot))continue;top.push(c);if(top.length>=8)break}return{all:res,top}}
-let SG=null;
+let SG=null,showCirc=false;
 function suggest(id){const r=room(),it=r.items.find(o=>o.id===id);if(!it)return;if(!SG||SG.id!==id){SG={id,list:candidates(r,it,r.items).top,i:0}}else SG.i=(SG.i+1)%SG.list.length;const c=SG.list[SG.i];if(!c)return toast('Aucun emplacement trouvé le long des murs.');
   Object.assign(it,{x:c.x,y:c.y,rot:c.rot});save();drawPlan();renderItems();toast(`Emplacement ${SG.i+1}/${SG.list.length}, contre le mur ${L(c.wi)} : ${c.e?`${c.e} blocage${c.e>1?'s':''}`:c.wn?`${c.wn} gêne${c.wn>1?'s':''}`:'aucun problème'}. Touche encore pour le suivant.`)}
 
@@ -710,7 +766,7 @@ function openMove(){const r=room();if(!MV||MV.room!==r.id||!r.scens.some(s=>s.id
 let CATF='all',CATQ='';const ST={garder:'À garder',acheter:'À acheter',idee:'Idée'};
 const invStatus=id=>{const v=S.inv.find(x=>x.id===id);return v?(v.status||'garder'):null};
 function usedIn(v){const o=[];S.rooms.forEach(r=>(r.scens||[{name:'',items:r.items}]).forEach(s=>{if(s.items.some(it=>it.inv===v.id&&!it.test))o.push(r.scens&&r.scens.length>1?`${r.name} (${s.name})`:r.name)}));return o}
-function placeInv(id){const r=room(),v=S.inv.find(x=>x.id===id);if(!v)return;const p=poly(r),it={id:uid(),inv:v.id,name:v.name||'Meuble',w:+v.w||80,d:+v.d||40,h:+v.h||75,x:0,y:0,rot:0},c=candidates(r,it,r.items).top[0];
+function placeInv(id){const r=room(),v=S.inv.find(x=>x.id===id);if(!v)return;const p=poly(r),it={id:uid(),inv:v.id,name:v.name||'Meuble',w:+v.w||80,d:+v.d||40,h:+v.h||75,x:0,y:0,rot:0,ouv:ENUMS.ouv.includes(v.ouv)?v.ouv:''},c=candidates(r,it,r.items).top[0];
   if(c&&!c.e)Object.assign(it,{x:c.x,y:c.y,rot:c.rot});else{it.x=Math.round(p.reduce((s,q)=>s+q[0],0)/p.length);it.y=Math.round(p.reduce((s,q)=>s+q[1],0)/p.length)}
   r.items.push(it);S.sel=it.id;SG=null;save();renderItems();renderCatList();go('piece');S.view==='3d'?show3D():drawPlan();toast(`${it.name} placé dans « ${r.name} ». Fais-le glisser ou « Suggérer une place ».`)}
 function renderInv(){
@@ -749,7 +805,7 @@ function extraClick2(b,d,r,P){
   if('move' in d&&b.tagName==='BUTTON'){openMove();return true}
   if(d.catf){CATF=d.catf;renderInv();return true}
   if(d.inv2shop){const v=S.inv.find(x=>x.id===d.inv2shop);if(v){r.shop.push({id:uid(),inv:v.id,name:v.name||'Meuble',w:v.w,d:v.d,h:v.h,price:v.price||'',qty:1,url:v.url||'',bought:false});save();renderShop();toast(`${v.name||'Meuble'} ajouté aux courses de « ${r.name} »`)}return true}
-  if(d.tocat){const it=r.items.find(o=>o.id===d.tocat);if(it){const v={id:uid(),name:it.name,w:it.w,d:it.d,h:it.h,finish:'',photo:null,status:'acheter',cat:''};S.inv.push(v);it.inv=v.id;save();renderItems();renderInv();toast(`${it.name} ajouté au catalogue (à acheter)`)}return true}
+  if(d.tocat){const it=r.items.find(o=>o.id===d.tocat);if(it){const v={id:uid(),name:it.name,w:it.w,d:it.d,h:it.h,finish:'',photo:null,status:'acheter',cat:'',ouv:it.ouv||''};S.inv.push(v);it.inv=v.id;save();renderItems();renderInv();toast(`${it.name} ajouté au catalogue (à acheter)`)}return true}
   if('snap' in d){const n=($('#histName')||{}).value||'Version manuelle';pushHist(n.trim()||'Version manuelle');toast('Version enregistrée');return true}
   if(d.restore){const h=HIST.find(x=>x.id===d.restore);if(h)modal(`<h3>Restaurer cette version ?</h3><p>${esc(h.label)}, ${new Date(h.t).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'})}.</p><p class="small">${esc(histSum(h))}. L'état actuel est d'abord enregistré dans l'historique, et les photos ne changent pas.</p><div class="bar"><button class="pri" data-dorestore="${esc(h.id)}" data-close>Restaurer</button><button data-close>Annuler</button></div>`);return true}
   if(d.dorestore){restoreHist(d.dorestore);return true}
