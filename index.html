@@ -101,6 +101,9 @@ nav button.on{color:var(--acc)}
 #toast{pointer-events:none}#toast button{pointer-events:auto;min-height:34px;padding:4px 10px;background:transparent;color:var(--bg);border-color:var(--bg)}
 #modal{position:fixed;inset:0;background:rgba(10,14,16,.75);display:none;z-index:8;padding:20px;overflow:auto}
 #modal .card{max-width:640px;margin:0 auto}
+#modal .card.wide{max-width:1180px}
+.wide .cmp{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.cost{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px}
 #modal img{width:100%;border-radius:8px;margin:8px 0}
 .steps{margin:0;padding-left:22px}.steps li{margin:0 0 6px}
 .note{font-size:12px;color:var(--mut);margin-top:6px}
