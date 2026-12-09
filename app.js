@@ -2027,6 +2027,85 @@ function boardClick(b,d,r,P){
   if(d.ptphoto){ptOpen(d.ptphoto);return true}
   return false}
 
+/* ---------- Rangement et espace : coins perdus et solutions qui rentrent ----------
+   Coin perdu = sol libre (ni meuble, ni débattement de porte, ni devant fenêtre / radiateur)
+   que personne ne balaie en marchant depuis la porte avec le « passage minimum ». */
+let showLost=false,SPM={k:'',v:null};
+const SPW=[30,40,45,50,60,70,80,90,100,120,140,160,180,200,240];
+const spSnap=v=>SPW.filter(x=>x<=v).pop()||0,f5=v=>Math.floor(v/5)*5;
+const isBed=it=>/(^|[^a-zà-ÿ])lits?([^a-zà-ÿ]|$)/i.test(it.name||'')&&!/coffre|mezzanine|superpos|canap/i.test(it.name||'');
+function spPlace(w,u,deep,along,dep){const na=Math.atan2(w.ny,w.nx)*180/Math.PI;return{x:Math.round(w.A[0]+w.ux*u+w.nx*(dep/2+1)),y:Math.round(w.A[1]+w.uy*u+w.ny*(dep/2+1)),rot:((Math.round(na-90)%360)+360)%360}}
+function spBusy(r,wi,m){/* intervalles [a,b] du mur wi occupés par portes / fenêtres / porte-fenêtres (marge m) */return r.ops.filter(o=>o.wall===wi&&o.type!=='prise'&&o.type!=='radiateur').map(o=>[(+o.offset||0)-m,(+o.offset||0)+(+o.width||0)+m,o])}
+function spFree(len,busy,min){let segs=[[0,len]];busy.forEach(([a,b])=>{segs=segs.flatMap(([s,e])=>b<=s||a>=e?[[s,e]]:[[s,a],[b,e]].filter(([x,y])=>y-x>0))});return segs.filter(([s,e])=>e-s>=min)}
+function spaceAnalysis(r){const items=r.items.filter(o=>!o.test),key=JSON.stringify([r.walls,r.ops,r.height,items.map(i=>[i.id,i.name,i.x,i.y,i.w,i.d,i.h,i.rot,i.ouv,i.clr]),S.profile.passage]);if(SPM.k===key)return SPM.v;
+  const Pl=poly(r),W=wallInfo(r),Z=zones(r),ar=Math.abs(area(Pl)),H=+r.height||250,res={sols:[],lost:0,cells:[],st:5,ar};SPM={k:key,v:res};
+  if(!Pl.length||ar<1e4||gap(r)>5){res.err='Termine d\'abord le contour de la pièce (il doit se refermer).';return res}
+  const C=circRun(r,items);if(!C||!C.src){res.err='Ajoute la porte de la pièce (carte Ouvertures) : les coins perdus se calculent depuis l\'entrée.';return res}
+  const G=C.G,st=5,xs=Pl.map(q=>q[0]),ys=Pl.map(q=>q[1]),x0=Math.min(...xs)+st/2,y0=Math.min(...ys)+st/2,nx=Math.ceil((Math.max(...xs)-x0)/st)+1,ny=Math.ceil((Math.max(...ys)-y0)/st)+1;
+  const IC=items.map(o=>corners(o)),rad=Math.ceil((G.R+G.st/2)/G.st),dead=new Uint8Array(nx*ny);
+  const walked=(x,y)=>{const ci=Math.round((x-G.x0)/G.st),cj=Math.round((y-G.y0)/G.st),R2=(G.R+G.st*.75)**2;for(let j=Math.max(0,cj-rad);j<=Math.min(G.ny-1,cj+rad);j++)for(let i=Math.max(0,ci-rad);i<=Math.min(G.nx-1,ci+rad);i++){if(!C.reach[j*G.nx+i])continue;const dx=G.x0+i*G.st-x,dy=G.y0+j*G.st-y;if(dx*dx+dy*dy<=R2)return true}return false};
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=x0+i*st,y=y0+j*st;if(!inPoly(x,y,Pl)||IC.some(c=>inPoly(x,y,c))||Z.some(z=>inPoly(x,y,z.poly)))continue;if(!walked(x,y))dead[j*nx+i]=1}
+  /* zones connexes */
+  const comp=new Int32Array(nx*ny).fill(-1),comps=[];
+  for(let k=0;k<dead.length;k++){if(!dead[k]||comp[k]>=0)continue;const id=comps.length,q=[k],cells=[];comp[k]=id;while(q.length){const c=q.pop(),i=c%nx,j=(c-i)/nx;cells.push(c);[[1,0],[-1,0],[0,1],[0,-1]].forEach(([a,b])=>{const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=nx||jj>=ny)return;const n=jj*nx+ii;if(dead[n]&&comp[n]<0){comp[n]=id;q.push(n)}})}comps.push(cells)}
+  const at=(x,y)=>{const i=Math.round((x-x0)/st),j=Math.round((y-y0)/st);return i<0||j<0||i>=nx||j>=ny?-1:comp[j*nx+i]};
+  comps.forEach((cells,id)=>{const a=cells.length*st*st;if(a<600)return;res.lost+=a;res.cells.push(...cells)});
+  res.grid={x0,y0,nx,st};
+  /* rangements au sol dans chaque coin perdu le long d'un mur */
+  const used=[],floor=[];
+  comps.forEach((cells,id)=>{if(cells.length*st*st<900)return;let best=null;
+    W.forEach((w,wi)=>{if(w.len<30)return;const n=Math.floor(w.len/st),dep=[];const rads=r.ops.filter(o=>o.wall===wi&&o.type==='radiateur');
+      for(let b=0;b<n;b++){const u=(b+.5)*st;if(rads.some(o=>u>(+o.offset||0)-10&&u<(+o.offset||0)+(+o.width||0)+10)){dep.push(0);continue}let k=0;while(k<24){const v=(k+.5)*st;if(at(w.A[0]+w.ux*u+w.nx*v,w.A[1]+w.uy*u+w.ny*v)!==id)break;k++}dep.push(k*st)}
+      for(let i=0;i<n;i++){let m=1e9;for(let j=i;j<n;j++){m=Math.min(m,dep[j]);if(m<20)break;const Lg=(j-i+1)*st;if(Lg<30)continue;const sc=Lg*Math.min(m,60);if(!best||sc>best.sc)best={sc,wi,w,u0:i*st,u1:(j+1)*st,D:m}}}});
+    if(best)floor.push(best)});
+  floor.sort((a,b)=>b.sc-a.sc).slice(0,5).forEach(f=>{const{w,wi,u0,u1}=f,Lg=u1-u0;let d=Math.min(60,Math.floor(f.D-2)),wd=spSnap(Lg-2);if(d<20||wd<30)return;
+    const win=r.ops.filter(o=>o.wall===wi&&o.type==='fenetre').find(o=>(+o.offset||0)-5<u1&&(+o.offset||0)+(+o.width||0)+5>u0),maxH=Math.min(win?(+win.sill||0)-3:H-10,220);if(maxH<40)return;
+    const corner0=u0<=st,corner1=u1>=w.len-st,u=corner0&&!corner1?u0+1+wd/2:corner1&&!corner0?u1-1-wd/2:(u0+u1)/2;
+    const tall=maxH>=150;let h=tall?Math.min(f5(maxH),d>=50&&wd>=80?200:d<30?200:180):f5(maxH);
+    let kind=!tall?(d>=35?'Banc coffre / meuble bas':'Étagère basse'):wd<=50?'Colonne de rangement':d>=50&&wd>=80?'Armoire / penderie':d<30?'Bibliothèque étroite':'Meuble de rangement fermé';
+    let p=spPlace(w,u,0,wd,d),probe={id:'sp-probe',name:kind,w:wd,d,h,...p},iss=issuesFor(r,probe,[...items,probe],Z,W,Pl);if(iss.some(i=>i.lv==='e'))return;
+    /* un rangement qu'on ne peut pas atteindre ne sert à rien : sinon, rangement bas qu'on atteint depuis le lit voisin */
+    const reach=circRun(r,[...items,probe]),okR=reach&&reach.tgt.find(t=>t.o.id==='sp-probe')?.ok;
+    if(!okR){const bed=items.filter(isBed).find(o=>pdist(corners(o),corners(probe))<10);if(!bed)return;h=Math.min(h,Math.max(40,f5((+bed.h||45)+20)));kind=`Étagère basse le long de « ${bed.name} »`;probe.h=h}
+    const cnr=corner0||corner1?`, dans le coin ${corner0?wi+1:(wi+1)%W.length+1}`:'',why=win?`sous la fenêtre (allège à ${fmt(+win.sill)} cm)`:!okR?`bande de ${fmt(f.D)} cm où l'on ne passe pas, à portée de main depuis le lit`:f.D<(+S.profile.passage||60)?`bande de ${fmt(f.D)} cm où l'on ne passe pas`:`coin où personne ne marche`;
+    used.push({t:'sol',kind,w:wd,d,h,...p,wi,txt:`Contre le mur ${L(wi)}${cnr} : ${why}. Place disponible ${fmt(Lg)} × ${fmt(f.D)} cm.`,vol:Math.round(wd*d*h*.8/1000)})});
+  /* lit coffre */
+  items.filter(isBed).forEach(b=>{const vol=Math.round(Math.max(0,b.w-10)*Math.max(0,b.d-10)*28/1000),a=(b.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),side=k=>{const u0=k*(b.w/2+1),u1=k*(b.w/2+55),P=[[u0,-b.d/2+10],[u1,-b.d/2+10],[u1,b.d/2-10],[u0,b.d/2-10]].map(([u,v])=>[b.x+u*c-v*s,b.y+u*s+v*c]);return P.every(([x,y])=>inPoly(x,y,Pl))&&!items.some(o=>o!==b&&overlap(P,corners(o)))},sides=[1,-1].filter(side).length;
+    used.push({t:'lit',kind:`Lit coffre ${fmt(b.w)} × ${fmt(b.d)}`,w:b.w,d:b.d,h:Math.max(30,+b.h||45),bed:b.id,txt:`Remplace le sommier de « ${b.name} » : même taille, donc rien ne bouge sur le plan. Coffre à relevage : rien à dégager autour.${sides?` Ou des tiroirs : ${sides===2?'les deux côtés ont':'un côté a'} les 55 cm libres pour les ouvrir.`:' Pas de tiroirs : aucun côté n\'a les 55 cm libres pour les ouvrir.'}`,vol})});
+  /* étagères murales en hauteur, au-dessus des meubles bas */
+  const shelves=[];W.forEach((w,wi)=>{if(w.len<60)return;const busy=spBusy(r,wi,10);items.forEach(o=>{if((+o.h||0)<=130)return;const cs=corners(o);if(Math.min(...cs.map(([x,y])=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])))>20)return;const us=cs.map(([x,y])=>(x-w.A[0])*w.ux+(y-w.A[1])*w.uy);busy.push([Math.min(...us)-5,Math.max(...us)+5])});
+    spFree(w.len,busy,70).forEach(([a,b])=>shelves.push({wi,w,a,b}))});
+  shelves.sort((x,y)=>(y.b-y.a)-(x.b-x.a)).slice(0,2).forEach(({wi,w,a,b})=>{const Ln=Math.min(160,spSnap(b-a-10)),lv=[];for(let z=140;z<=H-30&&lv.length<3;z+=35)lv.push(z);if(!lv.length||Ln<60)return;const low=items.filter(o=>{const cs=corners(o);return Math.min(...cs.map(([x,y])=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])))<20&&(+o.h||0)<=130}).map(o=>o.name);
+    used.push({t:'mur',kind:`Étagères murales ${lv.length} × ${fmt(Ln)} cm`,w:Ln,d:25,h:lv.length*35,wi,txt:`Mur ${L(wi)}, ${fmt(b-a)} cm sans porte ni fenêtre${low.length?` au-dessus de ${low.join(', ')}`:''}. Tablettes de 25 cm de profondeur à ${lv.map(fmt).join(', ')} cm du sol : on passe dessous sans se cogner.`,vol:Math.round(Ln*25*30*lv.length/1000)})});
+  const door=r.ops.find(o=>o.type==='porte'&&H-(+o.height||204)>=35);if(door){const Ln=spSnap((+door.width||83)+30);used.push({t:'mur',kind:`Étagère au-dessus de la porte ${fmt(Ln)} cm`,w:Ln,d:25,h:H-(+door.height||204)-10,wi:door.wall,txt:`${fmt(H-(+door.height||204))} cm libres entre le haut de la porte du mur ${L(door.wall)} et le plafond : une tablette de ${fmt(Ln)} × 25 cm à ${fmt((+door.height||204)+10)} cm pour les boîtes peu utilisées.`,vol:Math.round(Ln*25*Math.min(30,H-(+door.height||204)-15)/1000)})}
+  /* bureau escamotable : panneau mural de 18 cm, 50 cm de plateau + 60 cm pour la chaise une fois ouvert */
+  if(!items.some(o=>/bureau|desk|secr[ée]taire/i.test(o.name||''))){let best=null;W.forEach((w,wi)=>{spFree(w.len,spBusy(r,wi,5).concat(r.ops.filter(o=>o.wall===wi&&o.type==='radiateur').map(o=>[(+o.offset||0)-10,(+o.offset||0)+(+o.width||0)+10])),90).forEach(([a,b])=>{const wd=b-a>=110?100:80;for(let u=a+wd/2+1;u<=b-wd/2-1;u+=10){const p=spPlace(w,u,0,wd,18),box={id:'sp-box',w:wd,d:110,x:Math.round(w.A[0]+w.ux*u+w.nx*56),y:Math.round(w.A[1]+w.uy*u+w.ny*56),rot:p.rot},bc=corners(box);
+      if(!bc.every(([x,y])=>inPoly(x,y,Pl))||items.some(o=>overlap(bc,corners(o)))||Z.some(z=>overlap(bc,z.poly)))continue;
+      const wn=r.ops.filter(o=>o.type==='fenetre'&&W[o.wall]).map(o=>{const ww=W[o.wall],m=(+o.offset||0)+(+o.width||0)/2;return Math.hypot(ww.A[0]+ww.ux*m-box.x,ww.A[1]+ww.uy*m-box.y)}),sc=wn.length?Math.min(...wn):Math.abs(u-w.len/2);if(!best||sc<best.sc)best={sc,wi,wd,...p,u}}})});
+    if(best)used.push({t:'bureau',kind:`Bureau escamotable ${best.wd} × 50 cm`,w:best.wd,d:18,h:130,x:best.x,y:best.y,rot:best.rot,wi:best.wi,txt:`Contre le mur ${L(best.wi)}${r.ops.some(o=>o.type==='fenetre')?', au plus près de la lumière':''}. Fermé, il ne prend que 18 cm ; ouvert, plateau de ${best.wd} × 50 cm à 75 cm du sol, et ${fmt(110)} cm libres devant pour la chaise.`,vol:0})}
+  res.sols=used;return res}
+function spaceSVG(r){const A=spaceAnalysis(r);if(!A.grid)return'';const{x0,y0,nx,st}=A.grid,set=new Set(A.cells);let s='';
+  A.cells.sort((a,b)=>a-b).forEach(k=>{const i=k%nx,j=(k-i)/nx;if(set.has(k-1)&&(k-1)%nx===i-1)return;let e=i;while(set.has(j*nx+e+1)&&e+1<nx)e++;s+=`<rect x="${x0+(i-.5)*st}" y="${y0+(j-.5)*st}" width="${(e-i+1)*st}" height="${st}"/>`});
+  let m='';A.sols.forEach((x,n)=>{if(x.x==null)return;const fs=Math.max(9,Math.sqrt(A.ar)/18);
+    m+=`<polygon points="${corners(x).map(q=>q.join(',')).join(' ')}" fill="none" stroke="#c98a12" stroke-width="3" stroke-dasharray="8 5"/><circle cx="${x.x}" cy="${x.y}" r="${fs*.8}" fill="#c98a12" stroke="#fff" stroke-width="2"/><text x="${x.x}" y="${x.y}" font-size="${fs*.9}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">${n+1}</text>`});
+  return`<g pointer-events="none" data-lost><g fill="#c98a12" fill-opacity=".3">${s}</g>${m}</g>`}
+function renderSpace(){const el=$('#spaceCard');if(!el)return;const r=room(),A=spaceAnalysis(r),fl=A.ar/1e4,lost=A.lost/1e4,tot=A.sols.reduce((s,x)=>s+(x.vol||0),0);
+  el.innerHTML=`<h3>Rangement et espace</h3><p class="lead">L'app repère le sol où personne ne passe (coins perdus, bandes trop étroites) et propose des rangements aux dimensions qui rentrent, vérifiés comme un vrai meuble.</p>
+  ${A.err?`<div class="msg w">${esc(A.err)}</div>`:`<div class="res"><div class="big">${lost.toLocaleString('fr-FR',{maximumFractionDigits:1})} m² perdus</div><p style="margin:6px 0 0">${fl?Math.round(A.lost/A.ar*100):0} % du sol${A.sols.length?` · ${A.sols.length} solution${A.sols.length>1?'s':''} · ≈ ${fmt(tot)} L de rangement en plus`:''}</p></div>
+  <div class="bar" style="margin:10px 0 0"><button class="ghost" data-lost>${showLost?'Masquer':'Voir'} les coins perdus sur le plan</button></div>
+  ${A.sols.map((x,n)=>`<div class="res" data-spsol="${n}"><b>${n+1}. ${esc(x.kind)}</b><div class="small" style="margin:2px 0 6px">${x.t==='mur'?`${fmt(x.w)} cm de long × 25 cm de profondeur`:x.t==='bureau'?`${fmt(x.w)} × 18 cm fermé, ${fmt(x.w)} × 50 cm ouvert`:`L ${fmt(x.w)} × P ${fmt(x.d)} × H ${fmt(x.h)} cm`}${x.vol?` · ≈ ${fmt(x.vol)} L`:''}</div><p style="margin:0">${esc(x.txt)}</p>
+  <div class="bar" style="margin:8px 0 0">${x.x!=null?`<button data-spplace="${n}">Voir sur le plan</button>`:''}<button data-spshop="${n}">Ajouter aux courses</button></div></div>`).join('')}
+  ${!A.sols.length?'<div class="msg k">Aucun coin perdu assez grand pour un rangement : la pièce est bien utilisée.</div>':''}`}`}
+function spaceOverlay(){const svg=$('#planBox svg');if(!svg)return;svg.querySelector('[data-lost]')?.remove();if(!showLost||S.view!=='2d')return;const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.innerHTML=spaceSVG(room());const n=g.firstElementChild;if(!n)return;const first=svg.querySelector('[data-item]');first?svg.insertBefore(n,first):svg.appendChild(n)}
+{const dp=drawPlan,al=all;drawPlan=function(){dp();if(S.view!=='apt'){spaceOverlay();renderSpace()}};all=function(){al();renderSpace()}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lost],[data-spplace],[data-spshop]');if(!b||b.tagName!=='BUTTON')return;const d=b.dataset,r=room(),A=spaceAnalysis(r);
+  if('lost' in d){showLost=!showLost;if(showLost&&S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D()}else drawPlan();if(showLost)$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  const x=A.sols[+(d.spplace??d.spshop)];if(!x)return;
+  if(d.spplace!=null){const old=JSON.parse(JSON.stringify(r.items));r.items=r.items.filter(o=>!o.test);const sc=r.scens.find(s=>s.id===r.scen);if(sc)sc.items=r.items;
+    const it={id:uid(),inv:null,test:true,shop:null,name:x.kind.replace(/ \d.*$/,''),w:x.w,d:x.d,h:x.h,x:x.x,y:x.y,rot:x.rot};if(x.t==='bureau')Object.assign(it,{ouv:'abattant',clr:110});
+    r.items.push(it);S.sel=it.id;SG=null;save();if(S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(v=>v.classList.toggle('on',v.dataset.view==='2d'));show2D()}else drawPlan();renderItems();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});
+    toast(`${it.name} posé en test (pointillés bleus). « Garder » pour l'adopter.`,()=>{r.items=old;if(sc)sc.items=r.items;S.sel=null;save();drawPlan();renderItems()});return}
+  if(d.spshop!=null){r.shop=r.shop||[];const s={id:uid(),name:x.kind,w:x.w,d:x.d,h:x.h,price:'',qty:1,url:'',bought:false};r.shop.push(s);save();renderShop();toast(`${x.kind} ajouté aux courses`,()=>{r.shop=r.shop.filter(o=>o.id!==s.id);save();renderShop()})}});
 window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure,buildBoards,boardPNG,ptOpen,pt:()=>PT,dE,lrv,avoidHexes};// accès console pour le débogage
 /* ---------- Plan de chantier ----------
    Étapes dans l'ordre (achats, préparation, peinture, montage, agencement) tirées des choix
