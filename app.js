@@ -33,8 +33,8 @@ function demo(){
    Une sauvegarde est un fichier que l'on peut modifier à la main : on n'en garde que
    des valeurs du bon type, pour qu'aucun texte ne se glisse là où l'app attend un nombre. */
 const NUMK=new Set(['x','y','w','d','h','rot','height','diag','len','turn','offset','width','sill','budget','level','passage','qty','price','wall','north','v','clr']);
-const BOOLK=new Set(['test','bought','fav','use','demo']);
-const IDK=new Set(['id','cur','sel','scen','inv','shop','photo','before']);
+const BOOLK=new Set(['test','bought','fav','use','demo','prop']);
+const IDK=new Set(['id','cur','sel','scen','inv','shop','photo','before','det']);
 const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement'],ouv:['','tiroirs','battantes','coulissantes','abattant']};
 const BADK=new Set(['__proto__','constructor','prototype']);
 function cleanVal(v,k){
@@ -126,8 +126,8 @@ function planSVG(r,opt={}){
   const iss=evaluate(r,IT),eI=new Set(iss.filter(i=>i.lv==='e').flatMap(i=>i.ids)),wI=new Set(iss.filter(i=>i.lv==='w').flatMap(i=>i.ids));
   if(showCirc&&!opt.px&&!opt.items)s+=circSVG(r,IT);
   IT.forEach(it=>{const dep=ouvDep(it);if(!it.ouv||!OUV[it.ouv])return;const bad=iss.some(i=>i.lv==='e'&&i.ids[0]===it.id&&/ouvrir/.test(i.t));if(dep)s+=`<polygon points="${frontPoly(it,dep).map(q=>q.join(',')).join(' ')}" fill="${bad?'#b4441f':'#2f5bea'}" fill-opacity=".1" stroke="${bad?'#b4441f':'#2f5bea'}" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>`});
-  IT.forEach(it=>{const out=eI.has(it.id)&&!opt.px,wr=wI.has(it.id)&&!opt.px,sel=S.sel===it.id&&!opt.px&&!opt.items,kept=!!it.inv&&invStatus(it.inv)==='garder',st=sel?'#2f5bea':out?'#b4441f':wr?'#c98a12':it.test?'#2f5bea':'#1f2a2e';
-    s+=`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><rect x="${-it.w/2}" y="${-it.d/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test?' stroke-dasharray="10 6"':''}/>${it.ouv&&OUV[it.ouv]?`<line x1="${-it.w/2+4}" y1="${it.d/2-4}" x2="${it.w/2-4}" y2="${it.d/2-4}" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/>`:''}<text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="-2">${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
+  IT.forEach(it=>{const out=eI.has(it.id)&&!opt.px,wr=wI.has(it.id)&&!opt.px,sel=S.sel===it.id&&!opt.px&&!opt.items,kept=!!it.inv&&invStatus(it.inv)==='garder',st=sel?'#2f5bea':out?'#b4441f':wr?'#c98a12':it.test?'#2f5bea':it.prop?'#c98a12':'#1f2a2e';
+    s+=`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><rect x="${-it.w/2}" y="${-it.d/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${it.prop?'#fbe3b5':kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test||it.prop?' stroke-dasharray="10 6"':''}/>${it.ouv&&OUV[it.ouv]?`<line x1="${-it.w/2+4}" y1="${it.d/2-4}" x2="${it.w/2-4}" y2="${it.d/2-4}" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/>`:''}<text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="-2">${it.prop&&!opt.px?'? ':''}${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
   if(opt.badges)Object.entries(opt.badges).forEach(([id,n])=>{const it=IT.find(i=>i.id===id);if(it)s+=`<circle cx="${+it.x||0}" cy="${+it.y||0}" r="${fs*.85}" fill="#2f5bea" stroke="#fff" stroke-width="2"/><text x="${+it.x||0}" y="${+it.y||0}" font-size="${fs*.9}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">${n}</text>`});
   if(r.north!==''&&r.north!=null&&W[0]){const na=Math.atan2(-W[0].ny,-W[0].nx)-(+r.north)*Math.PI/180,cx=x0+vw-fs*1.7,cy=y0+fs*1.7,ux=Math.cos(na),uy=Math.sin(na);s+=`<circle cx="${cx}" cy="${cy}" r="${fs*1.4}" fill="#fbfaf6" stroke="#1f2a2e" stroke-width="1.5"/><line x1="${cx-ux*fs*.9}" y1="${cy-uy*fs*.9}" x2="${cx+ux*fs*.35}" y2="${cy+uy*fs*.35}" stroke="#b4441f" stroke-width="${fs*.2}" stroke-linecap="round"/><text x="${cx+ux*fs*.85}" y="${cy+uy*fs*.85}" font-size="${fs*.7}" font-weight="700" fill="#b4441f" text-anchor="middle" dominant-baseline="central">N</text>`}
   return s+'</svg>';
@@ -145,7 +145,7 @@ function renderChecks(){const r=room(),g=gap(r),out=[];
   iss.sort((a,b)=>a.lv<b.lv?-1:1).forEach(i=>out.push(`<button class="iss ${i.lv}" ${i.ids.length?`data-selitem="${esc(i.ids[0])}"`:''}><b><span>${i.lv==='e'?'Bloque':'Gêne'}</span></b><span>${esc(i.t)}</span></button>`));
   $('#checks').innerHTML=out.join('')}
 function renderSelBar(){const r=room(),it=r.items.find(i=>i.id===S.sel);
-  $('#selBar').innerHTML=it?`<span class="small" style="align-self:center">${esc(it.name)} sélectionné</span><button data-rot="${esc(it.id)}">Tourner 90°</button><button data-sugg="${esc(it.id)}">Suggérer une place</button>${it.test?`<button data-keep="${esc(it.id)}">Garder</button>`:''}<button data-unsel>OK</button>`:`<span class="small">Fais glisser un meuble pour le déplacer (pas de 5 cm). Touche-le pour le tourner.</span>`}
+  $('#selBar').innerHTML=it?`<span class="small" style="align-self:center">${esc(it.name)} sélectionné</span><button data-rot="${esc(it.id)}">Tourner 90°</button><button data-sugg="${esc(it.id)}">Suggérer une place</button>${it.test?`<button data-keep="${esc(it.id)}">Garder</button>`:''}${it.prop?`<button class="pri" data-detok="${esc(it.id)}">Confirmer</button><button class="danger" data-detno="${esc(it.id)}">Rejeter</button>`:''}<button data-unsel>OK</button>`:`<span class="small">Fais glisser un meuble pour le déplacer (pas de 5 cm). Touche-le pour le tourner.</span>`}
 
 /* glisser-déposer des meubles */
 let drag=null;
@@ -274,10 +274,10 @@ function renderOps(){const r=room();
   <div class="chips">${Object.entries(OPS).map(([k,v])=>`<button class="chip" data-addop="${k}">＋ ${v[0]}</button>`).join('')}</div>`}
 function renderItems(){const r=room();
   $('#itemCard').innerHTML=`<h3>3. Meubles dans la pièce</h3><p class="lead">Position du centre du meuble, en cm depuis le coin 1. Le plus simple : glisser le meuble sur le plan.</p>
-  ${r.items.map(it=>`<div class="item"><div class="top"><input data-b="item.${esc(it.id)}.name" value="${esc(it.name)}" aria-label="Nom"><span class="small">${it.test?'en test':it.inv?(ST[invStatus(it.inv)]||'catalogue').toLowerCase():it.shop?'achat':'nouveau'}</span>${!it.inv&&!it.test?`<button class="ghost" data-tocat="${esc(it.id)}">Au catalogue</button>`:''}${!it.test&&+it.w>0&&+it.d>0?`<button class="ghost" data-arf="${it.inv?'inv:'+esc(it.inv):'item:'+esc(it.id)}" aria-label="Voir ${esc(it.name)} en réalité augmentée">RA</button>`:''}<button class="ghost danger" data-delitem="${esc(it.id)}">Suppr.</button></div>
+  ${detBanner(r)}${r.items.map(it=>`<div class="item"><div class="top"><input data-b="item.${esc(it.id)}.name" value="${esc(it.name)}" aria-label="Nom"><span class="small">${it.prop?'détecté, à confirmer':it.test?'en test':it.inv?(ST[invStatus(it.inv)]||'catalogue').toLowerCase():it.shop?'achat':'nouveau'}</span>${it.prop?`<button class="ghost" data-detok="${esc(it.id)}">Confirmer</button>`:''}${!it.inv&&!it.test&&!it.prop?`<button class="ghost" data-tocat="${esc(it.id)}">Au catalogue</button>`:''}${!it.test&&+it.w>0&&+it.d>0?`<button class="ghost" data-arf="${it.inv?'inv:'+esc(it.inv):'item:'+esc(it.id)}" aria-label="Voir ${esc(it.name)} en réalité augmentée">RA</button>`:''}<button class="ghost danger" data-delitem="${esc(it.id)}">Suppr.</button></div>
   <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.w" value="${esc(it.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.d" value="${esc(it.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.h" value="${esc(it.h)}"></label><label class="f">Rotation<select data-b="item.${esc(it.id)}.rot" data-n>${[0,90,180,270].map(v=>`<option value="${v}"${(+it.rot||0)===v?' selected':''}>${v}°</option>`).join('')}</select></label><label class="f">x (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.x" value="${esc(it.x)}"></label><label class="f">y (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.y" value="${esc(it.y)}"></label></div>
   <div class="row3"><label class="f">Ouverture<select data-b="item.${esc(it.id)}.ouv">${Object.entries(OUV).map(([k,t])=>`<option value="${k}"${(it.ouv||'')===k?' selected':''}>${t}</option>`).join('')}</select></label>${it.ouv&&it.ouv!=='coulissantes'?`<label class="f">Dégagement (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.clr" value="${esc(it.clr)}" placeholder="auto : ${ouvAuto(it)}"></label>`:''}</div></div>`).join('')||'<p class="small">Aucun meuble placé.</p>'}
-  <div class="row" style="align-items:end"><label class="f" style="margin:0">Depuis le catalogue<select data-placesel><option value="">Choisir un meuble…</option>${Object.entries(ST).map(([k,t])=>{const g=S.inv.filter(v=>(v.status||'garder')===k);return g.length?`<optgroup label="${t}">${g.map(v=>`<option value="${esc(v.id)}">${esc(v.name||'Meuble')} · ${fmt(+v.w||0)}×${fmt(+v.d||0)}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><button data-newitem>＋ Nouveau meuble</button></div><p class="note">Le catalogue se gère dans l'onglet Goûts.</p>`}
+  <div class="row" style="align-items:end"><label class="f" style="margin:0">Depuis le catalogue<select data-placesel><option value="">Choisir un meuble…</option>${Object.entries(ST).map(([k,t])=>{const g=S.inv.filter(v=>(v.status||'garder')===k);return g.length?`<optgroup label="${t}">${g.map(v=>`<option value="${esc(v.id)}">${esc(v.name||'Meuble')} · ${fmt(+v.w||0)}×${fmt(+v.d||0)}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><button data-newitem>＋ Nouveau meuble</button></div><div class="bar"><button data-detopen>Détecter les meubles sur la photo</button></div><p class="note">Le catalogue se gère dans l'onglet Goûts.</p>`}
 function renderStyles(){const P=S.profile;
   $('#styleCard').innerHTML=`<h2>Ta fiche de goûts</h2><p class="lead">Touche un style une fois s'il te plaît, deux fois si tu n'en veux pas, trois fois pour l'effacer.</p><div class="chips">${STYLES.map(s=>`<button class="chip ${P.liked.includes(s)?'on':P.disliked.includes(s)?'no':''}" data-style="${esc(s)}">${esc(s)}</button>`).join('')}</div>
   <h3 style="margin-top:18px">Matières que tu aimes</h3><div class="chips">${MATS.map(s=>`<button class="chip ${P.mats.includes(s)?'on':''}" data-mat="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;renderBoards()}
@@ -293,7 +293,7 @@ function renderBudget(){const P=S.profile;
   <label class="f">Ampleur du changement<select data-b="profile.level" data-n>${LEVEL.map((l,i)=>`<option value="${i}"${+P.level===i?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
   <label class="f">Tes envies et contraintes, en vrac<textarea data-b="profile.notes" placeholder="ex. j'ai un chat, je travaille parfois dans la chambre…">${esc(P.notes)}</textarea></label>`}
 function renderPhotos(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
-  $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
+  $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-detphoto="${esc(p.id)}">Meubles</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
 function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
   $('#renduCard').innerHTML=`<h2>Préparer le rendu Gemini</h2><p class="lead">L'app écrit la demande à partir de ton plan coté et de ta fiche de goûts. Gemini fait l'image, gratuitement.</p>
   <div class="chips" role="group" aria-label="Type de rendu">${[['photo','Redécorer ma photo'],['plan3d','Depuis la vue 3D'],['agencement','Idées d\'agencement']].map(([k,t])=>`<button data-mode="${k}" class="chip ${S.mode===k?'on':''}">${t}</button>`).join('')}</div>
@@ -971,6 +971,127 @@ function gemClick(b,d){
   if(d.gemtxt){const p=PH.get(d.gemtxt);if(p)modal(`<h3>Ce que Gemini a ajouté</h3><p style="white-space:pre-wrap">${esc(p.txt)}</p><p class="note">Prix estimés par l'IA, à vérifier en magasin.</p><div class="bar"><button data-close>Fermer</button></div>`);return true}
   return false}
 document.addEventListener('change',e=>{const el=e.target;if(el.id==='gemModel'){GEM.model=el.value;gemCfgSave();renderIA()}else if(el.id==='gemSize'){GEM.size=el.value;gemCfgSave();renderIA()}else if(el.id==='gemFurn'){GEM.furn=el.checked;gemCfgSave();renderIA()}});
+
+/* ---------- Détection des meubles existants sur une photo (Gemini, clé de l'onglet Rendu) ----------
+   La photo de la pièce part à un modèle texte de Gemini (peu coûteux), avec le plan coté pour l'échelle.
+   Il renvoie chaque meuble vu : nom, dimensions estimées, cadre sur la photo, mur contre lequel il est.
+   Ces meubles arrivent sur le plan en « propositions » (pointillés orangés) : on les glisse à la bonne
+   place, on corrige les cotes, puis on confirme ou on rejette. Rien n'est placé sans passer par là. */
+const DET_MODELS=['gemini-3-flash-preview','gemini-2.5-flash'];
+let DET=null;
+const detNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>2&&!['avec','pour','les','des','une','sur'].includes(w));
+function detSame(a,b){const A=detNorm(a),B=new Set(detNorm(b));return A.some(w=>B.has(w)||[...B].some(x=>x.length>3&&w.length>3&&(x.startsWith(w)||w.startsWith(x))))}
+const detClose=(a,b)=>+a>0&&+b>0&&Math.abs(a-b)/Math.max(a,b)<=.2;
+function detMatch(r,m){// meuble du catalogue qui ressemble (nom ou dimensions), pas encore posé dans la pièce
+  const placed=new Set(r.items.filter(it=>!it.prop&&it.inv).map(it=>it.inv));let best=null;
+  S.inv.forEach(v=>{if(placed.has(v.id))return;const nm=detSame(m.nom,v.name),dim=(detClose(m.largeur,v.w)&&detClose(m.profondeur,v.d))||(detClose(m.largeur,v.d)&&detClose(m.profondeur,v.w));
+    const sc=(nm?2:0)+(dim?1:0)+((v.status||'garder')==='garder'?.5:0);if((nm||dim)&&(!best||sc>best.sc))best={id:v.id,sc}});return best?best.id:''}
+function detDup(r,m){const it=r.items.find(o=>!o.prop&&!o.test&&detSame(m.nom,o.name));return it?it.name:''}
+function detPrompt(r,facing){const W=wallInfo(r);
+  const ops=r.ops.filter(o=>o.type!=='prise').map(o=>`${OPS[o.type][0].toLowerCase()} sur le mur ${L(o.wall)}, à ${fmt(o.offset)} cm du coin ${o.wall+1}, ${fmt(o.width)} × ${fmt(o.height)} cm${+o.sill?`, à ${fmt(o.sill)} cm du sol`:''}`);
+  return[`Tu es un métreur d'intérieur. Repère sur la photo jointe chaque MEUBLE présent dans la pièce (lit, armoire, commode, table de nuit, bureau, chaise, fauteuil, canapé, table, étagère, meuble TV, coiffeuse, banc, pouf…).`,
+    `Ignore les murs, portes, fenêtres, radiateurs, prises, luminaires, rideaux, tapis, coussins, plantes et petits objets.`,
+    '',`PLAN DE LA PIÈCE (mesures réelles, à utiliser comme échelle) : ${r.type.toLowerCase()}, hauteur sous plafond ${fmt(r.height)} cm.`,
+    `Murs dans l'ordre, chacun part du coin du même numéro : ${W.map((w,i)=>`mur ${L(i)} ${fmt(w.len)} cm (du coin ${i+1} au coin ${(i+1)%W.length+1})${r.walls[i].label?` « ${r.walls[i].label} »`:''}`).join(', ')}.`,
+    ops.length?`Ouvertures : ${ops.join(' ; ')}. Sers-toi de leurs dimensions connues pour estimer la taille des meubles.`:'',
+    facing!==''&&W[+facing]?`La photo est prise face au mur ${L(+facing)}.`:`Déduis quel mur est en face de l'objectif grâce aux ouvertures visibles.`,
+    '',`Pour chaque meuble, donne :`,
+    `- nom : nom court en français, avec un détail distinctif si utile (« Commode blanche 3 tiroirs ») ;`,
+    `- largeur, profondeur, hauteur : dimensions réelles estimées en cm (largeur = côté le plus long vu de face, profondeur = de l'avant à l'arrière ; pour un lit, largeur = largeur du couchage + cadre, profondeur = longueur du lit) ;`,
+    `- box_2d : cadre du meuble sur la photo, [ymin, xmin, ymax, xmax] normalisés de 0 à 1000 ;`,
+    `- mur : lettre du mur contre lequel (ou le plus près duquel) le meuble est posé, ou "" si tu ne sais pas ;`,
+    `- position_le_long : distance en cm, le long de ce mur, depuis le coin de départ du mur jusqu'au milieu du meuble ;`,
+    `- ecart_mur : distance en cm entre le dos (ou le côté) du meuble et ce mur, 0 s'il est collé ;`,
+    `- orientation : "dos" si le dos du meuble (tête de lit, arrière de la commode) est contre ce mur, "cote" si c'est son côté ;`,
+    `- finition : couleur et matière visibles, en quelques mots ;`,
+    `- confiance : de 0 à 1, ta confiance dans les dimensions.`,
+    `Un meuble à moitié hors cadre compte quand même : estime sa taille entière. Ne compte pas deux fois le même meuble.`].filter(x=>x!=='').join('\n')}
+const DET_SCHEMA={type:'OBJECT',properties:{meubles:{type:'ARRAY',items:{type:'OBJECT',properties:{nom:{type:'STRING'},largeur:{type:'NUMBER'},profondeur:{type:'NUMBER'},hauteur:{type:'NUMBER'},box_2d:{type:'ARRAY',items:{type:'INTEGER'}},mur:{type:'STRING'},position_le_long:{type:'NUMBER'},ecart_mur:{type:'NUMBER'},orientation:{type:'STRING',enum:['dos','cote']},finition:{type:'STRING'},confiance:{type:'NUMBER'}},required:['nom','largeur','profondeur','hauteur','box_2d','mur','confiance']}}},required:['meubles']};
+function detParse(txt,r){let j=null;const t=String(txt||'').replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'');try{j=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)try{j=JSON.parse(m[0])}catch(e2){}}
+  const list=Array.isArray(j)?j:j&&Array.isArray(j.meubles)?j.meubles:null;if(!list)return null;
+  const num=(v,a,b,dflt)=>{const n=+v;return Number.isFinite(n)?Math.min(b,Math.max(a,Math.round(n))):dflt},nW=r.walls.length;
+  return list.slice(0,25).filter(m=>m&&typeof m==='object').map(m=>{const bx=Array.isArray(m.box_2d)&&m.box_2d.length===4?m.box_2d.map(v=>num(v,0,1000,0)):null,wl=String(m.mur||'').trim().toUpperCase().replace(/^MUR\s*/,''),wi=wl.length===1?wl.charCodeAt(0)-65:-1;
+    const o={nom:String(m.nom||'Meuble').slice(0,60).trim()||'Meuble',largeur:num(m.largeur,5,600,80),profondeur:num(m.profondeur,5,600,45),hauteur:num(m.hauteur,1,350,75),box:bx&&bx[2]>bx[0]&&bx[3]>bx[1]?bx:null,
+      wall:wi>=0&&wi<nW?wi:-1,along:Number.isFinite(+m.position_le_long)&&m.position_le_long!==null&&m.position_le_long!==''?Math.max(0,Math.round(+m.position_le_long)):null,gap:num(m.ecart_mur,0,400,0),side:m.orientation==='cote',finish:String(m.finition||'').slice(0,80),conf:Math.min(1,Math.max(0,+m.confiance||0))};
+    o.inv=detMatch(r,o);o.dup=detDup(r,o);o.on=!o.dup;return o})}
+async function detCall(parts,signal){let models=[...DET_MODELS];try{const k=await kvGet('detmodel');if(typeof k==='string'&&models.includes(k))models=[k,...models.filter(x=>x!==k)]}catch(e){}
+  let last=null;for(const m of models){const res=await gemFetch(GEM_API+encodeURIComponent(m)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:DET_SCHEMA}})});
+    let j=null;try{j=await res.json()}catch(e){}
+    if(res.status===404){last=gemErr(404,j);continue}// modèle retiré ou pas encore ouvert à cette clé : on essaie le suivant
+    if(!res.ok)throw new Error(gemErr(res.status,j));
+    if(j&&j.promptFeedback&&j.promptFeedback.blockReason)throw new Error('Photo refusée par le filtre de Google.');
+    const ps=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];kvSet('detmodel',m);
+    return{txt:ps.filter(p=>typeof p.text==='string'&&!p.thought).map(p=>p.text).join(''),model:m}}
+  throw new Error(last||'Aucun modèle de détection disponible avec ta clé.')}
+function detOpen(id){const p=PH.get(id);if(!p)return toast('Photo introuvable.');const r=S.rooms.find(x=>x.id===p.room)||room();
+  if(r.id!==S.cur){S.cur=r.id;S.sel=null;all()}
+  if(!GEM.key){go('rendu');return toast('Ajoute d\'abord ta clé Gemini dans l\'onglet Rendu (carte « Rendus IA dans l\'app »).')}
+  DET={photo:id,room:r.id,facing:DET&&DET.room===r.id?DET.facing:'',res:null,busy:null,err:''};detRender()}
+function detChoose(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
+  if(!list.length){go('photos');return toast('Ajoute d\'abord une photo de la pièce.')}
+  if(list.length===1||(r.photo&&PH.has(r.photo)&&list.length<2))return detOpen(list[0].id);
+  modal(`<h3>Détecter les meubles</h3><p class="small">Choisis la photo où l'on voit le mieux les meubles (prise de loin, depuis un angle de la pièce).</p><div class="grid">${list.map(p=>`<div class="ph"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-detphoto="${esc(p.id)}">Choisir</button></div></div>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
+function detBoxes(){if(!DET.res)return'';return DET.res.map((m,i)=>{if(!m.box)return'';const[y0,x0,y1,x1]=m.box,c=m.on?'#c98a12':'#8a8a8a';
+  return`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="${c}" fill-opacity="${m.on?.12:.04}" stroke="${c}" stroke-width="5" vector-effect="non-scaling-stroke" style="stroke-width:2.5px"${m.on?'':' stroke-dasharray="6 5"'}/><rect x="${x0}" y="${y0}" width="46" height="46" fill="${c}"/><text x="${x0+23}" y="${y0+34}" font-size="34" font-weight="700" fill="#fff" text-anchor="middle">${i+1}</text>`}).join('')}
+function detRender(){if(!DET)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),p=PH.get(DET.photo);if(!p)return;const W=wallInfo(r),old=r.items.filter(it=>it.prop).length;
+  const head=`<h3>Détecter les meubles sur la photo</h3><div style="position:relative;margin:8px 0"><img src="${p.url}" alt="Photo de ${esc(r.name)}" style="display:block;margin:0;width:100%"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" font-family="Inter,Arial,sans-serif" id="detSvg">${detBoxes()}</svg></div>`;
+  let body='';
+  if(!DET.res){body=`<p class="small">Gemini repère les meubles visibles et estime leurs dimensions à partir des cotes de ton plan (portes, fenêtres, longueurs de murs). Ils arrivent sur le plan en <strong>propositions</strong> : tu les glisses à la bonne place, tu corriges les cotes, puis tu confirmes.</p>
+    <label class="f">Mur en face de l'objectif (aide Gemini à se repérer)<select id="detFacing"><option value="">Je ne sais pas</option>${W.map((w,i)=>`<option value="${i}"${String(DET.facing)===String(i)?' selected':''}>Mur ${L(i)} · ${fmt(w.len)} cm${r.walls[i].label?` · ${esc(r.walls[i].label)}`:''}</option>`).join('')}</select></label>
+    <p class="small">Envoi : cette photo et le plan coté, à un modèle texte de Gemini. Coût : moins d'un centime par détection, avec ta clé.</p>
+    ${old?`<div class="msg w">Les ${old} proposition${old>1?'s':''} encore non confirmée${old>1?'s':''} sur le plan ser${old>1?'ont':'a'} remplacée${old>1?'s':''}.</div>`:''}
+    ${DET.err?`<div class="msg w">${esc(DET.err)}</div>`:''}
+    <div class="bar">${DET.busy?'<button class="danger" data-detstop>Arrêter</button><span class="small" style="align-self:center" aria-live="polite">Analyse de la photo… (10 à 30 secondes)</span>':'<button class="pri" data-detgo>Détecter les meubles</button>'}<button data-close data-detclose>Fermer</button></div>`}
+  else if(!DET.res.length){body=`<div class="msg w">Gemini n'a repéré aucun meuble sur cette photo. Essaie une photo prise de plus loin, depuis un angle de la pièce.</div><div class="bar"><button data-detagain>Recommencer</button><button data-close data-detclose>Fermer</button></div>`}
+  else{const inv=S.inv,n=DET.res.filter(m=>m.on).length;
+    body=`<p class="small">${DET.res.length} meuble${DET.res.length>1?'s':''} repéré${DET.res.length>1?'s':''}. Les cotes sont des estimations : corrige-les si tu les connais (mètre ruban), décoche ce qui est déjà sur le plan ou mal reconnu.</p>
+    ${DET.res.map((m,i)=>`<div class="item" style="${m.on?'':'opacity:.6'}"><div class="top"><label style="display:flex;align-items:center;gap:8px;flex:1"><input type="checkbox" data-detf="${i}.on" ${m.on?'checked':''} style="width:22px;height:22px;min-height:0;flex:none;margin:0" aria-label="Garder la proposition ${i+1}"><strong style="min-width:1.4em">${i+1}</strong><input data-detf="${i}.nom" value="${esc(m.nom)}" aria-label="Nom du meuble ${i+1}" style="flex:1"></label></div>
+      <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-detf="${i}.largeur" value="${m.largeur}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-detf="${i}.profondeur" value="${m.profondeur}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-detf="${i}.hauteur" value="${m.hauteur}"></label></div>
+      <div class="row"><label class="f">Contre le mur<select data-detf="${i}.wall"><option value="-1">Place libre</option>${W.map((w,k)=>`<option value="${k}"${m.wall===k?' selected':''}>Mur ${L(k)}</option>`).join('')}</select></label><label class="f">C'est mon meuble…<select data-detf="${i}.inv"><option value="">Nouveau (pas au catalogue)</option>${inv.map(v=>`<option value="${esc(v.id)}"${m.inv===v.id?' selected':''}>${esc(v.name||'Meuble')} · ${fmt(+v.w||0)}×${fmt(+v.d||0)}</option>`).join('')}</select></label></div>
+      <p class="note">${m.finish?esc(m.finish)+' · ':''}confiance ${m.conf>=.7?'bonne':m.conf>=.4?'moyenne':'faible'}${m.dup?` · <strong>déjà sur le plan : ${esc(m.dup)}</strong>`:''}${m.inv?' · les cotes du catalogue seront utilisées':''}</p></div>`).join('')}
+    <div class="bar"><button class="pri" data-detplace ${n?'':'disabled'}>Placer ${n} proposition${n>1?'s':''} sur le plan</button><button data-detagain>Recommencer</button><button data-close data-detclose>Annuler</button></div>`}
+  modal(head+body,true)}
+async function detRun(){if(!DET||DET.busy)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),p=PH.get(DET.photo);if(!p)return;const ctl=new AbortController();DET.busy=ctl;DET.err='';detRender();
+  try{const b=p.blob.size>1.5e6||p.blob.type!=='image/jpeg'?await shrink(p.blob,2048):p.blob;
+    const o=await detCall([{text:detPrompt(r,DET.facing)},{inline_data:{mime_type:'image/jpeg',data:await b64(b)}}],ctl.signal);
+    if(!DET||DET.busy!==ctl)return;const res=detParse(o.txt,r);if(!res)throw new Error('Réponse de Gemini illisible, réessaie.');DET.res=res;DET.model=o.model}
+  catch(e){if(!DET||DET.busy!==ctl)return;DET.err=e&&e.name==='AbortError'?'Détection arrêtée.':(e&&e.message)||'Pas de réponse de Google : vérifie la connexion.'}
+  DET.busy=null;if($('#modal').style.display==='block')detRender()}
+function detItem(r,m){const v=m.inv&&S.inv.find(x=>x.id===m.inv),w=v&&+v.w>0?+v.w:m.largeur,d=v&&+v.d>0?+v.d:m.profondeur,h=v&&+v.h>0?+v.h:m.hauteur;
+  const it={id:uid(),inv:v?v.id:null,name:m.nom,w,d,h,x:0,y:0,rot:0,ouv:v&&ENUMS.ouv.includes(v.ouv)?v.ouv:'',prop:true,det:DET.photo},Wl=wallInfo(r),Pl=poly(r),sn=x=>Math.round(x/5)*5;
+  const wl=Wl[m.wall];let ok=false;
+  if(wl&&wl.len>=20){const along=m.side?d:w,deep=m.side?w:d,na=Math.atan2(wl.ny,wl.nx)*180/Math.PI,rot=m.side?na:na-90,t=along>=wl.len?wl.len/2:Math.min(wl.len-along/2,Math.max(along/2,m.along==null?wl.len/2:m.along)),g=Math.min(m.gap||0,Math.max(0,wl.len));
+    const x=wl.A[0]+wl.ux*t+wl.nx*(deep/2+g+1),y=wl.A[1]+wl.uy*t+wl.ny*(deep/2+g+1);if(inPoly(x,y,Pl)){Object.assign(it,{x:sn(x),y:sn(y),rot:((Math.round(rot)%360)+360)%360});ok=true}}
+  if(!ok){const c=candidates(r,it,r.items).top[0];if(c&&!c.e)Object.assign(it,{x:c.x,y:c.y,rot:c.rot});else{it.x=sn(Pl.reduce((s,q)=>s+q[0],0)/Pl.length);it.y=sn(Pl.reduce((s,q)=>s+q[1],0)/Pl.length)}}
+  return it}
+function detPlace(){if(!DET||!DET.res)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),sel=DET.res.filter(m=>m.on);if(!sel.length)return;
+  const before=r.items.slice(),oldSel=S.sel;for(let i=r.items.length-1;i>=0;i--)if(r.items[i].prop)r.items.splice(i,1);
+  sel.forEach(m=>r.items.push(detItem(r,m)));S.sel=null;$('#modal').style.display='none';DET=null;save();
+  if(S.tab!=='piece')go('piece');if(S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D()}else drawPlan();renderItems();
+  toast(`${sel.length} proposition${sel.length>1?'s':''} sur le plan : ajuste-les puis confirme`,()=>{r.items.splice(0,r.items.length,...before);S.sel=oldSel;save();drawPlan();renderItems()});
+  setTimeout(()=>{const c=$('#itemCard');if(c&&c.scrollIntoView)$('#planBox').scrollIntoView({behavior:'smooth',block:'start'})},50)}
+function detConfirm(ids){const r=room(),its=r.items.filter(it=>it.prop&&ids.includes(it.id));its.forEach(it=>{delete it.prop;delete it.det});if(!its.length)return;save();drawPlan();renderItems();
+  toast(its.length>1?`${its.length} meubles confirmés`:`${its[0].name} confirmé`,()=>{its.forEach(it=>it.prop=true);save();drawPlan();renderItems()})}
+function detReject(ids){const r=room(),before=r.items.slice(),n=r.items.filter(it=>it.prop&&ids.includes(it.id)).length;if(!n)return;for(let i=r.items.length-1;i>=0;i--)if(r.items[i].prop&&ids.includes(r.items[i].id))r.items.splice(i,1);if(ids.includes(S.sel))S.sel=null;save();drawPlan();renderItems();
+  toast(n>1?`${n} propositions rejetées`:'Proposition rejetée',()=>{r.items.splice(0,r.items.length,...before);save();drawPlan();renderItems()})}
+function detBanner(r){const P=r.items.filter(it=>it.prop);if(!P.length)return'';
+  return`<div class="msg w" style="margin:0 0 10px"><strong>${P.length} meuble${P.length>1?'s':''} détecté${P.length>1?'s':''} sur la photo, à confirmer.</strong> Glisse chacun à sa vraie place sur le plan, corrige ses cotes ci-dessous, puis confirme.</div><div class="bar" style="margin:0 0 10px"><button class="pri" data-detall>Tout confirmer</button><button class="danger" data-detnone>Tout rejeter</button></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-detphoto],[data-detopen],[data-detgo],[data-detstop],[data-detagain],[data-detplace],[data-detok],[data-detno],[data-detall],[data-detnone],[data-detclose]');if(!b)return;const d=b.dataset;
+  if(d.detphoto)return detOpen(d.detphoto);
+  if('detopen' in d)return detChoose();
+  if('detgo' in d)return detRun();
+  if('detstop' in d){if(DET&&DET.busy)DET.busy.abort();return}
+  if('detagain' in d){if(DET){DET.res=null;DET.err='';detRender()}return}
+  if('detplace' in d)return detPlace();
+  if('detclose' in d){if(DET&&DET.busy)DET.busy.abort();DET=null;return}
+  if(d.detok)return detConfirm([d.detok]);
+  if(d.detno)return detReject([d.detno]);
+  if('detall' in d)return detConfirm(room().items.filter(it=>it.prop).map(it=>it.id));
+  if('detnone' in d)return detReject(room().items.filter(it=>it.prop).map(it=>it.id))});
+document.addEventListener('change',e=>{const el=e.target;if(!DET)return;if(el.id==='detFacing'){DET.facing=el.value;return}
+  if(!el.dataset||!el.dataset.detf||!DET.res)return;const[i,k]=el.dataset.detf.split('.'),m=DET.res[+i];if(!m)return;
+  if(k==='on'){m.on=el.checked;detRender()}else if(k==='nom')m.nom=el.value.slice(0,60);else if(k==='wall')m.wall=+el.value;else if(k==='inv'){m.inv=el.value;detRender()}else{const n=Math.round(+el.value);if(n>0)m[k]=Math.min(600,n)}});
 
 /* ---------- Mesurer sur une photo : calibration par un objet de taille connue ----------
    Un rectangle connu (porte, feuille A4…) dont on touche les 4 coins donne la transformation
