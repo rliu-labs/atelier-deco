@@ -26,12 +26,17 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Lumière, prises, chauffage** : orientation des murs, ville la plus proche, heures de soleil direct par fenêtre (hiver, mi-saison, été, calculées par la position réelle du soleil), conseils, distance des meubles électriques aux prises, prises cachées.
 - **Lumière du jour en 3D** : dans la vue 3D, curseurs jour et heure (heure légale, été / hiver gérés), raccourcis Hiver / Printemps / Été / Automne / Aujourd'hui et « Faire défiler la journée ». Le soleil entre par les fenêtres selon leur orientation : taches de soleil au sol et sur les meubles, ombres, couleur chaude du soir, nuit. L'app indique lever, coucher, hauteur du soleil et par quelle fenêtre il entre. La vue 3D envoyée à Gemini garde cet éclairage et le prompt le décrit. Calcul local, sans connexion ; ciel dégagé, sans les immeubles ou arbres en face.
 - **Catalogue de meubles** partagé entre pièces et scénarios (à garder, à acheter, idées), recherche et filtres.
+- **Annuler / rétablir** : boutons ↶ ↷ à côté des vues (et Ctrl+Z / Ctrl+Y au clavier) pour revenir sur les dernières modifications (60 étapes, pendant la session) : déplacement d'un meuble, cote, goûts, courses… L'app rouvre la pièce concernée.
+- **Glisser-déposer au doigt** : un appui court sélectionne le meuble sans le décaler ; il ne bouge qu'après un vrai glissement, reste sous le doigt, se cale par pas de 5 cm et s'arrête contre les murs. Petite vibration au début du glisser.
 - **Historique des versions** : enregistrement automatique toutes les 5 minutes et versions nommées, restauration réversible.
 - **Données** : tout reste dans le navigateur (IndexedDB), installation sur l'écran d'accueil, fonctionnement hors ligne.
 - **Sauvegarde hors du téléphone** : un fichier complet (profil, pièces, meubles **et photos**) envoyé par le menu de partage Android vers Google Drive, un autre cloud ou un e-mail, ou téléchargé. Rappel réglable (3 jours à 1 mois, ou jamais) qui n'apparaît que s'il y a eu des changements. À l'import, chaque photo est vérifiée (type, taille, signature d'image réelle) et l'état actuel part d'abord dans l'historique. Aucun serveur, aucune connexion Google dans l'app : la CSP est inchangée.
 
 ## Fichiers
 `index.html` (page et styles), `app.js` (toute la logique), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Archivo copiés localement : l'app ne charge rien depuis un autre site).
+
+## Tests
+`node tests/annuler-glisser.mjs` (Playwright + Chromium) : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
 
 ## Sécurité
 - Règle de sécurité du navigateur (CSP) : seuls les scripts, polices et images du site lui-même sont autorisés.
