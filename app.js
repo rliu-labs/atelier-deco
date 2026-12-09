@@ -213,7 +213,7 @@ async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#pl
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
   V={ren,ro,draw,B};renderSunBar();renderSun();draw();renderPaint()}
 function show2D(){leaveApt();sunStop();$('#sunBar').hidden=true;$('#paintCard').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
-async function snap3D(){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(1280,960,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,4/3,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
+async function snap3D(w=1280,h=960){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(w,h,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,w/h,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
 /* ---------- Lumière du jour dans la vue 3D ---------- */
 const SUN={doy:doyOf(new Date()),h:null,raf:0};
 const dayLabel=doy=>new Date(Date.UTC(SUNY,0,doy)).toLocaleDateString('fr-FR',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -366,7 +366,7 @@ async function doShare(){const text=$('#prompt').value,ok=await copy(text),r=roo
 let undoFn=null,toastT=null;
 function toast(m,undo){const t=$('#toast');t.querySelector('span').textContent=m;const b=t.querySelector('button');b.hidden=!undo;undoFn=undo||null;t.style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>{t.style.display='none';undoFn=null},5000)}
 $('#toast button').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('#toast').style.display='none'};
-function modal(h,wide){$('#modalBody').innerHTML=h;$('#modalBody').classList.toggle('wide',!!wide);$('#modal').style.display='block'}
+function modal(h,wide){$('#modalBody').innerHTML=h;$('#modalBody').classList.remove('bafs');$('#modal').classList.remove('bafs');$('#modalBody').classList.toggle('wide',!!wide);$('#modal').style.display='block'}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))$('#modal').style.display='none'});
 function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderStyles();renderColors();renderBudget();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
 function go(t){S.tab=t;$$('section[data-tab]').forEach(s=>s.classList.toggle('on',s.dataset.tab===t));$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===t));if(t==='rendu'){renderRendu();renderGal()}if(t==='courses')renderShop();if(t==='donnees')renderData();if(t==='piece'&&S.view==='3d')show3D();scrollTo(0,0);save()}
@@ -419,7 +419,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if('addinv' in d){S.inv.push({id:uid(),name:'',w:'',d:'',h:'',finish:'',photo:null,status:CATF==='all'?'garder':CATF,cat:''});save();renderInv();renderItems();return}
   if(d.delinv){const i=S.inv.findIndex(v=>v.id===d.delinv),v=S.inv.splice(i,1)[0];S.rooms.forEach(x=>x.items.forEach(it=>{if(it.inv===v.id)it.inv=null}));save();renderInv();renderItems();toast(`${v.name||'Meuble'} supprimé`,()=>{S.inv.splice(i,0,v);save();renderInv();renderItems()});return}
   if(d.selitem){S.sel=d.selitem;if(S.view!=='2d')S.view='2d',show2D(),$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
-  if(extraClick(b,d,r,P)||extraClick2(b,d,r,P)||aptClick(b,d)||extraClick3(b,d)||gemClick(b,d)||boardClick(b,d,r,P))return;
+  if(baClick(b,d)||extraClick(b,d,r,P)||extraClick2(b,d,r,P)||aptClick(b,d)||extraClick3(b,d)||gemClick(b,d)||boardClick(b,d,r,P))return;
   if(d.pick){r.photo=d.pick;save();renderPhotos();toast('Photo choisie pour le rendu');return}
   if(d.delphoto){const p=PH.get(d.delphoto);PH.delete(p.id);if(r.photo===p.id)r.photo=null;refreshImgs();save();let undone=false;toast('Image supprimée',()=>{undone=true;PH.set(p.id,p);refreshImgs()});setTimeout(()=>{if(!undone)phDel(p.id)},5200);return}
   if(d.mode){S.mode=d.mode;save();renderRendu();return}
@@ -609,15 +609,49 @@ function renderMood(){const r=room(),list=moods(r);
 let galFav=false;
 function renderGal(){const r=room(),all=[...PH.values()].filter(p=>kind(p)==='render'&&p.room===r.id).sort((a,b)=>b.date-a.date),list=galFav?all.filter(p=>p.fav):all,nf=all.filter(p=>p.fav).length;
   $('#galCard').innerHTML=`<h2>Tes rendus et variantes</h2><p class="lead">Enregistre ici les images reçues de Gemini (appui long, « Enregistrer », puis importe-les), compare-les avec la photo d'avant et garde tes favorites.</p>
-  <div class="bar" style="margin:0 0 12px"><label class="btn pri">Ajouter un rendu reçu<input type="file" accept="image/*" multiple data-addrender></label><div class="chips"><button class="chip ${galFav?'':'on'}" data-galfav="0">Tous (${all.length})</button><button class="chip ${galFav?'on':''}" data-galfav="1">Favoris (${nf})</button></div></div>
+  <div class="bar" style="margin:0 0 12px"><label class="btn pri">Ajouter un rendu reçu<input type="file" accept="image/*" multiple data-addrender></label>${PH.get(r.photo)||all.length?'<button data-bacmp="">Comparer avant / après</button>':''}<div class="chips"><button class="chip ${galFav?'':'on'}" data-galfav="0">Tous (${all.length})</button><button class="chip ${galFav?'on':''}" data-galfav="1">Favoris (${nf})</button></div></div>
   <div class="grid">${list.map(p=>{const sc=r.scens.find(x=>x.id===p.scen);return`<div class="ph"><img src="${p.url}" alt="Rendu" data-ba="${esc(p.id)}" style="cursor:zoom-in">${sc?`<span class="tag">${esc(sc.name)}</span>`:''}<div class="bar"><button data-fav="${esc(p.id)}" class="${p.fav?'fav':''}" aria-pressed="${p.fav}">${p.fav?'♥ Favori':'♡ Favori'}</button><button data-ba="${esc(p.id)}">Avant / après</button>${p.txt?`<button data-gemtxt="${esc(p.id)}">Liste et prix</button>`:''}<button class="danger" data-delphoto="${esc(p.id)}" aria-label="Supprimer">×</button></div></div>`}).join('')||`<p class="small">${galFav?'Pas encore de favori.':'Aucun rendu enregistré pour cette pièce.'}</p>`}</div>`}
-function setBA(v){const a=$('#baAfter'),h=$('#baH');if(a)a.style.clipPath=`inset(0 0 0 ${v}%)`;if(h)h.style.left=v+'%';const rg=$('#baR');if(rg&&+rg.value!==v)rg.value=v}
-function openBA(id){const p=PH.get(id),r=room(),b=PH.get(p.before)||PH.get(r.photo);
-  if(!b)return modal(`<h3>Rendu</h3><img src="${p.url}" alt="Rendu"><div class="msg w">Choisis une photo « avant » dans l'onglet Images pour comparer.</div><div class="bar"><button data-close>Fermer</button></div>`);
-  modal(`<h3>Avant / après</h3><div class="ba" id="baBox" style="aspect-ratio:4/3"><img src="${b.url}" alt="Avant" id="baBefore"><img src="${p.url}" alt="Après" id="baAfter"><span class="hd" id="baH"></span><span class="lab" style="left:8px">Avant</span><span class="lab" style="right:8px">Après</span></div><input type="range" id="baR" min="0" max="100" value="50" aria-label="Curseur avant après"><div class="bar"><button data-fav="${esc(p.id)}" class="${p.fav?'fav':''}">${p.fav?'♥ Favori':'♡ Mettre en favori'}</button><button data-close>Fermer</button></div>`);
-  setBA(50);const im=$('#baBefore');im.onload=()=>{if(im.naturalWidth)$('#baBox').style.aspectRatio=`${im.naturalWidth}/${im.naturalHeight}`};if(im.complete)im.onload();
-  const box=$('#baBox');let on=false;const mv=e=>{if(!on)return;const rc=box.getBoundingClientRect();setBA(Math.max(0,Math.min(100,(e.clientX-rc.left)/rc.width*100)))};box.onpointerdown=e=>{on=true;box.setPointerCapture(e.pointerId);mv(e)};box.onpointermove=mv;box.onpointerup=box.onpointercancel=()=>on=false}
-
+/* Avant / après : curseur entre une photo « avant » et un rendu, un essai de peinture ou la vue 3D actuelle. */
+let BA=null;
+function baLists(r){const by=(a,b)=>b.date-a.date,mine=k=>[...PH.values()].filter(p=>kind(p)===k&&p.room===r.id).sort(by);return{bef:mine('room'),aft:mine('render')}}
+const baDay=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+function baName(p,r){const sc=r.scens.find(x=>x.id===p.scen);return`${p.ai?'Rendu IA':'Rendu'} du ${baDay(p.date)}${sc?` · ${sc.name}`:''}`}
+function setBA(v){v=Math.max(0,Math.min(100,Math.round(v)));if(BA)BA.v=v;const a=$('#baAfter'),h=$('#baH');if(a)a.style.clipPath=`inset(0 0 0 ${v}%)`;if(h)h.style.left=v+'%';const rg=$('#baR');if(rg){if(+rg.value!==v)rg.value=v;rg.setAttribute('aria-valuetext',`${v} % avant, ${100-v} % après`)}
+  const lb=$('#baLB'),la=$('#baLA');if(lb)lb.style.opacity=v<14?0:1;if(la)la.style.opacity=v>86?0:1;$$('[data-bajump]').forEach(x=>x.classList.toggle('on',+x.dataset.bajump===v))}
+function openBA(id){const r=room(),{bef,aft}=baLists(r),p=id&&id!=='3d'?PH.get(id):null;if(id&&id!=='3d'&&!p)return toast('Image introuvable.');
+  const pb=p&&PH.get(p.before),b=(pb&&kind(pb)==='room'?pb:null)||PH.get(r.photo)||bef[0];
+  if(!b){if(p)return modal(`<h3>Rendu</h3><img src="${p.url}" alt="Rendu"><div class="msg w">Ajoute une photo « avant » de la pièce dans l'onglet Images pour comparer.</div><div class="bar"><button data-close>Fermer</button></div>`);
+    return modal(`<h3>Avant / après</h3><div class="msg w">Il faut d'abord une photo « avant » de la pièce : prends-la dans l'onglet Images.</div><div class="bar"><button data-close>Fermer</button></div>`)}
+  BA={b:b.id,a:p?p.id:id==='3d'||!aft.length?'3d':aft[0].id,v:BA&&BA.v!=null?BA.v:50,u3:BA&&BA.u3,k3:BA&&BA.k3};drawBA()}
+function drawBA(){const r=room(),{bef,aft}=baLists(r),b=PH.get(BA.b),p=BA.a==='3d'?null:PH.get(BA.a),has3=!p&&BA.u3&&BA.k3===BA.b,full=$('#modalBody').classList.contains('bafs');
+  const ob=bef.map(x=>`<option value="${esc(x.id)}"${x.id===BA.b?' selected':''}>Photo du ${baDay(x.date)}${x.id===r.photo?' (choisie)':''}</option>`).join(''),
+    oa=aft.map(x=>`<option value="${esc(x.id)}"${x.id===BA.a?' selected':''}>${esc(baName(x,r))}${x.fav?' ♥':''}</option>`).join('')+`<option value="3d"${BA.a==='3d'?' selected':''}>Vue 3D actuelle</option>`;
+  modal(`<h3>Avant / après</h3><div class="row" style="margin:6px 0 2px"><label class="f">Avant<select id="baB">${ob}</select></label><label class="f">Après<select id="baA">${oa}</select></label></div>
+  <div class="ba" id="baBox"><img src="${b.url}" alt="Avant : photo de ${esc(r.name)}" id="baBefore" draggable="false">${p?`<img src="${p.url}" alt="Après" id="baAfter" draggable="false">`:has3?`<img src="${BA.u3}" alt="Après : vue 3D" id="baAfter" draggable="false">`:'<div id="baAfter" class="ba3"><span>Calcul de la vue 3D…</span></div>'}<span class="hd" id="baH"><i aria-hidden="true">◀ ▶</i></span><span class="lab" id="baLB" style="left:8px">Avant</span><span class="lab" id="baLA" style="right:8px">${p?'Après':'Vue 3D'}</span></div>
+  <input type="range" id="baR" min="0" max="100" step="1" value="${BA.v}" aria-label="Curseur avant après : à gauche l'avant, à droite l'après">
+  <div class="seg" role="group" aria-label="Positions rapides" style="display:flex"><button data-bajump="100" style="flex:1">Avant</button><button data-bajump="50" style="flex:1">Moitié</button><button data-bajump="0" style="flex:1">Après</button></div>
+  <p class="note" id="baNote"></p>
+  <div class="bar">${p?`<button data-fav="${esc(p.id)}" class="${p.fav?'fav':''}">${p.fav?'♥ Favori':'♡ Mettre en favori'}</button>`:'<button data-close data-ba3dview>Régler le point de vue 3D</button>'}<button data-bafull>${full?'Quitter le plein écran':'Plein écran'}</button><button data-close>Fermer</button></div>`);if(full){$('#modalBody').classList.add('bafs');$('#modal').classList.add('bafs')}
+  setBA(BA.v);const box=$('#baBox'),ib=$('#baBefore'),n3=BA.a==='3d'?'La vue 3D reprend le point de vue réglé dans l\'onglet Pièce : oriente-la comme ta photo pour bien comparer. ':'';$('#baNote').textContent=n3;
+  const fit=()=>{const a=$('#baAfter');if(!ib.naturalWidth)return;box.style.setProperty('--ar',ib.naturalWidth/ib.naturalHeight);
+    if(a&&a.tagName==='IMG'&&a.naturalWidth){const d=Math.abs(Math.log((a.naturalWidth/a.naturalHeight)/(ib.naturalWidth/ib.naturalHeight)));$('#baNote').textContent=n3+(d>.04?'Les deux images n\'ont pas le même cadrage : l\'après est recadré pour se superposer à la photo.':'')}};
+  ib.onload=fit;const ia=$('#baAfter');if(ia&&ia.tagName==='IMG')ia.onload=fit;if(ib.complete)fit();
+  let on=false;const mv=e=>{if(!on)return;const rc=box.getBoundingClientRect();setBA((e.clientX-rc.left)/rc.width*100)};
+  box.onpointerdown=e=>{on=true;try{box.setPointerCapture(e.pointerId)}catch(_){}mv(e)};box.onpointermove=mv;box.onpointerup=box.onpointercancel=()=>on=false;
+  $('#baR').oninput=e=>setBA(+e.target.value);
+  $('#baB').onchange=e=>{BA.b=e.target.value;drawBA()};$('#baA').onchange=e=>{BA.a=e.target.value;drawBA()};
+  if(BA.a==='3d'&&!has3)ba3D()}
+async function ba3D(){const want=BA.b,b=PH.get(want);let w=1280,h=960;try{const i=await blobImg(b.blob);if(i.naturalWidth){const k=1280/Math.max(i.naturalWidth,i.naturalHeight);w=Math.round(i.naturalWidth*k);h=Math.round(i.naturalHeight*k)}}catch(e){}
+  let blob=null;try{blob=await snap3D(w,h)}catch(e){}
+  if(!BA||BA.a!=='3d'||BA.b!==want||$('#modal').style.display==='none'||!$('#baBox'))return;
+  if(!blob){const el=$('#baAfter');if(el)el.innerHTML='<span>La 3D n\'a pas pu se charger (pas de connexion ?).</span>';return}
+  if(BA.u3)URL.revokeObjectURL(BA.u3);BA.u3=URL.createObjectURL(blob);BA.k3=want;drawBA()}
+function baClick(b,d){
+  if(d.bacmp!=null){openBA(d.bacmp||null);return true}
+  if(d.bajump!=null){setBA(+d.bajump);return true}
+  if('bafull' in d){const on=$('#modalBody').classList.toggle('bafs');$('#modal').classList.toggle('bafs',on);b.textContent=on?'Quitter le plein écran':'Plein écran';return true}
+  if('ba3dview' in d){S.view='3d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='3d'));go('piece');toast('Tourne la vue 3D comme sur ta photo, puis reviens comparer dans l\'onglet Rendu.');return true}
+  return false}
 /* ---------- Clics des nouvelles fonctions ---------- */
 function extraClick(b,d,r,P){
   if(d.sugg){suggest(d.sugg);return true}
