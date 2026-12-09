@@ -584,7 +584,7 @@ function renderShop(){const r=room(),list=r.shop||[];
   <div class="bar" style="margin:0">${+x.w&&+x.d?`<button data-shoptest="${esc(x.id)}">${placed?'Replacer sur le plan':'Tester sur le plan'}</button><button data-arf="shop:${esc(x.id)}">Voir en RA</button>`:''}${/^https:\/\//.test(x.url||'')?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Ouvrir le lien</a>`:''}<a class="btn ghost" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener">Chercher le prix</a></div></div>`}).join('')||'<p class="small">Liste vide pour l\'instant.</p>'}
   <div class="bar"><button class="pri" data-addshop>＋ Ajouter un article</button></div>
   <label class="f" style="margin-top:14px">Coller la liste donnée par Gemini (une ligne par article, avec dimensions et prix)<textarea id="shopPaste" placeholder="- Tapis en laine 160 x 230 cm : 180 €&#10;- Lampe de chevet céramique : 45 €"></textarea></label><button data-shopparse>Ajouter ces articles</button>`;
-  renderShopTotals()}
+  renderShopTotals();renderChantier()}
 function parseShop(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>/\d\s*€|€\s*\d|\d+\s*eur/i.test(l)).map(l=>{const pm=[...l.matchAll(/(\d[\d\s .]*(?:,\d+)?)\s*(?:€|eur)/gi)].pop(),price=pm?Math.round(parseFloat(pm[1].replace(/[\s .]/g,'').replace(',','.'))):'',dm=l.match(/(\d{2,3})\s*[x×]\s*(\d{2,3})(?:\s*[x×]\s*(\d{2,3}))?/);let name=l.replace(/^[\s\-*•\d.)]+/,'').split(/\s[:–—-]\s|:|\(|\d{2,3}\s*[x×]/)[0].replace(/\*\*/g,'').trim().slice(0,70);return{id:uid(),name:name||'Article',w:dm?+dm[1]:'',d:dm?+dm[2]:'',h:dm&&dm[3]?+dm[3]:'',price,qty:1,url:'',bought:false}})}
 
 /* ---------- Palette depuis une photo ---------- */
@@ -1620,6 +1620,85 @@ function boardClick(b,d,r,P){
   return false}
 
 window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure,buildBoards,boardPNG,ptOpen,pt:()=>PT,dE,lrv,avoidHexes};// accès console pour le débogage
+/* ---------- Plan de chantier ----------
+   Étapes dans l'ordre (achats, préparation, peinture, montage, agencement) tirées des choix
+   de la pièce : murs peints, liste de courses, meubles du scénario. Durées estimées pour un
+   bricoleur amateur ; les cases cochées sont gardées par pièce dans r.chantier. */
+const CH_DAY=9;// amplitude d'une journée de chantier, pauses et séchages courts compris (h)
+function chState(r){if(!obj(r.chantier))r.chantier={};const c=r.chantier;if(!obj(c.done))c.done={};if(typeof c.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(c.start))c.start='';c.we=c.we===true;return c}
+function fmtH(h){const m=Math.max(15,Math.round(h*4)*15);return m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?` ${String(m%60).padStart(2,'0')}`:''}`}
+const fmtL=l=>(Math.ceil(l*2)/2).toLocaleString('fr-FR');
+function chPaint(r){const p=r.paint||{},g=new Map();r.walls.forEach((_,i)=>{const h=(p.walls&&p.walls[i])||p.all;if(!isHex(h))return;if(!g.has(h))g.set(h,{h,walls:[],a:0});const x=g.get(h);x.walls.push(i);x.a+=wallNet(r,i)});return[...g.values()].filter(x=>x.a>0)}
+function mountH(w,d,h){const big=Math.max(w,d);return h>=150?2.5:(big>=140||h>=90)?1.5:big>=60?1:.5}
+function chSteps(r){const steps=[],add=(ph,s)=>steps.push({ph,wait:0,next:false,...s});
+  const shop=(r.shop||[]).filter(x=>obj(x)),items=r.items.filter(i=>!i.test),G=chPaint(r),pa=G.reduce((s,x)=>s+x.a,0);
+  const furn=shop.filter(x=>+x.w>0&&+x.d>0),deco=shop.filter(x=>!(+x.w>0&&+x.d>0));
+  const fromCat=items.filter(it=>it.inv&&invStatus(it.inv)==='acheter'&&!shop.some(x=>x.inv===it.inv));
+  // 1. Achats
+  if(shop.length||fromCat.length){const left=shop.filter(x=>!x.bought).length;
+    add('Achats',{k:'buy',t:'Commander les meubles et articles',h:.5,auto:shop.length&&!left,
+      d:`${left?`${left} article${left>1?'s':''} sur ${shop.length} encore à acheter. `:shop.length?'Tout est acheté. ':''}Commande d'abord les meubles : 1 à 3 semaines de livraison sont courantes, le chantier peut avancer pendant ce temps.${fromCat.length?` Aussi sur le plan mais pas dans la liste : ${fromCat.map(i=>esc(i.name)).join(', ')} (bouton « Aux courses » dans le catalogue).`:''}`,shop})}
+  if(G.length)add('Achats',{k:'buy-paint',t:'Acheter la peinture et le matériel',h:1,
+    d:`${G.map(x=>`<span class="wchip"><i style="background:${x.h}"></i>${esc(cname(x.h))} : ${fmtL(x.a*2/10)} L pour ${fmtM2(x.a)} (mur${x.walls.length>1?'s':''} ${x.walls.map(L).join(', ')})</span>`).join('<br>')}<br>Deux couches à 10 m²/L ; vérifie le rendement sur le pot. Matériel : rouleau et bac, pinceau à rechampir, ruban de masquage, bâche, enduit de rebouchage, couteau, papier abrasif fin, lessive pour murs, éponge.`});
+  // 2. Préparation
+  if(G.length){add('Préparation',{k:'prep-room',t:'Vider et protéger la pièce',h:Math.min(1.5,.25+.1*items.length),
+      d:`Regroupe les meubles au centre sous une bâche${items.length?` (${items.length} sur le plan)`:''}, décroche cadres et rideaux, dévisse les caches des prises et interrupteurs. Coupe le courant de la pièce le temps de les retirer.`});
+    const rad=r.ops.some(o=>o.type==='radiateur'&&G.some(x=>x.walls.includes(o.wall)));
+    add('Préparation',{k:'prep-walls',t:'Reboucher, poncer et lessiver les murs',h:.5+pa*.08,next:true,
+      d:`${fmtM2(pa)} à préparer. Rebouche les trous à l'enduit, laisse sécher (souvent une nuit), ponce, dépoussière puis lessive. Une sous-couche s'impose sur plâtre neuf ou pour passer d'une couleur foncée à une claire.${rad?' Un radiateur est sur un mur à peindre : coupe-le la veille et prévois un rouleau spécial radiateur pour derrière.':''}`});
+    add('Préparation',{k:'prep-tape',t:'Poser le ruban de masquage et protéger le sol',h:.25+pa*.02,d:'Plinthes, encadrements, prises et plafond. Bâche ou carton au sol, scotché au bord.'})}
+  else if(furn.length||fromCat.length)add('Préparation',{k:'prep-room',t:'Dégager la place et nettoyer',h:.5,d:'Libère les emplacements prévus sur le plan et un coin pour déballer les cartons.'});
+  // 3. Peinture
+  if(G.length){const c=pa/10+.4*G.length,col=G.length>1?`${G.length} couleurs, commence par la plus claire. `:'';
+    add('Peinture',{k:'paint-1',t:'Peindre la 1re couche',h:c,wait:5,d:`${col}Rechampis au pinceau (angles, bords du ruban) puis roule en bandes croisées. Séchage avant recouvrement : 4 à 6 h en général, voir le pot.`});
+    add('Peinture',{k:'paint-2',t:'Peindre la 2e couche',h:c,d:'Même méthode, en finissant chaque mur d\'un seul tenant pour éviter les reprises.'});
+    add('Peinture',{k:'paint-end',t:'Retirer le ruban et nettoyer les outils',h:.5,next:true,d:'Retire le ruban tant que la peinture est encore fraîche, en tirant à 45°. Attends 24 h avant de plaquer un meuble contre un mur peint.'})}
+  // 4. Montage
+  const mt=[...furn.map(x=>({k:`mount-${x.id}`,n:x.name||'Meuble',w:+x.w,d:+x.d,h:+x.h||0,q:Math.max(1,Math.round(+x.qty||1))})),
+    ...fromCat.map(i=>({k:`mount-i${i.inv}`,n:i.name||'Meuble',w:+i.w,d:+i.d,h:+i.h||0,q:1}))];
+  mt.forEach(m=>{const u=mountH(m.w,m.d,m.h),two=m.h>=150||Math.max(m.w,m.d)>=180;
+    add('Montage',{k:m.k,t:`Monter : ${esc(m.n)}${m.q>1?` ×${m.q}`:''}`,h:u*m.q,
+      d:`${fmt(m.w)} × ${fmt(m.d)}${m.h?` × ${fmt(m.h)}`:''} cm.${two?' À faire à deux.':''} Monte-le près de son emplacement, sans le bloquer dans la porte.${m.h>=100?' Fixe-le au mur avec l\'équerre anti-basculement fournie.':''}`})});
+  // 5. Agencement et finitions
+  const sc=(r.scens||[]).find(x=>x.id===r.scen);
+  if(items.length)add('Agencement',{k:'place',t:'Placer les meubles selon le plan',h:.25+.2*items.length,
+    d:`${items.length} meuble${items.length>1?'s':''}${sc&&r.scens.length>1?`, scénario « ${esc(sc.name)} »`:''}. Garde le PDF à l'échelle sous la main et marque les emplacements au ruban avant de déplacer les plus lourds. Passage prévu : ${fmt(+S.profile.passage||60)} cm.`});
+  add('Agencement',{k:'deco',t:'Habiller la pièce',h:deco.length?Math.min(2.5,.5+.25*deco.length):.75,
+    d:deco.length?`À installer : ${deco.map(x=>esc(x.name||'Article')).join(', ')}. Luminaires d'abord, puis rideaux, tapis, cadres et plantes.`:'Luminaires, rideaux, tapis, cadres et plantes, selon tes planches d\'ambiance.'});
+  add('Agencement',{k:'end',t:'Aérer, faire le ménage, photo « après »',h:.5,
+    d:`${G.length?`Aère bien 48 h après la peinture${/chambre/i.test(r.type||'')?', et évite d\'y dormir la première nuit':''}. `:''}Prends la photo « après » du même coin que la photo « avant », dans l'onglet Images.`});
+  return steps}
+function chSchedule(steps){let day=0,t=0;steps.forEach(s=>{if(s.ph==='Achats'){s.day=-1;return}if(t>0&&t+s.h>CH_DAY){day++;t=0}s.day=day;t+=s.h+s.wait;if(s.next||t>=CH_DAY){day++;t=0}});return steps.reduce((m,s)=>Math.max(m,s.day),-1)+1}
+function chDate(c,i){if(!c.start)return'';const d=new Date(c.start+'T12:00:00');if(c.we){while(d.getDay()!==6&&d.getDay()!==0)d.setDate(d.getDate()+1);for(let k=0;k<i;k++){do d.setDate(d.getDate()+1);while(d.getDay()!==6&&d.getDay()!==0)}}else d.setDate(d.getDate()+i);return d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}
+const chDone=(r,c,s)=>s.shop?(s.auto||!!c.done[s.k]):!!c.done[s.k];
+function renderChantier(){const el=$('#chantierCard');if(!el||!S)return;const r=room(),c=chState(r),steps=chSteps(r),nd=chSchedule(steps);
+  const done=steps.filter(s=>chDone(r,c,s)),left=steps.filter(s=>!chDone(r,c,s)).reduce((a,s)=>a+s.h,0),tot=steps.reduce((a,s)=>a+s.h,0),pc=steps.length?done.length/steps.length*100:0;
+  let ph='',dy=null,h='';
+  steps.forEach(s=>{if(s.ph!==ph){ph=s.ph;h+=`<h3 style="margin:16px 0 8px">${esc(ph)}</h3>`;dy=null}
+    if(s.day>=0&&s.day!==dy){dy=s.day;const dt=chDate(c,s.day);h+=`<div class="small" style="margin:0 0 6px;font-weight:600">Jour ${s.day+1}${dt?` · ${esc(dt)}`:''}</div>`}
+    const ok=chDone(r,c,s);
+    h+=`<div class="item" style="${ok?'opacity:.6':''}"><label class="top" style="align-items:flex-start;gap:10px;cursor:pointer"><input type="checkbox" data-chk="${esc(s.k)}" ${ok?'checked':''}${s.auto?' disabled':''} style="width:24px;min-height:24px;flex:none;margin-top:2px"><span style="flex:1"><strong style="${ok?'text-decoration:line-through':''}">${s.t}</strong><span class="small" style="white-space:nowrap"> · ${fmtH(s.h)}${s.wait?` + ${s.wait} h de séchage`:''}</span></span></label>
+    <p class="small" style="margin:6px 0 0 34px">${s.d}</p>${s.shop&&s.shop.length?`<div style="margin:6px 0 0 34px">${s.shop.map(x=>`<label class="small" style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-b="shop.${esc(x.id)}.bought" ${x.bought?'checked':''} style="width:20px;min-height:20px;flex:none">${esc(x.name||'Article')}${+x.price?` · ${fmt(+x.price*(+x.qty||1))} €`:''}</label>`).join('')}</div>`:''}</div>`});
+  el.innerHTML=`<h2>Plan de chantier · ${esc(r.name)}</h2><p class="lead">Les étapes dans l'ordre, tirées de tes choix : murs peints en 3D, liste de courses et meubles du plan. Les durées sont des estimations pour une personne, hors livraisons.</p>
+  <div class="stat"><div><div class="small">Travail estimé</div><div class="big">${fmtH(tot)}</div></div><div><div class="small">Jours de chantier</div><div class="big">${nd}</div></div><div><div class="small">Reste à faire</div><div class="big">${left?fmtH(left):'fini'}</div></div></div>
+  <div class="meter" role="img" aria-label="${done.length} étapes faites sur ${steps.length}"><i style="width:${pc}%;background:var(--ok)"></i></div><p class="small" style="margin:6px 0 0">${done.length} étape${done.length>1?'s':''} faite${done.length>1?'s':''} sur ${steps.length}.</p>
+  <div class="row" style="align-items:end;margin-top:10px"><label class="f" style="margin:0">Début du chantier<input type="date" data-chstart value="${esc(c.start)}"></label><label class="f" style="margin:0">Rythme<select data-chwe><option value="0"${c.we?'':' selected'}>Jours qui se suivent</option><option value="1"${c.we?' selected':''}>Week-ends seulement</option></select></label></div>
+  ${G0(r)?'':'<div class="msg w">Aucun mur peint pour l\'instant : essaie des couleurs dans la vue 3D de la pièce pour ajouter les étapes de peinture.</div>'}
+  ${h}<div class="bar"><button data-chcopy>Copier le plan</button>${Object.keys(c.done).length?'<button class="ghost" data-chreset>Tout décocher</button>':''}</div>`}
+const G0=r=>chPaint(r).length>0;
+function chText(r){const c=chState(r),steps=chSteps(r);chSchedule(steps);let ph='',dy=null;const out=[`Plan de chantier · ${r.name}`];
+  steps.forEach(s=>{if(s.ph!==ph){ph=s.ph;out.push('',ph.toUpperCase());dy=null}if(s.day>=0&&s.day!==dy){dy=s.day;const dt=chDate(c,s.day);out.push(`Jour ${s.day+1}${dt?` (${dt})`:''}`)}
+    const tx=d=>d.replace(/<br>/g,' ; ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
+    out.push(`${chDone(r,c,s)?'☑':'☐'} ${tx(s.t)} (${fmtH(s.h)}${s.wait?` + ${s.wait} h de séchage`:''})`);if(s.shop)s.shop.forEach(x=>out.push(`   ${x.bought?'☑':'☐'} ${x.name||'Article'}`))});
+  return out.join('\n')}
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!S)return;const r=room(),c=chState(r);
+  if(el.matches('[data-chk]')){if(el.checked)c.done[el.dataset.chk]=true;else delete c.done[el.dataset.chk];save();renderChantier();return}
+  if(el.matches('[data-chstart]')){c.start=/^\d{4}-\d{2}-\d{2}$/.test(el.value)?el.value:'';save();renderChantier();return}
+  if(el.matches('[data-chwe]')){c.we=el.value==='1';save();renderChantier()}});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-chcopy],[data-chreset]');if(!b||!S)return;const r=room(),c=chState(r);
+  if('chcopy' in b.dataset){toast(await copy(chText(r))?'Plan copié : colle-le dans tes notes.':'Copie impossible sur ce navigateur.');return}
+  const old=c.done;c.done={};save();renderChantier();toast('Étapes décochées',()=>{c.done=old;save();renderChantier()})});
+window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};window.__deco.chText=()=>chText(room());
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
