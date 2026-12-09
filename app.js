@@ -206,7 +206,7 @@ function renderOps(){const r=room();
   <div class="chips">${Object.entries(OPS).map(([k,v])=>`<button class="chip" data-addop="${k}">＋ ${v[0]}</button>`).join('')}</div>`}
 function renderItems(){const r=room();
   $('#itemCard').innerHTML=`<h3>3. Meubles dans la pièce</h3><p class="lead">Position du centre du meuble, en cm depuis le coin 1. Le plus simple : glisser le meuble sur le plan.</p>
-  ${r.items.map(it=>`<div class="item"><div class="top"><input data-b="item.${esc(it.id)}.name" value="${esc(it.name)}" aria-label="Nom"><span class="small">${it.test?'en test':it.inv?(ST[invStatus(it.inv)]||'catalogue').toLowerCase():it.shop?'achat':'nouveau'}</span>${!it.inv&&!it.test?`<button class="ghost" data-tocat="${esc(it.id)}">Au catalogue</button>`:''}<button class="ghost danger" data-delitem="${esc(it.id)}">Suppr.</button></div>
+  ${r.items.map(it=>`<div class="item"><div class="top"><input data-b="item.${esc(it.id)}.name" value="${esc(it.name)}" aria-label="Nom"><span class="small">${it.test?'en test':it.inv?(ST[invStatus(it.inv)]||'catalogue').toLowerCase():it.shop?'achat':'nouveau'}</span>${!it.inv&&!it.test?`<button class="ghost" data-tocat="${esc(it.id)}">Au catalogue</button>`:''}${!it.test&&+it.w>0&&+it.d>0?`<button class="ghost" data-arf="${it.inv?'inv:'+esc(it.inv):'item:'+esc(it.id)}" aria-label="Voir ${esc(it.name)} en réalité augmentée">RA</button>`:''}<button class="ghost danger" data-delitem="${esc(it.id)}">Suppr.</button></div>
   <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.w" value="${esc(it.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.d" value="${esc(it.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.h" value="${esc(it.h)}"></label><label class="f">Rotation<select data-b="item.${esc(it.id)}.rot" data-n>${[0,90,180,270].map(v=>`<option value="${v}"${(+it.rot||0)===v?' selected':''}>${v}°</option>`).join('')}</select></label><label class="f">x (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.x" value="${esc(it.x)}"></label><label class="f">y (cm)<input type="number" inputmode="decimal" data-b="item.${esc(it.id)}.y" value="${esc(it.y)}"></label></div></div>`).join('')||'<p class="small">Aucun meuble placé.</p>'}
   <div class="row" style="align-items:end"><label class="f" style="margin:0">Depuis le catalogue<select data-placesel><option value="">Choisir un meuble…</option>${Object.entries(ST).map(([k,t])=>{const g=S.inv.filter(v=>(v.status||'garder')===k);return g.length?`<optgroup label="${t}">${g.map(v=>`<option value="${esc(v.id)}">${esc(v.name||'Meuble')} · ${fmt(+v.w||0)}×${fmt(+v.d||0)}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><button data-newitem>＋ Nouveau meuble</button></div><p class="note">Le catalogue se gère dans l'onglet Goûts.</p>`}
 function renderStyles(){const P=S.profile;
@@ -295,7 +295,7 @@ async function doShare(){const text=$('#prompt').value,ok=await copy(text),r=roo
 let undoFn=null,toastT=null;
 function toast(m,undo){const t=$('#toast');t.querySelector('span').textContent=m;const b=t.querySelector('button');b.hidden=!undo;undoFn=undo||null;t.style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>{t.style.display='none';undoFn=null},5000)}
 $('#toast button').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('#toast').style.display='none'};
-function modal(h){$('#modalBody').innerHTML=h;$('#modal').style.display='block'}
+function modal(h,wide){$('#modalBody').innerHTML=h;$('#modalBody').classList.toggle('wide',!!wide);$('#modal').style.display='block'}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))$('#modal').style.display='none'});
 function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderStyles();renderColors();renderBudget();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
 function go(t){S.tab=t;$$('section[data-tab]').forEach(s=>s.classList.toggle('on',s.dataset.tab===t));$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===t));if(t==='rendu'){renderRendu();renderGal()}if(t==='courses')renderShop();if(t==='donnees')renderData();if(t==='piece'&&S.view==='3d')show3D();scrollTo(0,0);save()}
@@ -415,7 +415,7 @@ function renderFit(){const r=room(),F=S.fit||(S.fit={name:'',w:'',d:'',h:''}),ok
   $('#fitCard').innerHTML=`<h3>Ce meuble va-t-il rentrer ?</h3><p class="lead">Avant d'acheter : saisis ses dimensions, l'app cherche une place le long des murs et vérifie la porte d'entrée.</p>
   <label class="f">Nom<input data-b="fit.name" value="${esc(F.name)}" placeholder="ex. armoire 2 portes"></label>
   <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="fit.w" value="${esc(F.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="fit.d" value="${esc(F.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="fit.h" value="${esc(F.h)}"></label></div>
-  <div class="bar" style="margin:0"><button class="pri" data-fit>Tester</button>${ok?'<button data-fitplace>Voir sur le plan</button><button data-fitshop>Ajouter aux courses</button>':''}</div>
+  <div class="bar" style="margin:0"><button class="pri" data-fit>Tester</button>${ok?'<button data-fitplace>Voir sur le plan</button><button data-fitshop>Ajouter aux courses</button><button data-arf="fit">Voir en RA</button>':''}</div>
   ${R?`<div class="res"><div class="big" style="color:var(--${R.verdict.c==='k'?'ok':'warn'})">${R.verdict.t}</div><p style="margin:6px 0 0">${R.verdict.s}</p>${R.msgs.map(m=>`<div class="msg ${m.ok?'k':'w'}">${esc(m.t)}</div>`).join('')}</div>`:''}`}
 
 /* ---------- Scénarios ---------- */
@@ -425,7 +425,27 @@ function renderScen(){const r=room(),sc=r.scens.find(x=>x.id===r.scen);
   <div class="row" style="margin-top:10px;align-items:end"><label class="f" style="margin:0">Nom du scénario actif<input data-b="scen.name" value="${esc(sc.name)}"></label><button data-move${r.scens.length<2?' disabled':''}>Plan de déménagement</button><button class="danger" data-delscen${r.scens.length<2?' disabled':''}>Supprimer ce scénario</button></div>
   <p class="note">Chaque scénario garde sa propre disposition des meubles ; les murs et ouvertures sont communs. Le plan de déménagement donne l'ordre pour passer de l'un à l'autre.</p>`}
 function scenStats(r,items){const iss=evaluate(r,items),fl=Math.abs(area(poly(r))),used=items.reduce((s,it)=>s+(+it.w)*(+it.d),0);return{e:iss.filter(i=>i.lv==='e').length,w:iss.filter(i=>i.lv==='w').length,free:fl?Math.max(0,100-used/fl*100):0,n:items.length}}
-function compareScen(){const r=room();modal(`<h3>Comparer les scénarios de « ${esc(r.name)} »</h3><div class="cmp">${r.scens.map(x=>{const st=scenStats(r,x.items);return`<div><div class="sheet">${planSVG(r,{items:x.items})}</div><h3 style="margin:8px 0 2px">${esc(x.name)}${x.id===r.scen?' <span class="small">(actif)</span>':''}</h3><p class="small" style="margin:0 0 6px">${st.n} meubles · ${fmt(st.free)} % du sol libre · <span style="color:var(--${st.e?'warn':'ok'})">${st.e} blocage${st.e>1?'s':''}</span> · ${st.w} gêne${st.w>1?'s':''}</p>${x.id===r.scen?'':`<button data-scen="${esc(x.id)}" data-close>Activer</button>`}</div>`}).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
+/* Coût d'un scénario : meubles gardés = 0 €, achats au prix de la liste de courses (sinon du catalogue). */
+function scenCost(r,items){const L=[];let t=0,b=0,miss=0,keep=0;
+  items.filter(it=>!it.test).forEach(it=>{const v=it.inv?S.inv.find(x=>x.id===it.inv):null,sh=it.shop?(r.shop||[]).find(x=>x.id===it.shop):null;
+    if(v&&(v.status||'garder')==='garder'){keep++;return}
+    const p=+(sh&&sh.price)||+(v&&v.price)||0,bo=!!(sh&&sh.bought);
+    if(!p){miss++;L.push({n:it.name||'Meuble',p:null,why:v||sh?'prix à saisir':'pas au catalogue'});return}
+    t+=p;if(bo)b+=p;L.push({n:it.name||'Meuble',p,bo})});
+  return{t,b,miss,keep,L}}
+let CMPSEL=[];
+function cmpIds(r){const ok=CMPSEL.filter(id=>r.scens.some(x=>x.id===id));if(ok.length)return ok;const a=[r.scen,...r.scens.map(x=>x.id).filter(id=>id!==r.scen)].slice(0,3);return a}
+function compareScen(){const r=room(),ids=cmpIds(r);CMPSEL=ids;const B=+S.profile.budget||0,sel=r.scens.filter(x=>ids.includes(x.id)),C=new Map(sel.map(x=>[x.id,scenCost(r,x.items)]));
+  let sum='';if(sel.length>1){const o=[...sel].sort((a,b)=>C.get(a.id).t-C.get(b.id).t),lo=o[0],hi=o[o.length-1],d=C.get(hi.id).t-C.get(lo.id).t,inc=sel.some(x=>C.get(x.id).miss),fit=B?sel.filter(x=>C.get(x.id).t<=B):sel;
+    sum=`<div class="msg ${inc?'w':'k'}" style="margin:0 0 12px">${d?`<strong>« ${esc(lo.name)} »</strong> est le moins cher : ${fmt(d)} € de moins que « ${esc(hi.name)} ».`:'Même coût pour les scénarios comparés.'}${B?` ${fit.length===sel.length?'Tous tiennent dans le budget.':fit.length?`Dans le budget : ${fit.map(x=>`« ${esc(x.name)} »`).join(', ')}.`:'Aucun ne tient dans le budget.'}`:''}${inc?' Attention, certains meubles n\'ont pas de prix : les totaux sont incomplets.':''}</div>`}
+  const pick=r.scens.length>2?`<p class="small" style="margin:0 0 4px">Scénarios à comparer (3 au maximum) :</p><div class="chips" style="margin-bottom:10px">${r.scens.map(x=>`<button class="chip ${ids.includes(x.id)?'on':''}" data-cmptog="${esc(x.id)}" aria-pressed="${ids.includes(x.id)}">${esc(x.name)}</button>`).join('')}</div>`:'';
+  modal(`<h3>Comparer les scénarios de « ${esc(r.name)} »</h3>${pick}${sum}<div class="cmp">${sel.map(x=>{const st=scenStats(r,x.items),c=C.get(x.id),over=B&&c.t>B,pb=B?Math.min(100,c.b/Math.max(B,c.t)*100):0,pt=B?Math.min(100,(c.t-c.b)/Math.max(B,c.t)*100):0;
+    return`<div><div class="sheet">${planSVG(r,{items:x.items})}</div><h3 style="margin:8px 0 2px">${esc(x.name)}${x.id===r.scen?' <span class="small">(actif)</span>':''}</h3><p class="small" style="margin:0 0 6px">${st.n} meubles · ${fmt(st.free)} % du sol libre · <span style="color:var(--${st.e?'warn':'ok'})">${st.e} blocage${st.e>1?'s':''}</span> · ${st.w} gêne${st.w>1?'s':''}</p>
+    <div class="cost"><div class="small">Coût total${c.miss?' (incomplet)':''}</div><div class="big" style="color:var(--${over?'warn':'ink'})">${fmt(c.t)} €</div>
+    ${B?`<div class="small" style="color:var(--${over?'warn':'ok'})">${over?`Dépasse le budget de ${fmt(c.t-B)} €`:`Reste ${fmt(B-c.t)} € sur ${fmt(B)} €`}</div><div class="meter" role="img" aria-label="Coût ${fmt(c.t)} €, budget ${fmt(B)} €" style="margin:6px 0"><i style="width:${pb}%;background:var(--ok)"></i><i style="width:${pt}%;background:var(--${over?'warn':'acc'})"></i></div>`:'<div class="small">Pas de budget renseigné (onglet Goûts).</div>'}
+    <p class="small" style="margin:4px 0">${c.keep} meuble${c.keep>1?'s':''} gardé${c.keep>1?'s':''} (0 €)${c.b?` · dont ${fmt(c.b)} € déjà acheté`:''}${c.miss?` · <span style="color:var(--warn)">${c.miss} sans prix</span>`:''}</p>
+    ${c.L.length?`<details><summary class="small">Détail des achats (${c.L.length})</summary><ul class="small" style="margin:4px 0 0;padding-left:18px">${c.L.map(l=>`<li>${esc(l.n)} : ${l.p==null?`<span style="color:var(--warn)">${l.why}</span>`:`${fmt(l.p)} €${l.bo?' (acheté)':''}`}</li>`).join('')}</ul></details>`:'<p class="small" style="margin:0">Aucun achat : uniquement des meubles gardés.</p>'}</div>
+    ${x.id===r.scen?'':`<button data-scen="${esc(x.id)}" data-close>Activer</button>`}</div>`}).join('')}</div><p class="small">Prix pris dans la liste de courses, sinon dans le catalogue. Les meubles « à garder » comptent 0 €, ceux en test ne sont pas comptés.</p><div class="bar"><button data-close>Fermer</button></div>`,true)}
 
 /* ---------- Liste de courses ---------- */
 function shopTot(r){const t=(r.shop||[]).reduce((s,x)=>s+(+x.price||0)*(+x.qty||1),0),b=(r.shop||[]).filter(x=>x.bought).reduce((s,x)=>s+(+x.price||0)*(+x.qty||1),0);return{t,b}}
@@ -436,7 +456,7 @@ function renderShop(){const r=room(),list=r.shop||[];
   $('#shopCard').innerHTML=`<h2>Liste de courses · ${esc(r.name)}</h2><p class="lead">Ce que tu envisages d'acheter, avec dimensions et prix. Chaque article peut être testé sur le plan.</p><div id="shopTot"></div>
   ${list.map(x=>{const placed=r.items.some(it=>it.shop===x.id),q=encodeURIComponent(`${x.name} ${+x.w?`${x.w}x${x.d} cm`:''}`.trim());return`<div class="item"><div class="top"><input type="checkbox" data-b="shop.${esc(x.id)}.bought" ${x.bought?'checked':''} aria-label="Acheté" style="width:24px;min-height:24px;flex:none"><input data-b="shop.${esc(x.id)}.name" value="${esc(x.name)}" aria-label="Article"><button class="ghost danger" data-delshop="${esc(x.id)}">Suppr.</button></div>
   <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.w" value="${esc(x.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.d" value="${esc(x.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.h" value="${esc(x.h)}"></label><label class="f">Prix cible (€)<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.price" value="${esc(x.price)}"></label><label class="f">Quantité<input type="number" inputmode="numeric" data-b="shop.${esc(x.id)}.qty" value="${esc(x.qty)}"></label><label class="f">Lien<input type="url" data-b="shop.${esc(x.id)}.url" value="${esc(x.url)}" placeholder="https://"></label></div>
-  <div class="bar" style="margin:0">${+x.w&&+x.d?`<button data-shoptest="${esc(x.id)}">${placed?'Replacer sur le plan':'Tester sur le plan'}</button>`:''}${/^https:\/\//.test(x.url||'')?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Ouvrir le lien</a>`:''}<a class="btn ghost" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener">Chercher le prix</a></div></div>`}).join('')||'<p class="small">Liste vide pour l\'instant.</p>'}
+  <div class="bar" style="margin:0">${+x.w&&+x.d?`<button data-shoptest="${esc(x.id)}">${placed?'Replacer sur le plan':'Tester sur le plan'}</button><button data-arf="shop:${esc(x.id)}">Voir en RA</button>`:''}${/^https:\/\//.test(x.url||'')?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Ouvrir le lien</a>`:''}<a class="btn ghost" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener">Chercher le prix</a></div></div>`}).join('')||'<p class="small">Liste vide pour l\'instant.</p>'}
   <div class="bar"><button class="pri" data-addshop>＋ Ajouter un article</button></div>
   <label class="f" style="margin-top:14px">Coller la liste donnée par Gemini (une ligne par article, avec dimensions et prix)<textarea id="shopPaste" placeholder="- Tapis en laine 160 x 230 cm : 180 €&#10;- Lampe de chevet céramique : 45 €"></textarea></label><button data-shopparse>Ajouter ces articles</button>`;
   renderShopTotals()}
@@ -484,6 +504,7 @@ function extraClick(b,d,r,P){
   if('dupscen' in d){const n={id:uid(),name:`Scénario ${r.scens.length+1}`,items:JSON.parse(JSON.stringify(r.items.filter(i=>!i.test))).map(i=>({...i,key:i.key||i.id,id:uid()}))};r.scens.push(n);r.scen=n.id;migrateRoom(r);S.sel=null;save();renderScen();renderItems();drawPlan();toast(`${n.name} créé : déplace les meubles librement.`);return true}
   if('delscen' in d){if(r.scens.length<2)return true;const i=r.scens.findIndex(x=>x.id===r.scen),x=r.scens.splice(i,1)[0];r.scen=r.scens[0].id;migrateRoom(r);save();renderScen();renderItems();drawPlan();toast(`« ${x.name} » supprimé`,()=>{r.scens.splice(i,0,x);r.scen=x.id;migrateRoom(r);save();renderScen();renderItems();drawPlan()});return true}
   if('cmpscen' in d){compareScen();return true}
+  if(d.cmptog){const id=d.cmptog,k=CMPSEL.indexOf(id);if(k>=0){if(CMPSEL.length>1)CMPSEL.splice(k,1);else toast('Garde au moins un scénario.')}else if(CMPSEL.length>=3)toast('3 scénarios au maximum : retires-en un d\'abord.');else CMPSEL.push(id);compareScen();return true}
   if('addshop' in d){r.shop.push({id:uid(),name:'',w:'',d:'',h:'',price:'',qty:1,url:'',bought:false});save();renderShop();return true}
   if(d.delshop){const i=r.shop.findIndex(x=>x.id===d.delshop),x=r.shop.splice(i,1)[0];save();renderShop();toast(`${x.name||'Article'} retiré`,()=>{r.shop.splice(i,0,x);save();renderShop()});return true}
   if(d.shoptest){const x=r.shop.find(o=>o.id===d.shoptest);if(x){const R=fitTest(r,x);placeTest(x,x.id);setTimeout(()=>toast(`${x.name} : ${R.verdict.t.toLowerCase()}.`),5200)}return true}
@@ -526,6 +547,77 @@ function arUse(){if(!AR||AR.pts.length<2)return;const v=Math.round(AR.dist),t=$(
   if(t[0]==='w'){const i=+t.slice(1);r.walls[i].len=v;lab=`Mur ${L(i)}`}else if(t==='h'){r.height=v;lab='Hauteur'}else if(t==='d'){r.diag=v;lab='Diagonale'}else{$('#arTxt').textContent=`${fmt(v)} cm`;return}
   save();$('#arTxt').textContent=`${lab} = ${fmt(v)} cm enregistré. Mesure la cote suivante.`;const sel=$('#arTarget');if(sel.selectedIndex<sel.options.length-1)sel.selectedIndex++}
 $('#arUI').querySelectorAll('.arTop,.arBot').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
+/* ---------- Voir un meuble en réalité augmentée, à taille réelle (WebXR / ARCore) ---------- */
+const ARF_COL=[['Bois clair','#c49a63'],['Bois foncé','#6b4a2f'],['Blanc','#efece4'],['Gris','#8d969b'],['Noir','#2b2b2b'],['Vert sauge','#a3b1a0'],['Bleu','#4f6d8f'],['Terracotta','#b8653f']];
+function arfColIdx(t){t=(t||'').toLowerCase();const k=[[/noyer|wengé|wenge|fonc|chêne fumé|acajou/,1],[/blanc|écru|ecru|crème|creme/,2],[/gris|béton|beton|anthracite/,3],[/noir/,4],[/vert|sauge/,5],[/bleu|marine/,6],[/terracotta|rouille|orange/,7]];for(const[re,i]of k)if(re.test(t))return i;return 0}
+function arfList(){const r=room(),o=[],m=(key,grp,name,x)=>{const w=+x.w,d=+x.d,h=+x.h;if(w>0&&d>0)o.push({key,grp,name:name||'Meuble',w,d,h:h>0?h:75,noH:!(h>0),col:arfColIdx(x.finish)})};
+  S.inv.forEach(v=>m('inv:'+v.id,'Catalogue',v.name,v));
+  r.items.forEach(it=>{if(!it.inv&&!it.test)m('item:'+it.id,`Dans « ${r.name} »`,it.name,it)});
+  (r.shop||[]).forEach(x=>m('shop:'+x.id,'Courses',x.name,x));
+  if(S.fit)m('fit','Test avant achat',S.fit.name||'Meuble testé',S.fit);return o}
+function arfSrc(key){const r=room();if(key&&key.startsWith('item:')){const it=r.items.find(o=>o.id===key.slice(5));if(it&&it.inv)key='inv:'+it.inv}return arfList().find(o=>o.key===key)||null}
+const arfDims=s=>`${fmt(s.w)} × ${fmt(s.d)} × ${fmt(s.h)} cm`;
+const arfFloor=m=>m[5]>.9;// axe Y de la pose de l'impact tourné vers le haut : c'est le sol (ou un plateau), pas un mur
+const arfFace=(px,pz,cx,cz)=>Math.atan2(cx-px,cz-pz);// angle pour que la face avant (+Z) regarde le téléphone
+function arfFallback(s){const back=s.key.startsWith('inv:')?`<button data-close data-place="${esc(s.key.slice(4))}">Le placer sur le plan</button>`:s.key.startsWith('shop:')?`<button data-close data-shoptest="${esc(s.key.slice(5))}">Le tester sur le plan</button>`:s.key==='fit'?'<button data-close data-fitplace>Le voir sur le plan</button>':'';
+  modal(`<h3>${esc(s.name)} en réalité augmentée</h3><p>La RA n'est pas disponible ici. Elle fonctionne dans <strong>Chrome sur Android</strong> (ARCore, ton S24 est compatible), en ouvrant l'app depuis <strong>https://rliu-labs.github.io/atelier-deco/</strong>, pas dans un aperçu ni dans un autre navigateur. Si Chrome le demande, installe ou mets à jour « Services Google Play pour la RA ».</p>
+  <p><strong>Repli simple, sans RA :</strong> trace l'empreinte au sol avec du ruban de masquage, <strong>${fmt(s.w)} cm</strong> de large sur <strong>${fmt(s.d)} cm</strong> de profondeur, puis ajoute devant la zone de passage (${fmt(+S.profile.passage||60)} cm). Pour la hauteur (${fmt(s.h)} cm${s.noH?', à renseigner':''}), un carton ou une marque au mur suffit.</p>
+  <div class="bar">${back}<button data-close>Fermer</button></div>`)}
+let ARF=null;
+async function startARF(key){const s=arfSrc(key);if(!s)return toast('Renseigne au moins la largeur et la profondeur du meuble.');
+  if(!await arSupported())return arfFallback(s);
+  try{await loadThree()}catch(e){return toast('Impossible de charger le moteur 3D.')}
+  const T=THREE,ui=$('#arfUI'),list=arfList();
+  $('#arfSel').innerHTML=[...new Set(list.map(o=>o.grp))].map(g=>`<optgroup label="${esc(g)}">${list.filter(o=>o.grp===g).map(o=>`<option value="${esc(o.key)}">${esc(o.name)} · ${fmt(o.w)}×${fmt(o.d)}</option>`).join('')}</optgroup>`).join('');
+  $('#arfSel').value=s.key;ui.hidden=false;
+  const ren=new T.WebGLRenderer({alpha:true,antialias:true});ren.setPixelRatio(devicePixelRatio);ren.setSize(innerWidth,innerHeight);ren.xr.enabled=true;ren.domElement.style.cssText='position:fixed;inset:0;z-index:19';document.body.appendChild(ren.domElement);
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera();sc.add(new T.HemisphereLight(0xffffff,0x666655,1.1));const dl=new T.DirectionalLight(0xffffff,.7);dl.position.set(1,3,2);sc.add(dl);
+  const ret=new T.Mesh(new T.RingGeometry(.06,.08,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x2f5bea}));ret.matrixAutoUpdate=false;ret.visible=false;sc.add(ret);
+  let session;try{session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:ui}})}catch(e){ui.hidden=true;ren.domElement.remove();return toast('La réalité augmentée a été refusée ou a échoué.')}
+  ren.xr.setReferenceSpaceType('local');await ren.xr.setSession(session);
+  const vs=await session.requestReferenceSpace('viewer'),hs=await session.requestHitTestSource({space:vs});
+  ARF={session,objs:[],act:null,pass:true,hit:false};
+  const build=src=>{const g=new T.Group(),w=src.w/100,d=src.d/100,h=src.h/100,P=(+S.profile.passage||60)/100,col=ARF_COL[src.col][1];
+    const box=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color:col,transparent:true,opacity:.62,depthWrite:false}));box.position.y=h/2;g.add(box);
+    const ed=new T.LineSegments(new T.EdgesGeometry(box.geometry),new T.LineBasicMaterial({color:0xffffff}));ed.position.y=h/2;g.add(ed);
+    const front=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-w/2,.004,d/2),new T.Vector3(w/2,.004,d/2)]),new T.LineBasicMaterial({color:0xff7a1a}));g.add(front);
+    const pass=new T.Mesh(new T.PlaneGeometry(w,P).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.22,depthWrite:false}));pass.position.set(0,.003,d/2+P/2);pass.visible=ARF.pass;g.add(pass);
+    g.visible=false;sc.add(g);return{src,g,box,pass,follow:true,yaw:null,userYaw:false}};
+  const add=src=>{const o=build(src);ARF.objs.push(o);ARF.act=o;arfUpd()};
+  ARF.build=build;ARF.add=add;ARF.sc=sc;
+  add(s);
+  session.addEventListener('select',()=>{const o=ARF&&ARF.act;if(!o||!o.follow||!o.g.visible)return;o.follow=false;ret.visible=false;arfUpd()});
+  session.addEventListener('end',()=>{ren.setAnimationLoop(null);ren.dispose();ren.domElement.remove();ui.hidden=true;ARF=null});
+  ren.setAnimationLoop((t,frame)=>{if(frame&&ARF){const rs=ren.xr.getReferenceSpace(),hr=frame.getHitTestResults(hs),vp=frame.getViewerPose(rs);let hit=null;
+    for(const x of hr){const p=x.getPose(rs);if(p&&arfFloor(p.transform.matrix)){hit=p;break}}
+    const o=ARF.act,fol=o&&o.follow;
+    if(hit!==null!==ARF.hit){ARF.hit=hit!==null;arfUpd()}
+    ret.visible=!!hit&&!fol;if(hit)ret.matrix.fromArray(hit.transform.matrix);
+    if(fol&&hit){const q=hit.transform.position;o.g.position.set(q.x,q.y,q.z);o.g.visible=true;
+      if(!o.userYaw&&vp){const c=vp.transform.position;o.yaw=arfFace(q.x,q.z,c.x,c.z)}o.g.rotation.y=o.yaw||0}}
+    ren.render(sc,cam)});
+}
+function arfUpd(){if(!ARF)return;const o=ARF.act,n=ARF.objs.length;
+  $('#arfName').textContent=o?`${o.src.name} · ${arfDims(o.src)}`:'Aucun meuble';
+  $('#arfTxt').textContent=!o?'Choisis un meuble puis « ＋ Ajouter ».':o.follow?(ARF.hit?'Touche l\'écran pour poser le meuble ici. Le trait orange marque sa face avant.':'Vise le sol et bouge doucement le téléphone pour le détecter.'):`Posé. Fais le tour pour juger l'encombrement${ARF.pass?` ; la zone orange montre ${fmt(+S.profile.passage||60)} cm de passage devant`:''}.${o.src.noH?' Hauteur non renseignée : 75 cm par défaut.':''}`;
+  $('#arfMove').textContent=o&&o.follow?'Poser':'Déplacer';$('#arfMove').disabled=!o;
+  $('#arfCol').textContent='Couleur : '+(o?ARF_COL[o.src.col][0]:'');
+  $('#arfPass').textContent=ARF.pass?'Masquer le passage':'Afficher le passage';
+  $('#arfDel').hidden=!o||n<2;$('#arfAdd').textContent=n?'＋ Autre':'＋ Placer';if(o)$('#arfSel').value=o.src.key}
+function arfClick(d){if(!ARF){if(d.arf!=null){startARF(d.arf);return true}return false}
+  const o=ARF.act;
+  if(d.arfrot!=null){if(o){o.userYaw=true;o.yaw=(o.yaw||0)+(+d.arfrot)*Math.PI/180;o.g.rotation.y=o.yaw}return true}
+  if('arfmove' in d){if(o){o.follow=!o.follow;arfUpd()}return true}
+  if('arfcol' in d){if(o){o.src.col=(o.src.col+1)%ARF_COL.length;o.box.material.color.set(ARF_COL[o.src.col][1]);arfUpd()}return true}
+  if('arfpass' in d){ARF.pass=!ARF.pass;ARF.objs.forEach(x=>x.pass.visible=ARF.pass);arfUpd();return true}
+  if('arfadd' in d){const s=arfSrc($('#arfSel').value);if(s){if(o&&o.follow){ARF.sc.remove(o.g);ARF.objs.splice(ARF.objs.indexOf(o),1)}ARF.add(s)}return true}
+  if('arfdel' in d){if(o){ARF.sc.remove(o.g);ARF.objs.splice(ARF.objs.indexOf(o),1);ARF.act=ARF.objs[ARF.objs.length-1]||null;arfUpd()}return true}
+  if('arfend' in d){ARF.session.end();return true}
+  return d.arf!=null}
+$('#arfSel').addEventListener('change',e=>{if(!ARF)return;const s=arfSrc(e.target.value),o=ARF.act;if(!s)return;
+  if(o&&o.follow){const{yaw,userYaw}=o;ARF.sc.remove(o.g);ARF.objs.splice(ARF.objs.indexOf(o),1);ARF.add(s);Object.assign(ARF.act,{yaw,userYaw})}else ARF.add(s)});
+$('#arfUI').querySelectorAll('.arTop,.arBot').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
+
 
 /* ---------- Export du plan : image et PDF à l'échelle ---------- */
 function planBox(r,IT=r.items){const p=poly(r),xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);IT.forEach(it=>corners(it).forEach(([x,y])=>{xs.push(x);ys.push(y)}));const m=80,x0=Math.min(...xs)-m,y0=Math.min(...ys)-m;return{x0,y0,vw:Math.max(...xs)-x0+m,vh:Math.max(...ys)-y0+m}}
@@ -633,7 +725,7 @@ function renderCatList(){const el=$('#catList');if(!el)return;const q=CATQ.trim(
   <label class="f">Couleur, matière<input data-b="inv.${id}.finish" value="${esc(v.finish||'')}"></label>
   ${(v.status||'garder')!=='garder'?`<div class="row"><label class="f">Prix (€)<input type="number" inputmode="decimal" data-b="inv.${id}.price" value="${esc(v.price||'')}"></label><label class="f">Lien<input type="url" data-b="inv.${id}.url" value="${esc(v.url||'')}" placeholder="https://"></label></div>`:''}
   <p class="small" style="margin:0 0 8px">${u.length?`Utilisé dans : ${esc(u.join(', '))}`:'Pas encore placé.'}</p>
-  <div class="bar" style="margin:0"><label class="btn">${ph?'Changer la photo':'Photo'}<input type="file" accept="image/*" data-invphoto="${id}"></label><button data-place="${id}">Placer dans « ${esc(room().name)} »</button>${(v.status||'garder')!=='garder'?`<button data-inv2shop="${id}">Aux courses</button>`:''}</div></div>`}).join('')||'<p class="small">Aucun meuble ne correspond.</p>'}
+  <div class="bar" style="margin:0"><label class="btn">${ph?'Changer la photo':'Photo'}<input type="file" accept="image/*" data-invphoto="${id}"></label><button data-place="${id}">Placer dans « ${esc(room().name)} »</button>${+v.w>0&&+v.d>0?`<button data-arf="inv:${id}">Voir en RA</button>`:''}${(v.status||'garder')!=='garder'?`<button data-inv2shop="${id}">Aux courses</button>`:''}</div></div>`}).join('')||'<p class="small">Aucun meuble ne correspond.</p>'}
 
 /* ---------- Historique des versions ---------- */
 let HIST=[],lastAuto=0;
@@ -646,6 +738,7 @@ async function restoreHist(id){const h=HIST.find(x=>x.id===id);if(!h)return;awai
 
 /* ---------- Clics et changements des fonctions avancées ---------- */
 function extraClick2(b,d,r,P){
+  if(arfClick(d))return true;
   if('ar' in d){startAR();return true}
   if('aruse' in d){arUse();return true}
   if('arend' in d){if(AR)AR.session.end();return true}
