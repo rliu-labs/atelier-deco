@@ -582,7 +582,7 @@ function renderShop(){const r=room(),list=r.shop||[];
   ${list.map(x=>{const placed=r.items.some(it=>it.shop===x.id),q=encodeURIComponent(`${x.name} ${+x.w?`${x.w}x${x.d} cm`:''}`.trim());return`<div class="item"><div class="top"><input type="checkbox" data-b="shop.${esc(x.id)}.bought" ${x.bought?'checked':''} aria-label="Acheté" style="width:24px;min-height:24px;flex:none"><input data-b="shop.${esc(x.id)}.name" value="${esc(x.name)}" aria-label="Article"><button class="ghost danger" data-delshop="${esc(x.id)}">Suppr.</button></div>
   <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.w" value="${esc(x.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.d" value="${esc(x.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.h" value="${esc(x.h)}"></label><label class="f">Prix cible (€)<input type="number" inputmode="decimal" data-b="shop.${esc(x.id)}.price" value="${esc(x.price)}"></label><label class="f">Quantité<input type="number" inputmode="numeric" data-b="shop.${esc(x.id)}.qty" value="${esc(x.qty)}"></label><label class="f">Lien<input type="url" data-b="shop.${esc(x.id)}.url" value="${esc(x.url)}" placeholder="https://"></label></div>
   <div class="bar" style="margin:0">${+x.w&&+x.d?`<button data-shoptest="${esc(x.id)}">${placed?'Replacer sur le plan':'Tester sur le plan'}</button><button data-arf="shop:${esc(x.id)}">Voir en RA</button>`:''}${/^https:\/\//.test(x.url||'')?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Ouvrir le lien</a>`:''}<a class="btn ghost" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener">Chercher le prix</a></div></div>`}).join('')||'<p class="small">Liste vide pour l\'instant.</p>'}
-  <div class="bar"><button class="pri" data-addshop>＋ Ajouter un article</button></div>
+  <div class="bar"><button class="pri" data-addshop>＋ Ajouter un article</button><button data-dossier>Dossier projet (PDF)</button></div>
   <label class="f" style="margin-top:14px">Coller la liste donnée par Gemini (une ligne par article, avec dimensions et prix)<textarea id="shopPaste" placeholder="- Tapis en laine 160 x 230 cm : 180 €&#10;- Lampe de chevet céramique : 45 €"></textarea></label><button data-shopparse>Ajouter ces articles</button>`;
   renderShopTotals()}
 function parseShop(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>/\d\s*€|€\s*\d|\d+\s*eur/i.test(l)).map(l=>{const pm=[...l.matchAll(/(\d[\d\s .]*(?:,\d+)?)\s*(?:€|eur)/gi)].pop(),price=pm?Math.round(parseFloat(pm[1].replace(/[\s .]/g,'').replace(',','.'))):'',dm=l.match(/(\d{2,3})\s*[x×]\s*(\d{2,3})(?:\s*[x×]\s*(\d{2,3}))?/);let name=l.replace(/^[\s\-*•\d.)]+/,'').split(/\s[:–—-]\s|:|\(|\d{2,3}\s*[x×]/)[0].replace(/\*\*/g,'').trim().slice(0,70);return{id:uid(),name:name||'Article',w:dm?+dm[1]:'',d:dm?+dm[2]:'',h:dm&&dm[3]?+dm[3]:'',price,qty:1,url:'',bought:false}})}
@@ -781,6 +781,79 @@ async function offerExport(kind){toast('Préparation du fichier…');let blob;tr
   modal(`<h3>${kind==='pdf'?'PDF du plan coté':S.view==='apt'?'Image du plan de l\'appartement':'Image du plan coté'}</h3>${kind==='pdf'?`<p>A4 paysage, plan à l'échelle avec barre de 1 m pour vérifier l'impression, et la liste des cotes.</p>`:`<img src="${url}" alt="Plan coté exporté"><p class="small">Appui long sur l'image pour l'enregistrer.</p>`}
   <div class="bar">${canShareFiles()?'<button class="pri" data-expshare>Partager / enregistrer</button>':''}<button data-expsave>Télécharger</button>${kind==='pdf'?`<a class="btn" href="${url}" target="_blank" rel="noopener">Ouvrir</a>`:''}<button data-close>Fermer</button></div><p class="note">Dans l'aperçu claude.ai, les téléchargements sont bloqués : utilise l'app installée depuis GitHub Pages.</p>`)}
 
+/* ---------- Dossier projet en PDF : plan, rendus, goûts et palette, liste de courses ----------
+   PDF multi-pages écrit dans le téléphone (polices standard du lecteur, images en JPEG) :
+   aucun service extérieur, rien ne quitte l'appareil tant qu'on ne partage pas le fichier. */
+const HWD={' ':278,',':278,'.':278,';':278,':':278,'-':333,'(':333,')':333,'/':278,"'":191,'’':222,'%':889,'€':556,'×':584,'·':278,'«':556,'»':556,'m':833,'w':722,'W':944,'M':833,'i':222,'l':222,'j':222,'f':278,'t':278,'r':333,'I':278,'J':500};
+function tw(t,sz,b){let w=0;for(const ch of String(t))w+=HWD[ch]??(/[0-9]/.test(ch)?556:/[A-ZÀ-Ý]/.test(ch)?(b?722:667):(b?590:540));return w*sz/1000}
+function wrapW(t,w,sz,b){const out=[];String(t).split('\n').forEach(par=>{let cur='';par.split(' ').forEach(wd=>{const nx=cur?cur+' '+wd:wd;if(cur&&tw(nx,sz,b)>w){out.push(cur);cur=wd}else cur=nx});out.push(cur)});return out}
+const pdfRGB=h=>{const v=String(h||'#000').replace('#','');return[0,2,4].map(i=>(parseInt(v.slice(i,i+2),16)||0)/255).map(x=>x.toFixed(3)).join(' ')};
+async function jpgOf(src,max){const img=src instanceof Blob?await blobImg(src):src,W0=img.naturalWidth||img.width,H0=img.naturalHeight||img.height,k=Math.min(1,max/Math.max(W0,H0)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(W0*k));c.height=Math.max(1,Math.round(H0*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  const b=await new Promise(res=>c.toBlob(res,'image/jpeg',.85));return{jpg:new Uint8Array(await b.arrayBuffer()),w:c.width,h:c.height}}
+function pdfDoc(W,H,pages,imgs){const lat=s=>{const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&255;return u};const parts=[],offs=[];let len=0;const add=u=>{parts.push(u);len+=u.length};
+  add(lat('%PDF-1.4\n%âãÏÓ\n'));const obj=(n,body)=>{offs[n]=len;(Array.isArray(body)?body:[`${n} 0 obj\n${body}\nendobj\n`]).forEach(b=>add(typeof b==='string'?lat(b):b))};
+  const I0=5,P0=I0+imgs.length,N=P0+pages.length*2,xo=imgs.map((m,i)=>`/Im${i} ${I0+i} 0 R`).join(' ');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,`<< /Type /Pages /Kids [${pages.map((p,i)=>`${P0+i*2} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  obj(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');obj(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  imgs.forEach((m,i)=>obj(I0+i,[`${I0+i} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${m.w} /Height ${m.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${m.jpg.length} >>\nstream\n`,m.jpg,'\nendstream\nendobj\n']));
+  pages.forEach((p,i)=>{const n=P0+i*2,cb=lat(p);obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo?` /XObject << ${xo} >>`:''} >> /Contents ${n+1} 0 R >>`);obj(n+1,[`${n+1} 0 obj\n<< /Length ${cb.length} >>\nstream\n`,cb,'\nendstream\nendobj\n'])});
+  const xr=len;let x=`xref\n0 ${N}\n0000000000 65535 f \n`;for(let i=1;i<N;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';x+=`trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF\n`;add(lat(x));return new Blob(parts,{type:'application/pdf'})}
+async function exportDossier(){const r=room(),P=S.profile,IT=r.items.filter(i=>!i.test),G=legend(r),PW=595,PGH=842,M=40,CW=PW-2*M,mm=72/25.4,INK='0.122 0.165 0.180',MUT='0.373 0.416 0.424';
+  const pages=[],imgs=[];let T=null,y=0;
+  const np=()=>{T=[];pages.push(T);y=PGH-M};
+  const txt=(x,yy,sz,t,b,col)=>T.push(`${col||INK} rg BT /${b?'F2':'F1'} ${sz} Tf ${x.toFixed(1)} ${yy.toFixed(1)} Td (${pdfStr(t)}) Tj ET`);
+  const need=h=>{if(y-h<M+24)np()};
+  const h1=t=>{need(60);txt(M,y-18,18,t,1);y-=28;T.push(`0.80 0.77 0.70 RG 0.8 w ${M} ${y.toFixed(1)} m ${PW-M} ${y.toFixed(1)} l S`);y-=16};
+  const h2=t=>{need(34);txt(M,y-11,11.5,t,1);y-=19};
+  const para=(t,sz=9.5,ind=0,col)=>wrapW(t,CW-ind,sz).forEach(l=>{need(sz+4);txt(M+ind,y-sz,sz,l,0,col);y-=sz+3.5});
+  const img=(m,x,yTop,w,h)=>{imgs.push(m);T.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(yTop-h).toFixed(2)} cm /Im${imgs.length-1} Do Q`)};
+  const rgt=(x,yy,sz,t,b,col)=>txt(x-tw(t,sz,b),yy,sz,t,b,col);
+  const eur=n=>`${fmt(n)} €`,date=new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+
+  /* 1. Couverture et plan à l'échelle */
+  np();txt(M,y-22,24,G.title,1);y-=40;txt(M,y,10,`${G.sub} · dossier du ${date}`,0,MUT);y-=26;
+  const vb=planBox(r,IT),aH=380,s=[20,25,50,75,100,150,200,300].find(k=>vb.vw*10/k*mm<=CW&&vb.vh*10/k*mm<=aH)||300,iw=vb.vw*10/s*mm,ih=vb.vh*10/s*mm;
+  h2(`Plan coté · échelle 1:${s}`);
+  const pl=await jpgOf(await svgImg(planSVG(r,{px:Math.round(iw/72*200),items:IT})),2400);img(pl,M+(CW-iw)/2,y,iw,ih);y-=ih+12;
+  const bar=100*10/s*mm;T.push(`${INK} RG 1.2 w ${M} ${y} m ${(M+bar).toFixed(2)} ${y} l S ${M} ${y-4} m ${M} ${y+4} l S ${(M+bar).toFixed(2)} ${y-4} m ${(M+bar).toFixed(2)} ${y+4} l S`);txt(M+bar+6,y-3,8,'1 m (imprimer à 100 %, sans ajustement)',0,MUT);y-=22;
+  G.lines.forEach(([h,a])=>{if(!a.length)return;h2(h);a.forEach(t=>para(t,9,8))});
+
+  /* 2. Rendus */
+  const rend=[...PH.values()].filter(p=>kind(p)==='render'&&p.room===r.id).sort((a,b)=>(b.fav-a.fav)||(b.date-a.date)),cells=[];
+  const ph=r.photo&&PH.get(r.photo);if(ph)cells.push({b:ph.blob,c:'Photo actuelle'});
+  rend.slice(0,ph?5:6).forEach(p=>{const sc=r.scens.find(x=>x.id===p.scen);cells.push({b:p.blob,c:`${p.fav?'Favori · ':''}${p.ai?'Rendu IA':'Essai'} du ${new Date(p.date).toLocaleDateString('fr-FR')}${sc&&r.scens.length>1?` · ${sc.name}`:''}`})});
+  np();h1('Rendus');
+  if(!cells.length)para('Aucun rendu pour cette pièce pour l\'instant : ajoute une photo et des rendus dans l\'onglet Rendu.',10,0,MUT);
+  else{const gw=(CW-14)/2;let col=0,rowH=0;for(const c of cells){let m;try{m=await jpgOf(c.b,1400)}catch(e){continue}const w=gw,h=Math.min(gw*m.h/m.w,230);if(col===0)need(h+22);const fw=h*m.w/m.h,x=M+col*(gw+14)+(gw-fw)/2;img(m,x,y,fw,h);txt(M+col*(gw+14),y-h-11,8.5,c.c,0,MUT);rowH=Math.max(rowH,h+24);col++;if(col===2){col=0;y-=rowH;rowH=0}}if(col)y-=rowH}
+  if(rend.length>cells.length-(ph?1:0))para(`${rend.length-(cells.length-(ph?1:0))} autre(s) rendu(s) dans l'app, non repris ici (les favoris passent en premier).`,8.5,0,MUT);
+
+  /* 3. Goûts et palette */
+  np();h1('Goûts et palette');
+  const kv=(k,v)=>{if(!v)return;need(14);txt(M,y-9.5,9.5,k,1);const lines=wrapW(v,CW-130,9.5);lines.forEach((l,i)=>{if(i)need(13);txt(M+130,y-9.5,9.5,l);y-=13});y-=2};
+  kv('Styles aimés',P.liked.join(', '));kv('Styles à éviter',P.disliked.join(', '));kv('Matières',P.mats.join(', '));kv('Lumière',P.light);kv('Ampleur',LEVEL[+P.level]||'');kv('Couleurs à éviter',P.avoid);kv('Envies et contraintes',P.notes);kv('Consignes pièce',r.extra);
+  if(P.palette.length){y-=6;h2('Palette');const n=P.palette.length,per=Math.min(6,n),sw=(CW-(per-1)*10)/per;P.palette.forEach((c,i)=>{const col=i%per;if(col===0){if(i)y-=82;need(80)}const x=M+col*(sw+10);T.push(`${pdfRGB(c)} rg 0.75 0.72 0.66 RG 0.6 w ${x.toFixed(1)} ${(y-50).toFixed(1)} ${sw.toFixed(1)} 50 re B`);txt(x,y-62,8.5,cname(c),1);txt(x,y-73,8,c.toUpperCase(),0,MUT)});y-=86}
+
+  /* 4. Liste de courses et budget */
+  np();h1('Liste de courses et budget');const list=r.shop||[],{t,b}=shopTot(r),B=+P.budget||0;
+  if(!list.length)para('Liste vide pour l\'instant (onglet Courses).',10,0,MUT);
+  else{const cx=[M,M+225,M+320,M+352,M+418,CW+M],hd=()=>{need(36);T.push(`0.94 0.92 0.88 rg ${M} ${(y-18).toFixed(1)} ${CW} 18 re f`);[['Article',0],['Dimensions (cm)',1]].forEach(([h,i])=>txt(cx[i]+4,y-12.5,8.5,h,1));rgt(cx[3]-4,y-12.5,8.5,'Qté',1);rgt(cx[4]-4,y-12.5,8.5,'Prix',1);rgt(cx[5]-46,y-12.5,8.5,'Total',1);rgt(cx[5]-4,y-12.5,8.5,'Acheté',1);y-=22};hd();
+    list.forEach(x=>{const nm=wrapW(x.name||'Article',cx[1]-cx[0]-8,9.5),dom=/^https:\/\//.test(x.url||'')?(()=>{try{return new URL(x.url).hostname.replace(/^www\./,'')}catch(e){return''}})():'',rh=nm.length*12.5+(dom?10:0)+6;if(y-rh<M+24){np();hd()}
+      nm.forEach((l,i)=>txt(cx[0]+4,y-10-i*12.5,9.5,l,0));if(dom)txt(cx[0]+4,y-10-nm.length*12.5+1,7.5,dom,0,MUT);
+      const dims=+x.w&&+x.d?`${fmt(x.w)} × ${fmt(x.d)}${+x.h?` × ${fmt(x.h)}`:''}`:'–',q=+x.qty||1,p=+x.price||0;txt(cx[1]+4,y-10,9.5,dims);rgt(cx[3]-4,y-10,9.5,String(q));rgt(cx[4]-4,y-10,9.5,p?eur(p):'–');rgt(cx[5]-46,y-10,9.5,p?eur(p*q):'–',1);rgt(cx[5]-4,y-10,9.5,x.bought?'oui':'',0,'0.180 0.490 0.322');
+      y-=rh;T.push(`0.88 0.86 0.81 RG 0.4 w ${M} ${y.toFixed(1)} m ${PW-M} ${y.toFixed(1)} l S`);y-=2});
+    y-=14;need(120);const over=B&&t>B,row=(k,v,bo,col)=>{txt(M+250,y-10,10,k,bo,col);rgt(PW-M,y-10,10,v,bo,col);y-=16};
+    row('Total prévu',eur(t),1);row('Déjà acheté',eur(b),0,'0.180 0.490 0.322');row('Reste à acheter',eur(t-b));if(B){row('Budget de la pièce',eur(B));row(over?'Dépassement':'Marge restante',eur(Math.abs(B-t)),1,over?'0.722 0.290 0.157':'0.180 0.490 0.322')}
+    if(B){y-=8;const bw=CW-250,mx=Math.max(B,t),wb=bw*b/mx,wt=bw*(t-b)/mx,x0=M+250;T.push(`0.92 0.90 0.86 rg ${x0} ${(y-8).toFixed(1)} ${bw.toFixed(1)} 8 re f 0.180 0.490 0.322 rg ${x0} ${(y-8).toFixed(1)} ${wb.toFixed(1)} 8 re f ${over?'0.722 0.290 0.157':'0.247 0.416 0.565'} rg ${(x0+wb).toFixed(1)} ${(y-8).toFixed(1)} ${wt.toFixed(1)} 8 re f`);if(over){const xb=x0+bw*B/mx;T.push(`${INK} RG 1 w ${xb.toFixed(1)} ${(y-11).toFixed(1)} m ${xb.toFixed(1)} ${(y+3).toFixed(1)} l S`)}y-=16;para(over?'Vert : déjà acheté. Rouge : reste à acheter. Le trait marque le budget.':'Vert : déjà acheté. Bleu : reste à acheter. Gris : marge.',8,250,MUT)}}
+  const sc=r.scens.find(x=>x.id===r.scen),C=sc&&scenCost(r,sc.items);
+  if(C&&C.L.length){y-=10;h2(`Coût de l'agencement${r.scens.length>1?` « ${sc.name} »`:''}`);C.L.forEach(l=>{need(13);txt(M+8,y-9.5,9.5,l.n);rgt(PW-M,y-9.5,9.5,l.p==null?l.why:eur(l.p),0,l.p==null?MUT:null);y-=13});if(C.keep)para(`${C.keep} meuble(s) existant(s) gardé(s), sans coût.`,8.5,8,MUT)}
+
+  pages.forEach((p,i)=>{T=p;txt(M,M-16,7.5,`Atelier déco · ${G.title} · ${date}`,0,MUT);rgt(PW-M,M-16,7.5,`${i+1} / ${pages.length}`,0,MUT)});
+  return pdfDoc(PW,PGH,pages.map(p=>p.join('\n')),imgs)}
+async function offerDossier(){toast('Préparation du dossier PDF…');let blob;try{blob=await exportDossier()}catch(e){console.error(e);return toast('Le dossier PDF n\'a pas pu être créé.')}
+  const r=room(),name=`dossier-${slug(r.name)}.pdf`,url=URL.createObjectURL(blob);EXP={blob,name};
+  modal(`<h3>Dossier du projet (PDF)</h3><p>A4, ${fmt(blob.size/1024)} Ko : plan coté à l'échelle, rendus (favoris en premier), goûts et palette, liste de courses avec le budget. Fait dans le téléphone, sans service extérieur.</p>
+  <div class="bar">${canShareFiles()?'<button class="pri" data-expshare>Partager / enregistrer</button>':''}<button data-expsave>Télécharger</button><a class="btn" href="${url}" target="_blank" rel="noopener">Ouvrir / imprimer</a><button data-close>Fermer</button></div><p class="note">Dans l'aperçu claude.ai, les téléchargements sont bloqués : utilise l'app installée depuis GitHub Pages.</p>`)}
+
 /* ---------- Ensoleillement, prises, chauffage ---------- */
 const DIRS=['nord','nord-est','est','sud-est','sud','sud-ouest','ouest','nord-ouest'];
 const dirArt=d=>/^[eo]/.test(d)?`à l'${d}`:`au ${d}`,dirLe=d=>/^[eo]/.test(d)?`l'${d}`:`le ${d}`;
@@ -868,6 +941,7 @@ function extraClick2(b,d,r,P){
   if('arend' in d){if(AR)AR.session.end();return true}
   if('exppng' in d){offerExport('png');return true}
   if('exppdf' in d){offerExport('pdf');return true}
+  if('dossier' in d){offerDossier();return true}
   if('expshare' in d&&EXP){navigator.share({files:[new File([EXP.blob],EXP.name,{type:EXP.blob.type})],title:EXP.name}).catch(()=>{});return true}
   if('expsave' in d&&EXP){try{const a=document.createElement('a');a.href=URL.createObjectURL(EXP.blob);a.download=EXP.name;document.body.appendChild(a);a.click();a.remove()}catch(e){}return true}
   if('move' in d&&b.tagName==='BUTTON'){openMove();return true}
