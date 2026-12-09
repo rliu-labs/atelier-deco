@@ -68,6 +68,8 @@ input[type=color]{width:44px;height:44px;padding:2px;border-radius:10px}
 .sheet{background:#fbfaf6;border-radius:12px;border:1px solid var(--line);position:relative;overflow:hidden;touch-action:none}
 .sheet svg{display:block;width:100%;height:auto;max-height:62vh;margin:0 auto}
 #aptBox [data-room]:active{cursor:grabbing}
+.undoBar{display:flex;gap:4px;margin-left:auto}.undoBar button{min-width:40px;padding:0;font-size:20px}
+#planBox [data-item].dragging{cursor:grabbing;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}#planBox [data-item].dragging rect{fill-opacity:.75}
 #three{height:min(62vh,520px);position:relative}
 #three canvas{display:block;width:100%;height:100%}
 .sunbar{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
@@ -108,15 +110,22 @@ nav button.on{color:var(--acc)}
 .cost{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px}
 #modal img{width:100%;border-radius:8px;margin:8px 0}
 .steps{margin:0;padding-left:22px}.steps li{margin:0 0 6px}
+.qzopts{display:grid;gap:8px}.qzo{justify-content:flex-start;text-align:left;font-weight:400;gap:12px;padding:12px 14px}.qzo b{display:block;font-weight:600}.qzo small{display:block;color:var(--mut);font-size:13px}.qzo.on{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}.qzpal{display:flex;flex:none}.qzpal i{width:18px;height:34px;display:block}.qzpal i:first-child{border-radius:6px 0 0 6px}.qzpal i:last-child{border-radius:0 6px 6px 0}.qzdot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--line);vertical-align:-1px;margin-right:6px}.qzlater{opacity:.65}
 .note{font-size:12px;color:var(--mut);margin-top:6px}
 .iss{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;font-weight:500;font-size:14px;justify-content:flex-start;margin:6px 0 0;border:0;padding:10px 12px}
 .iss.e{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .iss.w{background:color-mix(in srgb,#c98a12 16%,transparent);color:light-dark(#8a5a00,#f2c46b)}
 .iss b{flex:none;font-size:12px;border-radius:6px;padding:1px 7px;background:currentColor}.iss b span{color:var(--card)}
-.ba{position:relative;width:100%;overflow:hidden;border-radius:10px;touch-action:none;background:#000}
-.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;margin:0;border-radius:0}
-.ba .lab{position:absolute;top:8px;font-size:12px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:2px 8px}
-.ba .hd{position:absolute;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
+.ba{--ar:4/3;position:relative;aspect-ratio:var(--ar);width:min(100%,calc(62vh * var(--ar)));margin:0 auto;overflow:hidden;border-radius:10px;touch-action:pan-y;background:#000;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;margin:0;border-radius:0;-webkit-user-drag:none}
+#modal .ba img{margin:0;border-radius:0}
+.ba .ba3{position:absolute;inset:0;display:grid;place-items:center;background:#2c393e;color:#f3f1ea;font-size:14px;padding:16px;text-align:center}
+.ba .lab{position:absolute;top:8px;font-size:12px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:2px 8px;pointer-events:none;transition:opacity .15s}
+.ba .hd{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
+.ba .hd i{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:#fff;color:#1f2a2e;font-style:normal;font-size:11px;letter-spacing:-1px;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+#modal.bafs{padding:0;background:#0d1112}
+#modalBody.bafs{max-width:none;min-height:100%;margin:0;border-radius:0;border:0}
+#modalBody.bafs .ba{width:min(100%,calc((100dvh - 250px) * var(--ar)))}
 input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:transparent;accent-color:var(--acc)}
 .masonry{columns:2 150px;column-gap:10px}.masonry .ph{break-inside:avoid;margin:0 0 10px}.masonry .ph img{aspect-ratio:auto}
 .meter{height:14px;border-radius:7px;background:var(--line);overflow:hidden;display:flex}.meter i{display:block;height:100%}
@@ -181,7 +190,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
   <div class="card">
     <div class="head">
       <div><h2 id="roomTitle">Pièce</h2><div class="small" id="roomSum"></div></div>
-      <div class="seg" role="group" aria-label="Vue"><button data-view="2d" class="on">Plan 2D</button><button data-view="3d">3D</button><button data-view="apt">Appartement</button></div>
+      <div class="seg" role="group" aria-label="Vue"><button data-view="2d" class="on">Plan 2D</button><button data-view="3d">3D</button><button data-view="apt">Appartement</button></div><div class="undoBar" role="group" aria-label="Historique des modifications"><button id="undoBtn" disabled aria-label="Annuler" title="Annuler (Ctrl+Z)">↶</button><button id="redoBtn" disabled aria-label="Rétablir" title="Rétablir (Ctrl+Y)">↷</button></div>
     </div>
     <div class="sheet" id="sheet"><div id="planBox"></div><div id="three" hidden></div><div id="aptBox" hidden></div></div>
     <div id="sunBar" class="sunbar" hidden></div>
@@ -189,7 +198,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
     <div id="paintCard" hidden></div>
     <div id="selBar" class="bar"></div>
     <div id="checks"></div>
-    <div class="bar"><button data-exppng>Exporter en image</button><button data-exppdf>PDF à l'échelle</button></div>
+    <div class="bar"><button data-exppng>Exporter en image</button><button data-exppdf>PDF à l'échelle</button><button data-dossier>Dossier projet (PDF)</button></div>
   </div>
   <div class="card" id="aptCard" hidden></div>
   <div class="card" id="scenCard"></div>
@@ -202,6 +211,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </section>
 
 <section data-tab="gouts">
+  <div class="card" id="quizCard"></div>
   <div class="card" id="styleCard"></div>
   <div class="card" id="colorCard"></div>
   <div class="card" id="boardCard"></div>
@@ -230,6 +240,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 
 <section data-tab="courses">
   <div class="card" id="shopCard"></div>
+  <div class="card" id="chantierCard"></div>
 </section>
 
 <section data-tab="donnees">
