@@ -292,6 +292,94 @@ function renderBudget(){const P=S.profile;
   <div class="chips" style="margin-bottom:12px">${[300,800,1500,3000,6000].map(b=>`<button class="chip ${+P.budget===b?'on':''}" data-budget="${b}">${fmt(b)} €</button>`).join('')}</div>
   <label class="f">Ampleur du changement<select data-b="profile.level" data-n>${LEVEL.map((l,i)=>`<option value="${i}"${+P.level===i?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
   <label class="f">Tes envies et contraintes, en vrac<textarea data-b="profile.notes" placeholder="ex. j'ai un chat, je travaille parfois dans la chambre…">${esc(P.notes)}</textarea></label>`}
+/* ---------- Assistant de style : 4 questions → suggestions précises, sans IA ----------
+   Règles simples et lisibles : l'ambiance donne styles, matières et finitions, les couleurs
+   donnent palette et peintures, l'usage ajoute des meubles, le budget choisit la gamme. */
+const QZ_AMB={cocon:{t:'Cocon apaisant',d:'doux, enveloppant, pour bien dormir',styles:['Contemporain chaleureux','Japandi'],mats:['Lin','Laine / bouclette','Bois clair'],light:3,bois:'chêne clair',tissu:'lin lavé',lampe:'lampe à abat-jour en lin',tapis:'tapis épais à poils mi-longs'},
+  nature:{t:'Nature et lumière',d:'clair, frais, des plantes',styles:['Scandinave','Méditerranéen'],mats:['Bois clair','Rotin / cannage','Coton','Céramique'],light:2,bois:'pin ou chêne clair',tissu:'coton et lin',lampe:'lampe en rotin',tapis:'tapis en jute ou laine naturelle'},
+  zen:{t:'Épuré et zen',d:'peu d\'objets, lignes simples',styles:['Japandi','Minimaliste','Wabi-sabi'],mats:['Bois clair','Lin','Céramique','Travertin'],light:0,bois:'frêne clair',tissu:'lin naturel',lampe:'lampe en papier façon washi',tapis:'tapis tissé plat ton sur ton'},
+  chic:{t:'Chic et feutré',d:'velours, laiton, lumière tamisée',styles:['Art déco','Classique chic'],mats:['Velours','Laiton','Marbre','Bois foncé'],light:3,bois:'noyer',tissu:'velours',lampe:'lampe globe en opaline et laiton',tapis:'tapis à motifs géométriques'},
+  vintage:{t:'Vintage chaleureux',d:'bois foncé, formes années 60',styles:['Mid-century','Éclectique'],mats:['Bois foncé','Velours','Rotin / cannage'],light:0,bois:'teck ou noyer',tissu:'velours côtelé',lampe:'lampe champignon',tapis:'tapis berbère'},
+  boheme:{t:'Bohème voyageur',d:'textiles, motifs, objets chinés',styles:['Bohème','Éclectique'],mats:['Rotin / cannage','Coton','Laine / bouclette','Céramique'],light:0,bois:'manguier',tissu:'coton tissé',lampe:'lampe en rotin tressé',tapis:'kilim ou tapis berbère'}};
+const QZ_COL={neutres:{t:'Neutres chauds',pal:['#efe8dc','#d8c8ac','#8b7d6b','#3e3a35'],mur:'#e9dfcf',acc:'#b9a588',avoid:'gris froid, blanc bleuté'},
+  blancs:{t:'Blancs et bois clair',pal:['#f5f5f2','#e6ddd0','#c9b79c','#2f3437'],mur:'#f3efe6',acc:'#d9d4cc',avoid:'blanc pur très froid'},
+  verts:{t:'Verts naturels',pal:['#f2efe6','#a3b1a0','#6b7041','#3e3a35'],mur:'#f2efe6',acc:'#a3b1a0',avoid:'vert pomme, couleurs fluo'},
+  bleus:{t:'Bleus profonds',pal:['#eef0f2','#9bb0c4','#2c4a6b','#c69c6d'],mur:'#eef0f2',acc:'#2c4a6b',avoid:'rouge vif, orange'},
+  terre:{t:'Terracotta et ocres',pal:['#f2e3d0','#c9714a','#c89b3c','#5a3a2a'],mur:'#f2e3d0',acc:'#c9714a',avoid:'gris froid, bleu électrique'},
+  contraste:{t:'Noir et blanc',pal:['#ffffff','#d8d8d8','#222222','#b08d57'],mur:'#f5f4f0',acc:'#222222',avoid:'couleurs pastel'}};
+const QZ_USE={dormir:'Surtout dormir',travail:'Travailler',lecture:'Lire, se poser',rangement:'Beaucoup ranger',sport:'Yoga, sport',partage:'Chambre à deux',animaux:'Un animal'};
+const QZ_BUD=[[500,'Moins de 500 €'],[1500,'500 à 1 500 €'],[3000,'1 500 à 3 000 €'],[6000,'Plus de 3 000 €']];
+const QZ_Q=[['amb','Quelle ambiance veux-tu ressentir en entrant ?'],['col','Quelles couleurs t\'attirent ?'],['use','À quoi sert la chambre ? (plusieurs choix)'],['bud','Quel budget pour la refaire ?']];
+const QZ_TIER=['entrée de gamme','milieu de gamme','haut de gamme'];
+function quiz(){const P=S.profile;if(!obj(P.quiz))P.quiz={};const q=P.quiz;
+  if(!QZ_AMB[q.amb])q.amb='';if(!QZ_COL[q.col])q.col='';q.usages=arr(q.usages).filter(u=>QZ_USE[u]);if(!QZ_BUD.some(b=>b[0]===+q.bud))q.bud='';
+  q.step=Math.min(4,Math.max(0,Math.round(+q.step||0)));return q}
+const qzHas=(...k)=>S.inv.find(v=>k.some(w=>`${v.name} ${v.cat||''}`.toLowerCase().includes(w)));
+function quizSuggest(){const q=quiz(),A=QZ_AMB[q.amb],C=QZ_COL[q.col],U=new Set(q.usages),r=room(),bud=+q.bud,small=roomArea(r)<10;
+  const bedIt=r.items.find(it=>/\blit\b/i.test(it.name)),bedInv=qzHas('lit'),bedW=+(bedIt||bedInv||{}).w||140,two=bedW>=140||U.has('partage');
+  const win=r.ops.find(o=>o.type==='fenetre'||o.type==='porte-fenetre'),H=+r.height||250,out=[];
+  // [priorité, nom, l, p, h, quantité, finition, prix unitaire par gamme, catégorie, pourquoi, mots déjà au catalogue]
+  const add=(pr,name,w,d,h,n,fin,px,cat,why,kw)=>{const own=kw&&qzHas(...kw);out.push({pr,name,w,d,h,n,fin,px,cat,why,own:own?own.name:''})};
+  add(1,small?'Tables de chevet murales':'Tables de chevet',small?40:45,small?25:35,small?15:55,two?2:1,`${A.bois}${small?', fixées au mur pour libérer le sol':''}`,[40,120,300],'chevet','Une à portée de main de chaque côté du lit',['chevet']);
+  add(2,'Lampes de chevet',25,25,45,two?2:1,`${A.lampe}, ampoule 2700 K`,[25,60,150],'luminaire','Lumière douce pour lire et s\'endormir',['lampe de chevet','liseuse']);
+  const[tw,td]=bedW<=140?[160,230]:bedW<=160?[200,290]:[240,340];
+  add(3,'Tapis sous le lit',tw,td,1,1,`${A.tapis}${U.has('animaux')?', poils ras faciles à aspirer':''}`,[80,220,600],'textile',`Dépasse de 50 cm environ de chaque côté d'un lit de ${fmt(bedW)} cm`,['tapis']);
+  const nCur=win?Math.max(2,Math.ceil((+win.width||120)*1.8/140)):2;
+  add(4,'Rideaux occultants',140,2,H-5,nCur,`${A.tissu} doublé, couleur ${cname(C.pal[1])}, du plafond au sol`,[25,60,140],'textile',win?`Pour la fenêtre de ${fmt(+win.width)} cm : ${nCur} panneaux de 140 cm, environ 2 fois sa largeur pour un beau drapé`:'Accrochés haut, ils agrandissent la pièce',['rideau','voilage']);
+  add(5,'Linge de lit',bedW<=140?240:260,bedW<=140?220:240,1,1,`${A.tissu}, ${cname(C.pal[0])} avec un plaid ${cname(C.pal[2])}`,[40,90,200],'textile',`Housse de couette pour lit de ${fmt(bedW)} cm`,['couette','linge']);
+  if(U.has('travail')){add(2,'Bureau',small?90:110,small?45:55,75,1,`${A.bois}, pieds fins`,[80,250,600],'bureau','Prévois 70 cm derrière pour reculer la chaise, idéalement lumière de côté',['bureau']);
+    add(3,'Chaise de bureau',50,52,80,1,`${A.mats.includes('Velours')?'velours':A.tissu}, sans roulettes pour rester discrète`,[40,120,300],'assise','Assise réglable si tu y passes plus de 2 h par jour',['chaise']);
+    add(6,'Lampe de bureau',20,20,45,1,'métal, bras orientable, 4000 K',[20,60,150],'luminaire','Lumière plus neutre pour la concentration',['lampe de bureau'])}
+  if(U.has('lecture')){add(4,'Fauteuil de lecture',small?65:75,small?70:80,85,1,`${A.mats.includes('Velours')?'velours':A.tissu}, dossier haut`,[120,350,900],'assise','Dans un coin près de la fenêtre',['fauteuil']);
+    add(6,'Lampadaire liseuse',30,30,150,1,'tête orientable, 2700 K',[40,120,350],'luminaire','Éclaire le livre sans éblouir',['lampadaire'])}
+  if(U.has('rangement')){add(2,small?'Penderie étroite':'Armoire',small?80:100,small?45:58,small?190:200,1,`${A.bois}, portes ${small?'coulissantes':'battantes'}`,[180,550,1400],'rangement',small?'Portes coulissantes : pas de dégagement à prévoir':'Prévois 60 cm devant pour ouvrir les portes',['armoire','penderie','dressing']);
+    add(5,'Banc-coffre de bout de lit',Math.min(120,bedW-20),40,45,1,`${A.bois}, assise rembourrée`,[70,180,450],'rangement','Range le linge et sert à s\'asseoir pour s\'habiller',['banc','coffre'])}
+  if(U.has('sport'))add(6,'Tapis de yoga et panier',183,61,1,1,`liège ou caoutchouc naturel, panier en ${A.mats.includes('Rotin / cannage')?'rotin':'coton'}`,[20,45,100],'sport','Garde une zone libre de 200 × 100 cm au sol',['yoga']);
+  add(7,'Plantes faciles',30,30,90,U.has('animaux')?1:2,`${U.has('animaux')?'non toxique pour les animaux (calathea, kentia)':'pothos, sansevieria'}, cache-pot ${A.mats.includes('Céramique')?'céramique':'en fibre naturelle'}`,[20,50,120],'deco','Peu de lumière et d\'arrosage suffisent',['plante']);
+  out.sort((a,b)=>a.pr-b.pr);
+  const buy=out.filter(x=>!x.own),cost=t=>buy.reduce((s,x)=>s+x.px[t]*x.n,0);let tier=0;for(let t=2;t>=0;t--)if(cost(t)<=bud){tier=t;break}
+  let run=0;buy.forEach(x=>{x.price=x.px[tier]*x.n;run+=x.price;x.later=run>bud});
+  let accWall=null;if(bedIt){const nw=nearWall(r,bedIt);if(nw&&nw.d<=30)accWall=nw.i}
+  return{q,A,C,U,items:out,tier,total:buy.filter(x=>!x.later).reduce((s,x)=>s+x.price,0),bud,accWall,mats:A.mats.filter(m=>!(U.has('animaux')&&m==='Laine / bouclette'))}}
+function renderQuiz(){const el=$('#quizCard');if(!el||!S)return;const q=quiz();
+  if(q.step<4){const[k,t]=QZ_Q[q.step],opts=k==='amb'?Object.entries(QZ_AMB).map(([v,a])=>[v,a.t,a.d]):k==='col'?Object.entries(QZ_COL).map(([v,c])=>[v,c.t,'',c.pal]):k==='use'?Object.entries(QZ_USE).map(([v,t])=>[v,t]):QZ_BUD.map(([v,t])=>[String(v),t]);
+    const on=v=>k==='use'?q.usages.includes(v):String(q[k])===v;
+    el.innerHTML=`<h2>Assistant de style</h2><p class="lead">4 questions, puis des meubles et des couleurs précis pour ta chambre, calculés ici, sans IA.</p>
+    <p class="small" style="margin:0 0 6px">Question ${q.step+1} sur 4</p><h3 style="margin-top:0">${esc(t)}</h3>
+    <div class="qzopts">${opts.map(([v,t,dd,pal])=>`<button class="qzo ${on(v)?'on':''}" data-qz="pick" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on(v)}">${pal?`<span class="qzpal">${pal.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`:''}<span><b>${esc(t)}</b>${dd?`<small>${esc(dd)}</small>`:''}</span></button>`).join('')}</div>
+    <div class="bar">${q.step?'<button data-qz="prev">Précédent</button>':''}${k==='use'?`<button class="pri" data-qz="next"${q.usages.length?'':' disabled'}>Suivant</button>`:''}</div>`;return}
+  const s=quizSuggest(),A=s.A,C=s.C,P=S.profile,r=room();
+  const inCat=x=>S.inv.some(v=>v.name===x.name&&(v.status||'garder')!=='garder');
+  el.innerHTML=`<h2>Assistant de style</h2><p class="lead">${esc(A.t)} · ${esc(C.t)} · ${esc(s.q.usages.map(u=>QZ_USE[u].toLowerCase()).join(', '))} · ${fmt(s.bud)} € max.</p>
+  <h3>Styles et matières</h3><div class="chips">${A.styles.map(x=>`<span class="chip on">${esc(x)}</span>`).join('')}${s.mats.map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>
+  <h3 style="margin-top:16px">Couleurs</h3><div class="chips" style="align-items:center">${C.pal.map(c=>`<span class="sw" style="background:${c}" title="${esc(cname(c))}"></span>`).join('')}</div>
+  <p class="small">${C.pal.map(c=>esc(cname(c))).join(', ')}. À éviter : ${esc(C.avoid)}.</p>
+  <div class="item"><b>Peinture</b><p class="small" style="margin:4px 0 0"><span class="qzdot" style="background:${C.mur}"></span>Murs : ${esc(cname(C.mur))} (${C.mur}), finition mate.<br><span class="qzdot" style="background:${C.acc}"></span>Mur d'accent : ${esc(cname(C.acc))} (${C.acc}), ${s.accWall!=null?`le mur ${L(s.accWall)} derrière la tête de lit`:'le mur derrière la tête de lit'}.<br>Plafond blanc mat. Essaie-les sur ta photo ou en 3D avec le bouton Peindre.</p></div>
+  <h3 style="margin-top:16px">Meubles et déco, ${esc(QZ_TIER[s.tier])}</h3>
+  ${s.items.map((x,i)=>`<div class="item${x.later?' qzlater':''}"><div class="top"><strong style="flex:1">${esc(x.name)}${x.n>1?` × ${x.n}`:''}</strong>${x.own?'<span class="small">déjà au catalogue</span>':`<span class="small">≈ ${fmt(x.price)} €${x.later?' · plus tard':''}</span>`}</div>
+  <p class="small" style="margin:4px 0">${x.h>1&&x.d>2?`${fmt(x.w)} × ${fmt(x.d)} × ${fmt(x.h)} cm`:`${fmt(x.w)} × ${fmt(x.h>1?x.h:x.d)} cm`} · ${esc(x.fin)}</p><p class="small" style="margin:0">${x.own?`Tu as déjà « ${esc(x.own)} ».`:esc(x.why)}</p>
+  ${x.own?'':`<div class="bar" style="margin-top:8px"><button data-qz="cat" data-i="${i}"${inCat(x)?' disabled':''}>${inCat(x)?'Au catalogue ✓':'＋ Au catalogue'}</button></div>`}</div>`).join('')}
+  <div class="msg ${s.total<=s.bud?'k':'w'}">Total estimé : ${fmt(s.total)} € pour ${fmt(s.bud)} € de budget${s.items.some(x=>x.later)?'. Les articles « plus tard » dépassent le budget.':'.'} Prix indicatifs, à vérifier en magasin.</div>
+  <div class="bar"><button class="pri" data-qz="apply">Appliquer à ma fiche de goûts</button><button data-qz="allcat">Tout ajouter au catalogue</button><button class="ghost" data-qz="redo">Refaire le questionnaire</button></div>
+  <p class="note">« Appliquer » ajoute ces styles, matières et couleurs à ta fiche (annulable). Les meubles ajoutés au catalogue sont « à acheter » : tu peux ensuite les placer sur le plan pour vérifier qu'ils rentrent.</p>`}
+function quizToInv(x){if(x.own||S.inv.some(v=>v.name===x.name&&(v.status||'garder')!=='garder'))return 0;
+  S.inv.push({id:uid(),name:x.name,w:x.w,d:x.d,h:x.h,finish:x.fin+(x.n>1?` (× ${x.n})`:''),photo:null,status:'acheter',cat:x.cat,price:x.price,url:''});return 1}
+function quizClick(d){const q=quiz(),P=S.profile;
+  if(d.qz==='pick'){const k=d.k,v=d.v;if(k==='use'){q.usages=q.usages.includes(v)?q.usages.filter(x=>x!==v):[...q.usages,v]}else{q[k]=k==='bud'?+v:v;q.step++}save();renderQuiz();if(k!=='use')$('#quizCard').scrollIntoView({block:'nearest'});return}
+  if(d.qz==='prev'){q.step=Math.max(0,q.step-1);save();renderQuiz();return}
+  if(d.qz==='next'){if(q.usages.length){q.step++;save();renderQuiz()}return}
+  if(d.qz==='redo'){q.step=0;save();renderQuiz();$('#quizCard').scrollIntoView({block:'start'});return}
+  const s=quizSuggest();
+  if(d.qz==='cat'){const x=s.items[+d.i];if(x&&quizToInv(x)){save();renderQuiz();renderInv();toast(`${x.name} ajouté au catalogue, à acheter`)}return}
+  if(d.qz==='allcat'){const n=s.items.reduce((a,x)=>a+quizToInv(x),0);save();renderQuiz();renderInv();toast(n?`${n} article${n>1?'s':''} ajouté${n>1?'s':''} au catalogue`:'Tout est déjà au catalogue');return}
+  if(d.qz==='apply'){const old=JSON.parse(JSON.stringify(P));
+    s.A.styles.forEach(x=>{P.disliked=P.disliked.filter(y=>y!==x);if(!P.liked.includes(x))P.liked.push(x)});
+    s.mats.forEach(x=>{if(!P.mats.includes(x))P.mats.push(x)});P.palette=[...s.C.pal];
+    if(!P.avoid.includes(s.C.avoid))P.avoid=P.avoid?`${P.avoid}, ${s.C.avoid}`:s.C.avoid;
+    P.light=LIGHT[s.A.light];P.budget=s.bud;P.level=s.bud<=500?0:s.bud>=6000?2:1;
+    const line=`Usage de la chambre : ${s.q.usages.map(u=>QZ_USE[u].toLowerCase()).join(', ')}.`;P.notes=(P.notes||'').replace(/(^|\n)Usage de la chambre : [^\n]*/,'').trim();P.notes=P.notes?`${P.notes}\n${line}`:line;
+    const re=()=>{save();renderStyles();renderColors();renderBudget();renderRendu()};re();
+    toast('Fiche de goûts mise à jour',()=>{S.profile=old;re();renderQuiz()});return}}
 function renderPhotos(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
   $('#photoGrid').innerHTML=list.map(p=>`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?'<span class="tag">Pour le rendu</span>':''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?'Choisie':'Choisir'}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
 function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
@@ -368,7 +456,7 @@ function toast(m,undo){const t=$('#toast');t.querySelector('span').textContent=m
 $('#toast button').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('#toast').style.display='none'};
 function modal(h,wide){$('#modalBody').innerHTML=h;$('#modalBody').classList.toggle('wide',!!wide);$('#modal').style.display='block'}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))$('#modal').style.display='none'});
-function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderStyles();renderColors();renderBudget();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
+function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderQuiz();renderStyles();renderColors();renderBudget();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
 function go(t){S.tab=t;$$('section[data-tab]').forEach(s=>s.classList.toggle('on',s.dataset.tab===t));$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===t));if(t==='rendu'){renderRendu();renderGal()}if(t==='courses')renderShop();if(t==='donnees')renderData();if(t==='piece'&&S.view==='3d')show3D();scrollTo(0,0);save()}
 function find(path){const[k,id]=path.split('.');const r=room();if(k==='room')return r;if(k==='profile')return S.profile;if(k==='inv')return S.inv.find(v=>v.id===id);if(k==='op')return r.ops.find(o=>o.id===id);if(k==='item')return r.items.find(o=>o.id===id);if(k==='shop')return r.shop.find(o=>o.id===id);if(k==='scen')return r.scens.find(x=>x.id===r.scen);if(k==='fit')return S.fit}
 function setB(el){const path=el.dataset.b.split('.'),k=path[0];let obj=find(el.dataset.b),keys=path.slice(['room','profile','scen','fit'].includes(k)?1:2);if(!obj)return;
@@ -399,6 +487,7 @@ document.addEventListener('change',e=>{const el=e.target;
   if(el.id==='bkEvery'){const v=+el.value;BK.every=[0,3,7,14,30].includes(v)?v:7;kvSet('backup',BK);renderBKBanner();toast(BK.every?`Rappel tous les ${BK.every} jours si tu as fait des changements`:'Rappel désactivé');return}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-go]');if(!b)return;const d=b.dataset,r=room(),P=S.profile;
   if(d.go)return go(d.go);
+  if(d.qz){quizClick(d);return}
   if(d.view){S.view=d.view;$$('[data-view]').forEach(x=>x.classList.toggle('on',x===b));d.view==='3d'?show3D():d.view==='apt'?drawApt():show2D();save();return}
   if(d.style){const s=d.style;if(P.liked.includes(s)){P.liked=P.liked.filter(x=>x!==s);P.disliked.push(s)}else if(P.disliked.includes(s))P.disliked=P.disliked.filter(x=>x!==s);else P.liked.push(s);save();renderStyles();return}
   if(d.mat){P.mats=P.mats.includes(d.mat)?P.mats.filter(x=>x!==d.mat):[...P.mats,d.mat];save();renderStyles();return}
