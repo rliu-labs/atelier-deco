@@ -12,6 +12,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Scénarios** : plusieurs dispositions par pièce, comparées côte à côte (blocages, gênes, % de sol libre).
 - **Courses** : articles avec dimensions, prix cible, quantité, lien, coché « acheté », total face au budget ; collage direct de la liste donnée par Gemini ; test de chaque article sur le plan.
 - **Moodboard** par pièce, images jointes au partage Gemini ; **palette extraite** d'une photo d'inspiration.
+- **Rendus IA dans l'app** (optionnel, avec ta clé Gemini) : la photo choisie (ou la vue 3D), le prompt coté, les photos des meubles à garder et les inspirations partent directement à l'API Gemini ; 1 à 4 variantes (fidèle, audacieuse, épurée, chaleureuse) arrivent dans la galerie avec la liste d'achats et les prix estimés. Modèle au choix (Nano Banana 2.1 recommandé, environ 0,034 $ l'image en 1K), coût estimé avant l'envoi et cumul du mois.
 - **Rendus** : galerie des images reçues de Gemini, favoris, comparaison avant / après au curseur.
 - **Mesure en réalité augmentée** (WebXR / ARCore, Chrome Android, depuis l'adresse GitHub Pages) : deux points visés, la cote remplit le mur, la hauteur ou la diagonale ; repli sur la saisie manuelle si la RA est indisponible.
 - **Export du plan** : image PNG avec légende, ou PDF A4 paysage à l'échelle (1:20 à 1:300, barre de 1 m pour contrôler l'impression).
@@ -26,6 +27,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 
 ## Sécurité
 - Règle de sécurité du navigateur (CSP) : seuls les scripts, polices et images du site lui-même sont autorisés.
+- Seule exception au « rien ne sort » : quand tu génères un rendu IA, l'app contacte `generativelanguage.googleapis.com` (seul site ajouté à la CSP). La clé API est saisie par toi, stockée dans le navigateur du téléphone, à part : elle n'est ni dans le dépôt, ni dans les sauvegardes, ni dans l'historique. Limite-la dans Google Cloud à « Generative Language API » et au site de l'app, et fixe une alerte de budget.
 - Les sauvegardes importées et les versions restaurées sont validées (nombres, couleurs, types d'ouvertures) avant d'être utilisées.
 
 ## La mettre en ligne gratuitement (pour l'installer comme une vraie app)
