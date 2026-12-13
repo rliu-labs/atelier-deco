@@ -2186,6 +2186,190 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   if('chcopy' in b.dataset){toast(await copy(chText(r))?'Plan copié : colle-le dans tes notes.':'Copie impossible sur ce navigateur.');return}
   const old=c.done;c.done={};save();renderChantier();toast('Étapes décochées',()=>{c.done=old;save();renderChantier()})});
 window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};window.__deco.chText=()=>chText(room());
+/* ---------- Tableaux et étagères ----------
+   Composition de cadres et d'étagères sur un mur, vue de face depuis l'intérieur de la pièce :
+   hauteur du centre (145 cm par défaut), alignement sur un meuble, espacements, grille, et cotes
+   à reporter au mur (depuis les coins et le sol) avec les points de perçage. Calcul local, sans IA.
+   Gardé par pièce dans r.art ; x se compte depuis le coin de gauche quand on regarde le mur. */
+const ART_PRE=[['cadre',21,30,'Cadre A4'],['cadre',30,40],['cadre',40,50],['cadre',50,70],['cadre',61,91,'Affiche'],['cadre',70,100],['etagere',60,3,'',20],['etagere',80,3,'',20],['etagere',120,3,'',25]];
+const ART_TPL={
+  trio:['Trio en ligne',{cols:0,al:'centre',gx:8,gy:8,els:[[40,50],[40,50],[40,50]]}],
+  duo:['Duo vertical',{cols:1,al:'centre',gx:6,gy:6,els:[[50,40],[50,40]]}],
+  g22:['Grille 2 × 2',{cols:2,al:'centre',gx:6,gy:6,els:Array(4).fill([40,50])}],
+  g33:['Grille 3 × 3',{cols:3,al:'centre',gx:5,gy:5,els:Array(9).fill([30,40])}],
+  mix:['Grand au centre',{cols:0,al:'centre',gx:8,gy:8,els:[[30,40],[50,70],[30,40]]}],
+  bas:['Ligne alignée en bas',{cols:0,al:'bas',gx:8,gy:8,els:[[30,40],[40,50],[21,30],[40,50]]}],
+  etag:['3 étagères',{cols:1,al:'centre',gx:6,gy:35,els:Array(3).fill(['etagere',80,3,20])}]};
+const ART_MUR={inconnu:['Je ne sais pas','Tape le mur du poing : un son creux veut dire placo ou brique creuse, un son plein et dur veut dire béton ou pierre. Dans le doute, perce d\'abord un petit trou de 4 mm : poussière blanche = placo, rouge = brique, grise et dure = béton.'],
+  placo:['Placo (BA13)','Placo : chevilles métalliques à expansion (type Molly) de 8 mm pour les cadres de plus de 2 kg, un crochet X à clou fin suffit en dessous. Pour une étagère chargée, vise les montants métalliques (souvent tous les 60 cm) ou prends des chevilles à bascule, et respecte la charge indiquée sur l\'emballage.'],
+  beton:['Béton ou pierre','Béton : perceuse à percussion et foret béton. Cheville nylon de 6 mm et vis de 4 mm pour un cadre, 8 mm et vis de 5 mm pour une étagère.'],
+  brique:['Brique creuse','Brique creuse : perce sans percussion pour ne pas casser les alvéoles. Chevilles longues à expansion pour les cadres ; pour une étagère chargée, scellement chimique avec tamis.'],
+  bois:['Bois ou lambris','Bois : vis à bois directement, avant-trou de 2 à 3 mm pour ne pas fendre. Sur un lambris fin, cherche les tasseaux derrière.']};
+const ART_SHOW={xEl:null};
+function artEl(x){const k=x[0]==='etagere'?'etagere':'cadre',o=typeof x[0]==='number'?{k:'cadre',w:x[0],h:x[1]}:{k,w:x[1],h:x[2],...(k==='etagere'?{d:x[3]||x[4]||20}:{})};return{id:uid(),n:'',...o}}
+function artNum(v,d,lo,hi){const n=+v;return Number.isFinite(n)&&v!==''&&v!=null?Math.max(lo,Math.min(hi,n)):d}
+/* meubles contre un mur, vus de face : bords gauche et droit et hauteur */
+function artFurn(r,wi){const W=wallInfo(r),w=W[wi];if(!w||!w.len)return[];
+  return r.items.filter(it=>!it.prop&&+it.w>0&&+it.d>0).map(it=>{const c=corners(it),s=c.map(([x,y])=>(x-w.A[0])*w.ux+(y-w.A[1])*w.uy),nn=c.map(([x,y])=>(x-w.A[0])*w.nx+(y-w.A[1])*w.ny);
+    const a=Math.max(0,Math.min(...s)),b=Math.min(w.len,Math.max(...s)),dist=Math.min(...nn);if(dist>25||b-a<5)return null;
+    return{it,x0:w.sg>0?a:w.len-b,x1:w.sg>0?b:w.len-a,top:+it.h||0,dist}}).filter(Boolean).sort((p,q)=>p.x0-q.x0)}
+function artOps(r,wi){const W=wallInfo(r),w=W[wi];if(!w)return[];return r.ops.filter(o=>o.wall===wi).map(o=>{const t=OPS[o.type],a=+o.offset||0,b=a+(+o.width||t[1]),sl=o.sill===''||o.sill==null?t[3]:+o.sill||0;
+  return{o,t:o.type,name:t[0],x0:w.sg>0?a:w.len-b,x1:w.sg>0?b:w.len-a,y0:sl,y1:sl+(+o.height||t[2])}})}
+function artDefault(r){const W=wallInfo(r);let wi=-1,fid='';
+  const big=r.items.filter(it=>!it.test&&!it.prop&&/lit\b|canap|sofa|commode|buffet|console|bureau|enfilade|banc/i.test(it.name||'')).sort((a,b)=>(+b.w||0)-(+a.w||0));
+  for(const it of big){const nw=nearWall(r,it);if(nw&&nw.d<=25){wi=nw.i;fid=it.id;break}}
+  if(wi<0){let best=-1;W.forEach((w,i)=>{const free=w.len-r.ops.filter(o=>o.wall===i&&o.type!=='prise').reduce((s,o)=>s+(+o.width||0),0);if(free>best){best=free;wi=i}})}
+  return{wall:Math.max(0,wi),ax:fid?'meuble':'centre',fid,off:30,vr:'centre',eye:145,above:20,floor:100,cols:0,al:'centre',gx:8,gy:8,hook:3,mur:'inconnu',els:ART_TPL.trio[1].els.map(artEl)}}
+function artOf(r){if(!obj(r.art))r.art=artDefault(r);const a=r.art,n=r.walls.length;
+  a.wall=Number.isInteger(a.wall)&&a.wall>=0&&a.wall<n?a.wall:0;
+  if(!['centre','meuble','coin'].includes(a.ax))a.ax='centre';if(!['centre','meuble','sol'].includes(a.vr))a.vr='centre';if(!['centre','haut','bas'].includes(a.al))a.al='centre';if(!ART_MUR[a.mur])a.mur='inconnu';
+  a.fid=typeof a.fid==='string'?a.fid:'';a.off=artNum(a.off,30,-500,5000);a.eye=artNum(a.eye,145,20,400);a.above=artNum(a.above,20,0,200);a.floor=artNum(a.floor,100,0,400);
+  a.cols=Math.round(artNum(a.cols,0,0,12));a.gx=artNum(a.gx,8,0,200);a.gy=artNum(a.gy,8,0,200);a.hook=artNum(a.hook,3,0,30);
+  a.els=arr(a.els).filter(obj).slice(0,40).map(e=>({id:typeof e.id==='string'&&e.id?e.id:uid(),k:e.k==='etagere'?'etagere':'cadre',n:typeof e.n==='string'?e.n.slice(0,60):'',
+    w:artNum(e.w,40,1,600),h:artNum(e.h,e.k==='etagere'?3:50,.5,400),...(e.k==='etagere'?{d:artNum(e.d,20,5,80)}:{})}));
+  return a}
+const artName=(e,i)=>e.n||(e.k==='etagere'?`Étagère ${fmt(e.w)} cm`:`Cadre ${fmt(e.w)} × ${fmt(e.h)}`);
+function artCorners(r,wi){const n=r.walls.length,W=wallInfo(r),w=W[wi],A=wi+1,B=(wi+1)%n+1;return w&&w.sg<0?[B,A]:[A,B]}
+/* calcul de la composition : position de chaque élément, points de perçage, alertes */
+function artLayout(r){const a=artOf(r),W=wallInfo(r),w=W[a.wall],len=w?w.len:0,H=+r.height||250,E=a.els,n=E.length,c=a.cols?Math.min(a.cols,Math.max(1,n)):Math.max(1,n),rows=Math.ceil(n/c)||0;
+  const colW=Array(c).fill(0),rowH=Array(rows).fill(0);E.forEach((e,i)=>{colW[i%c]=Math.max(colW[i%c],e.w);rowH[Math.floor(i/c)]=Math.max(rowH[Math.floor(i/c)],e.h)});
+  const TW=n?colW.reduce((s,v)=>s+v,0)+a.gx*(c-1):0,TH=n?rowH.reduce((s,v)=>s+v,0)+a.gy*(rows-1):0;
+  const F=artFurn(r,a.wall),f=F.find(x=>x.it.id===a.fid)||null,iss=[];
+  let cx=len/2;if(a.ax==='meuble'){if(f)cx=(f.x0+f.x1)/2;else iss.push({l:'w',t:'Le meuble choisi n\'est plus contre ce mur : composition centrée sur le mur.'})}else if(a.ax==='coin')cx=a.off+TW/2;
+  cx=Math.round(cx*2)/2;const fv=f||F.filter(x=>cx-TW/2<x.x1&&cx+TW/2>x.x0).sort((p,q)=>q.top-p.top)[0];
+  let y0=a.eye-TH/2;if(a.vr==='sol')y0=a.floor;else if(a.vr==='meuble'){if(fv)y0=fv.top+a.above;else iss.push({l:'w',t:'Aucun meuble sous la composition : centre placé à hauteur des yeux.'})}
+  y0=Math.round(y0*2)/2;const x0=cx-TW/2,y1=y0+TH;
+  const L0=E.map((e,i)=>{const j=i%c,k=Math.floor(i/c),cl=x0+colW.slice(0,j).reduce((s,v)=>s+v,0)+a.gx*j,ct=y1-rowH.slice(0,k).reduce((s,v)=>s+v,0)-a.gy*k,
+    ex=cl+(colW[j]-e.w)/2,top=a.al==='haut'?ct:a.al==='bas'?ct-rowH[k]+e.h:ct-(rowH[k]-e.h)/2,p={e,i,x0:ex,x1:ex+e.w,y0:top-e.h,y1:top,pts:[]};
+    if(e.k==='cadre'){const hy=top-Math.min(a.hook,e.h/2);if(e.w>=60)p.pts.push({x:ex+e.w/4,y:hy},{x:ex+e.w*3/4,y:hy});else p.pts.push({x:ex+e.w/2,y:hy})}
+    else{const ins=Math.min(15,Math.round(e.w*.12)),m=Math.max(2,Math.ceil((e.w-2*ins)/70)+1);for(let q=0;q<m;q++)p.pts.push({x:ex+ins+(e.w-2*ins)*q/(m-1),y:top-e.h,sup:true})}
+    p.pts.forEach(q=>{q.x=Math.round(q.x*2)/2;q.y=Math.round(q.y*2)/2});return p});
+  const O=artOps(r,a.wall),nm=p=>`${p.i+1}${p.e.n?` (${p.e.n})`:''}`,ov=(p,q)=>p.x0<q.x1-.5&&p.x1>q.x0+.5&&p.y0<q.y1-.5&&p.y1>q.y0+.5;
+  if(n){if(x0<-.5||x0+TW>len+.5)iss.push({l:'e',t:`La composition dépasse du mur de ${fmt(Math.max(-x0,x0+TW-len))} cm : réduis les espacements, change de disposition ou décale-la.`});
+    if(y1>H+.5)iss.push({l:'e',t:`Le haut de la composition passe au-dessus du plafond (${fmt(y1)} cm pour ${fmt(H)} cm sous plafond).`});else if(y1>H-15)iss.push({l:'w',t:`Seulement ${fmt(H-y1)} cm sous le plafond : la composition paraît écrasée, laisse au moins 15 à 20 cm.`});
+    if(y0<-.5)iss.push({l:'e',t:'Le bas de la composition passe sous le sol : remonte-la.'})}
+  L0.forEach(p=>{O.forEach(o=>{if(o.t==='prise'){p.pts.forEach((q,qi)=>{const mx=(o.x0+o.x1)/2;if(Math.abs(q.x-mx)<10&&q.y>o.y0)iss.push({l:'w',t:`Perçage ${artPtNo(L0,p,qi)} à la verticale de la prise (${fmt(Math.abs(q.x-mx))} cm de côté) : un câble y monte souvent. Décale de 10 cm ou passe un détecteur de câbles.`})});return}
+      if(o.t==='radiateur'){if(p.x0<o.x1&&p.x1>o.x0&&p.y0<o.y1+30)iss.push({l:'w',t:`${p.e.k==='etagere'?'Étagère':'Cadre'} ${nm(p)} juste au-dessus du radiateur : ${p.e.k==='etagere'?'la chaleur fait travailler le bois et abîme ce qui est posé dessus':'la chaleur fait gondoler papier et toiles'}. Garde 30 cm au-dessus ou choisis un autre emplacement.`});return}
+      if(ov(p,o))iss.push({l:'e',t:`${p.e.k==='etagere'?'Étagère':'Cadre'} ${nm(p)} empiète sur ${o.t==='porte'?'la porte':o.t==='fenetre'?'la fenêtre':'la porte-fenêtre'}.`})});
+    F.forEach(x=>{if(p.x0<x.x1-.5&&p.x1>x.x0+.5&&p.y0<x.top-.5)iss.push({l:x.top>=150?'e':'w',t:`${p.e.k==='etagere'?'Étagère':'Cadre'} ${nm(p)} descend derrière ${x.it.name||'un meuble'} (haut du meuble à ${fmt(x.top)} cm) : remonte la composition ou vérifie la hauteur du meuble.`})});
+    if(p.x0<-.5||p.x1>len+.5||p.y1>H+.5||p.y0<-.5)return;
+    if(p.e.k==='etagere'&&F.some(x=>/lit\b/i.test(x.it.name||'')&&p.x0<x.x1&&p.x1>x.x0))iss.push({l:'i',t:`Étagère ${p.i+1} au-dessus du lit : vis dans le dur ou dans un montant, et rien de lourd ni de cassant dessus.`});
+    p.pts.forEach((q,qi)=>{if(q.y>H-20)iss.push({l:'w',t:`Perçage ${artPtNo(L0,p,qi)} à moins de 20 cm du plafond, une zone où passent souvent des câbles : vérifie au détecteur.`});else if(q.x<15||q.x>len-15)iss.push({l:'i',t:`Perçage ${artPtNo(L0,p,qi)} à moins de 15 cm d'un angle : des câbles longent souvent les angles, vérifie au détecteur.`})})});
+  /* proportions et hauteur au-dessus du meuble */
+  const under=F.filter(x=>x0<x.x1&&x0+TW>x.x0&&x.top<y0+.5);let gapUnder=null,ref=f;
+  if(under.length){const t=Math.max(...under.map(x=>x.top));gapUnder=y0-t;if(!ref)ref=under.find(x=>x.top===t)}
+  if(n&&ref&&(a.ax==='meuble'||under.includes(ref))){const fw=ref.x1-ref.x0,k=TW/fw,id=Math.round(fw*2/3);
+    if(k>1.02)iss.push({l:'w',t:`Composition plus large que « ${ref.it.name||'Meuble'} » (${fmt(TW)} cm pour ${fmt(fw)} cm) : vise environ ${fmt(id)} cm, les deux tiers du meuble.`});
+    else if(k<.5)iss.push({l:'i',t:`Composition étroite par rapport à « ${ref.it.name||'Meuble'} » (${Math.round(k*100)} % de sa largeur) : vise environ ${fmt(id)} cm, ajoute un cadre ou espace-les davantage.`});
+    else if(k>.8)iss.push({l:'i',t:`Composition presque aussi large que « ${ref.it.name||'Meuble'} » (${Math.round(k*100)} %) : ça marche, mais les deux tiers (environ ${fmt(id)} cm) laissent respirer l'ensemble.`});
+    else iss.push({l:'k',t:`Bonne proportion : ${Math.round(k*100)} % de la largeur de « ${ref.it.name||'Meuble'} » (idéal entre 50 et 80 %).`})}
+  if(n&&gapUnder!=null&&E.some(e=>e.k==='cadre')){if(gapUnder<15&&gapUnder>=0)iss.push({l:'w',t:`Seulement ${fmt(gapUnder)} cm entre le meuble et le bas des cadres : laisse 15 à 25 cm pour poser une lampe ou un objet.`});
+    else if(gapUnder>40)iss.push({l:'i',t:`${fmt(gapUnder)} cm entre le meuble et le bas des cadres : la composition « flotte ». Pour la lier au meuble, choisis « Au-dessus du meuble » avec 20 cm.`})}
+  if(n&&a.vr==='centre'&&(a.eye<135||a.eye>160)&&!under.length)iss.push({l:'i',t:`Centre à ${fmt(a.eye)} cm : on accroche en général entre 140 et 155 cm du sol, le niveau des yeux debout.`});
+  return{a,w,len,H,E:L0,x0,y0,TW,TH,cx,F,O,f,iss,corners:artCorners(r,a.wall)}}
+function artPtNo(L0,p,qi){let k=0;for(const x of L0){if(x===p)return k+qi+1;k+=x.pts.length}return qi+1}
+/* vue de face du mur, à l'échelle, en cm */
+function artSVG(r,X,opt={}){const{len,H,a}=X,fs=Math.max(len,H)/34,pad=fs*4.4,lw=Math.max(len,H)/500,Y=v=>H-v,col=wallColor(r,a.wall);
+  const tx=(x,y,t,o={})=>`<text x="${x}" y="${y}" font-size="${fs}" font-family="Inter,system-ui,sans-serif" fill="${o.f||'#3a3d40'}" text-anchor="${o.a||'middle'}"${o.b?' font-weight="600"':''}>${esc(t)}</text>`;
+  const hc=(xa,xb,y,t,up)=>xb-xa<.5?'':`<g stroke="#2f5bea" stroke-width="${lw}"><line x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><line x1="${xa}" y1="${y-fs*.4}" x2="${xa}" y2="${y+fs*.4}"/><line x1="${xb}" y1="${y-fs*.4}" x2="${xb}" y2="${y+fs*.4}"/></g>${tx((xa+xb)/2,up?y-fs*.35:y+fs*1.05,t,{f:'#2f5bea',b:1})}`;
+  const vc=(x,ya,yb,t)=>yb-ya<.5?'':`<g stroke="#2f5bea" stroke-width="${lw}"><line x1="${x}" y1="${Y(ya)}" x2="${x}" y2="${Y(yb)}"/><line x1="${x-fs*.4}" y1="${Y(ya)}" x2="${x+fs*.4}" y2="${Y(ya)}"/><line x1="${x-fs*.4}" y1="${Y(yb)}" x2="${x+fs*.4}" y2="${Y(yb)}"/></g><text x="${x-fs*.35}" y="${Y((ya+yb)/2)}" font-size="${fs}" font-family="Inter,system-ui,sans-serif" fill="#2f5bea" font-weight="600" text-anchor="middle" transform="rotate(-90 ${x-fs*.35} ${Y((ya+yb)/2)})">${esc(t)}</text>`;
+  let s=`<rect x="0" y="0" width="${len}" height="${H}" fill="${col}" stroke="#1f2a2e" stroke-width="${lw*2}"/>`;
+  X.O.forEach(o=>{const c=o.t==='porte'?'#d9c3a0':o.t==='radiateur'?'#ffffff':o.t==='prise'?'#ffffff':'#bcd6ee';s+=`<rect x="${o.x0}" y="${Y(o.y1)}" width="${o.x1-o.x0}" height="${o.y1-o.y0}" fill="${c}" stroke="#5f6a6c" stroke-width="${lw}"${o.t==='radiateur'?` stroke-dasharray="${lw*4} ${lw*3}"`:''}/>`;if(o.t!=='prise'&&o.x1-o.x0>fs*3)s+=tx((o.x0+o.x1)/2,Y((o.y0+o.y1)/2)+fs*.35,o.name,{f:'#5f6a6c'})});
+  X.F.forEach(x=>{s+=`<rect x="${x.x0}" y="${Y(x.top)}" width="${x.x1-x.x0}" height="${x.top}" fill="#c49a63" fill-opacity=".55" stroke="#7d6748" stroke-width="${lw}"/>`;if(x.x1-x.x0>fs*3&&x.top>fs*1.4)s+=tx((x.x0+x.x1)/2,Y(x.top/2)+fs*.35,x.it.name||'Meuble',{f:'#4a3a26'})});
+  s+=`<line x1="${-pad*.2}" y1="${H}" x2="${len+pad*.2}" y2="${H}" stroke="#1f2a2e" stroke-width="${lw*3}"/>`;
+  let g='',no=0;const pal=(S.profile.palette||[]).filter(isHex),pc=i=>pal.length?pal[(i+1)%pal.length]:'#d8c8ac';
+  X.E.forEach(p=>{const e=p.e,w=e.w,h=e.h;if(e.k==='etagere')g+=`<rect x="${p.x0}" y="${Y(p.y1)}" width="${w}" height="${Math.max(h,lw*3)}" fill="#a07a4f" stroke="#4a3a26" stroke-width="${lw}"/>`;
+    else{const m=Math.min(w,h)*.12;g+=`<rect x="${p.x0}" y="${Y(p.y1)}" width="${w}" height="${h}" fill="#2b2b2b"/><rect x="${p.x0+m*.35}" y="${Y(p.y1)+m*.35}" width="${w-m*.7}" height="${h-m*.7}" fill="#fbfaf7"/><rect x="${p.x0+m}" y="${Y(p.y1)+m}" width="${Math.max(0,w-2*m)}" height="${Math.max(0,h-2*m)}" fill="${pc(p.i)}" fill-opacity=".85"/>`}
+    const big=Math.min(fs*1.1,Math.max(w,h*3)/3);g+=`<circle cx="${(p.x0+p.x1)/2}" cy="${e.k==='etagere'?Y(p.y1)-big*1.1:Y((p.y0+p.y1)/2)}" r="${big*.75}" fill="#1f2a2e"/><text x="${(p.x0+p.x1)/2}" y="${e.k==='etagere'?Y(p.y1)-big*1.1:Y((p.y0+p.y1)/2)}" font-size="${big}" font-family="Inter,system-ui,sans-serif" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">${p.i+1}</text>`;
+    p.pts.forEach(q=>{no++;const k=fs*.45;g+=`<g stroke="#c0392b" stroke-width="${lw*2.2}"><line x1="${q.x-k}" y1="${Y(q.y)-k}" x2="${q.x+k}" y2="${Y(q.y)+k}"/><line x1="${q.x-k}" y1="${Y(q.y)+k}" x2="${q.x+k}" y2="${Y(q.y)-k}"/></g>`})});
+  if(X.E.length){const xa=X.x0,xb=X.x0+X.TW,yt=X.y0+X.TH,ym=X.y0+X.TH/2,cy=-pad*.45;
+    g+=`<rect x="${xa}" y="${Y(yt)}" width="${X.TW}" height="${X.TH}" fill="transparent" stroke="#2f5bea" stroke-width="${lw}" stroke-dasharray="${lw*5} ${lw*4}"/>`;
+    s+=hc(0,Math.max(0,xa),cy,`${fmt(xa)}`,true)+hc(xa,xb,cy,`${fmt(X.TW)}`,true)+hc(Math.min(len,xb),len,cy,`${fmt(len-xb)}`,true);
+    const vx=Math.min(len+pad*.55,Math.max(xb+fs*1.8,0));s+=`<line x1="${xb}" y1="${Y(ym)}" x2="${vx}" y2="${Y(ym)}" stroke="#2f5bea" stroke-width="${lw}" stroke-dasharray="${lw*3} ${lw*3}"/>`+vc(vx,0,ym,`centre ${fmt(ym)}`);
+    const vx2=Math.max(-pad*.55,Math.min(xa-fs*1.8,len));s+=vc(vx2,0,X.y0,`bas ${fmt(X.y0)}`)+`<line x1="${vx2}" y1="${Y(X.y0)}" x2="${xa}" y2="${Y(X.y0)}" stroke="#2f5bea" stroke-width="${lw}" stroke-dasharray="${lw*3} ${lw*3}"/>`}
+  const[cl,cr]=X.corners;s+=tx(0,H+fs*1.6,`coin ${cl}`,{a:'start'})+tx(len,H+fs*1.6,`coin ${cr}`,{a:'end'})+tx(len/2,H+fs*1.6,`Mur ${L(a.wall)} · ${fmt(len)} × ${fmt(H)} cm`,{b:1});
+  const vb=[-pad,-pad,len+2*pad,H+pad*1.6+fs*.6];
+  return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}"${opt.px?` width="${opt.px}" height="${Math.round(opt.px*vb[3]/vb[2])}"`:''} style="display:block;width:100%;height:auto;touch-action:none;background:#fff;border-radius:10px" role="img" aria-label="Mur ${L(a.wall)} vu de face avec la composition">${opt.px?`<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#fff"/>`:''}${s}<g data-artg="1" style="cursor:grab">${g}</g></svg>`}
+/* cotes à reporter, en texte */
+function artCotes(X){const[cl,cr]=X.corners,{len}=X;let no=0;return X.E.map(p=>{const e=p.e,lines=[`${p.i+1}. ${artName(e,p.i)}${e.k==='etagere'?` (profondeur ${fmt(e.d||20)} cm)`:''}`,
+  `   Bord gauche à ${fmt(p.x0)} cm du coin ${cl}, bord droit à ${fmt(len-p.x1)} cm du coin ${cr}.`,`   ${e.k==='etagere'?'Dessus':'Haut'} à ${fmt(p.y1)} cm du sol, ${e.k==='etagere'?'dessous':'bas'} à ${fmt(p.y0)} cm.`];
+  p.pts.forEach(q=>{no++;lines.push(`   Perçage ${no}${q.sup?' (haut de l\'équerre)':' (crochet)'} : à ${fmt(q.x)} cm du coin ${cl}, à ${fmt(q.y)} cm du sol.`)});return lines.join('\n')}).join('\n')}
+function artText(r){const X=artLayout(r),a=X.a;return`Composition murale · ${r.name} · mur ${L(a.wall)}${r.walls[a.wall].label?` (${r.walls[a.wall].label})`:''}
+Mesures prises face au mur, depuis l'intérieur de la pièce : coin ${X.corners[0]} à gauche, coin ${X.corners[1]} à droite.
+Ensemble : ${fmt(X.TW)} × ${fmt(X.TH)} cm, centre à ${fmt(X.y0+X.TH/2)} cm du sol, bord gauche à ${fmt(X.x0)} cm du coin ${X.corners[0]}.
+
+${artCotes(X)}
+
+Mesure toujours depuis le sol fini (sans plinthe ni tapis) et trace au crayon avec un niveau. ${a.hook?`Crochets : ${fmt(a.hook)} cm sous le haut des cadres (ficelle tendue).`:''}
+${ART_MUR[a.mur][1]}`}
+function artWallOpts(r,a){return r.walls.map((w,i)=>`<option value="${i}"${a.wall===i?' selected':''}>Mur ${L(i)}${w.label?' · '+esc(w.label):''} · ${fmt(+w.len||0)} cm</option>`).join('')}
+function renderArt(){const el=$('#artCard');if(!el||!S)return;const r=room();if(!r.walls[0])return;const X=artLayout(r),a=X.a,inp=(k,v,lab,ph='')=>`<label class="f" style="margin:0">${lab}<input type="number" inputmode="decimal" data-art="${k}" value="${esc(v)}"${ph?` placeholder="${ph}"`:''}></label>`;
+  const furnOpts=X.F.map(x=>`<option value="m:${esc(x.it.id)}"${a.ax==='meuble'&&a.fid===x.it.id?' selected':''}>Centré sur ${esc(x.it.name||'Meuble')} (${fmt(x.x1-x.x0)} cm)</option>`).join('');
+  const nPts=X.E.reduce((s,p)=>s+p.pts.length,0),ic={e:'w',w:'w',k:'k'};
+  el.innerHTML=`<h3>Tableaux et étagères</h3><p class="lead">Compose un mur de cadres ou d'étagères : l'app calcule la hauteur, les espacements et les cotes à reporter au mètre ruban, depuis les coins et le sol, avec chaque point de perçage.</p>
+  <label class="f">Mur<select data-art="wall">${artWallOpts(r,a)}</select></label>
+  <p class="small" style="margin:8px 0 4px">Modèles de composition :</p><div class="chips">${Object.entries(ART_TPL).map(([k,v])=>`<button class="chip" data-arttpl="${k}">${v[0]}</button>`).join('')}</div>
+  <div style="margin-top:10px">${X.E.map(p=>{const e=p.e,id=esc(e.id);return`<div class="item"><div class="top"><strong style="min-width:22px">${p.i+1}.</strong><input data-arte="${id}.n" value="${esc(e.n)}" placeholder="${esc(artName(e))}" aria-label="Nom de l'élément ${p.i+1}" style="flex:1;min-width:0"><button class="ghost" data-artdup="${id}" aria-label="Dupliquer l'élément ${p.i+1}">Dupliquer</button><button class="ghost danger" data-artdel="${id}" aria-label="Retirer l'élément ${p.i+1}">Suppr.</button></div>
+    <div class="row3"><label class="f" style="margin:0">Type<select data-arte="${id}.k"><option value="cadre"${e.k==='cadre'?' selected':''}>Cadre</option><option value="etagere"${e.k==='etagere'?' selected':''}>Étagère</option></select></label><label class="f" style="margin:0">${e.k==='etagere'?'Longueur':'Largeur'} (cm)<input type="number" inputmode="decimal" data-arte="${id}.w" value="${esc(e.w)}"></label><label class="f" style="margin:0">${e.k==='etagere'?'Épaisseur':'Hauteur'} (cm)<input type="number" inputmode="decimal" data-arte="${id}.h" value="${esc(e.h)}"></label>${e.k==='etagere'?`<label class="f" style="margin:0">Profondeur (cm)<input type="number" inputmode="decimal" data-arte="${id}.d" value="${esc(e.d)}"></label>`:''}</div></div>`}).join('')||'<p class="small">Aucun élément : choisis un modèle ou ajoute un cadre.</p>'}</div>
+  <div class="chips" style="margin-top:8px">${ART_PRE.map((p,i)=>`<button class="chip" data-artadd="${i}">＋ ${p[0]==='etagere'?`Étagère ${p[1]} cm`:p[3]?`${p[3]} ${p[1]}×${p[2]}`:`${p[1]}×${p[2]}`}</button>`).join('')}</div>
+  <h3 style="margin:16px 0 6px">Disposition</h3>
+  <div class="row" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label class="f" style="margin:0">Colonnes<select data-art="cols"><option value="0"${!a.cols?' selected':''}>Tout sur une ligne</option>${[1,2,3,4,5,6].map(v=>`<option value="${v}"${a.cols===v?' selected':''}>${v===1?'1 (en colonne)':v}</option>`).join('')}</select></label>
+  <label class="f" style="margin:0">Alignement dans la rangée<select data-art="al"><option value="centre"${a.al==='centre'?' selected':''}>Centres alignés</option><option value="haut"${a.al==='haut'?' selected':''}>Hauts alignés</option><option value="bas"${a.al==='bas'?' selected':''}>Bas alignés</option></select></label>
+  ${inp('gx',a.gx,'Espace entre colonnes (cm)')}${inp('gy',a.gy,'Espace entre rangées (cm)')}</div>
+  <p class="note">Entre cadres, 5 à 10 cm donnent un ensemble lié. Entre étagères, compte la hauteur des objets plus 5 cm (30 à 40 cm pour des livres).</p>
+  <h3 style="margin:16px 0 6px">Position sur le mur</h3>
+  <div class="row" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label class="f" style="margin:0">En largeur<select data-art="axsel"><option value="centre"${a.ax==='centre'?' selected':''}>Centré sur le mur</option>${furnOpts}<option value="coin"${a.ax==='coin'?' selected':''}>Depuis le coin ${X.corners[0]} (gauche)</option></select></label>
+  ${a.ax==='coin'?inp('off',a.off,`Bord gauche à … du coin ${X.corners[0]} (cm)`):''}
+  <label class="f" style="margin:0">En hauteur<select data-art="vr"><option value="centre"${a.vr==='centre'?' selected':''}>Centre à hauteur des yeux</option><option value="meuble"${a.vr==='meuble'?' selected':''}${X.F.length?'':' disabled'}>Au-dessus du meuble</option><option value="sol"${a.vr==='sol'?' selected':''}>Bas à … du sol</option></select></label>
+  ${a.vr==='centre'?inp('eye',a.eye,'Centre à … du sol (cm)','145'):a.vr==='meuble'?inp('above',a.above,'Écart au-dessus du meuble (cm)','20'):inp('floor',a.floor,'Bas à … du sol (cm)')}</div>
+  ${a.vr==='meuble'&&a.ax!=='meuble'?'<p class="note">Le meuble de référence est celui choisi « En largeur », sinon le plus haut sous la composition.</p>':''}
+  <div class="sheet" style="margin-top:12px" id="artBox">${artSVG(r,X)}</div>
+  <p class="note">Vue de face depuis la pièce, à l'échelle. Glisse la composition au doigt pour la déplacer ; les croix rouges sont les points de perçage.</p>
+  ${X.iss.map(x=>`<div class="msg ${ic[x.l]||''}"${x.l==='i'?' style="background:color-mix(in srgb,var(--acc) 10%,transparent)"':''}>${x.l==='e'?'⛔ ':x.l==='w'?'⚠️ ':x.l==='k'?'✓ ':'💡 '}${esc(x.t)}</div>`).join('')}
+  ${X.E.length?`<div class="res"><div class="big">${fmt(X.TW)} × ${fmt(X.TH)} cm</div><p style="margin:6px 0 0">Centre à ${fmt(X.y0+X.TH/2)} cm du sol · ${X.E.length} élément${X.E.length>1?'s':''} · ${nPts} perçage${nPts>1?'s':''}</p></div>
+  <h3 style="margin:16px 0 6px">Cotes à reporter au mur</h3><p class="small" style="margin:0 0 6px">Face au mur : coin ${X.corners[0]} à gauche, coin ${X.corners[1]} à droite. Mesure depuis le sol fini, sans plinthe.</p>
+  <pre class="small" style="white-space:pre-wrap;margin:0;font:inherit;font-size:14px;line-height:1.5">${esc(artCotes(X))}</pre>`:''}
+  <div class="row" style="margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr))">${inp('hook',a.hook,'Crochet : cm sous le haut du cadre')}<label class="f" style="margin:0">Type de mur<select data-art="mur">${Object.entries(ART_MUR).map(([k,v])=>`<option value="${k}"${a.mur===k?' selected':''}>${v[0]}</option>`).join('')}</select></label></div>
+  <p class="note">Crochet : tends la ficelle ou l'attache vers le haut et mesure jusqu'au haut du cadre. ${esc(ART_MUR[a.mur][1])}</p>
+  <div class="bar"><button class="pri" data-artcopy${X.E.length?'':' disabled'}>Copier les cotes</button><button data-art3d>Voir en 3D</button><button data-artpng${X.E.length?'':' disabled'}>Exporter en image</button><button data-artshop${X.E.length?'':' disabled'}>Ajouter aux courses</button></div>`}
+function artSave(r,re=true){save();if(re)renderArt();if(V&&S.view==='3d'&&S.tab==='piece')show3D()}
+document.addEventListener('change',e=>{const el=e.target;if(!S||!el.closest||!el.closest('#artCard'))return;const r=room(),a=artOf(r),d=el.dataset;
+  if(d.art){const k=d.art,v=el.value;if(k==='axsel'){if(v.startsWith('m:')){a.ax='meuble';a.fid=v.slice(2)}else{if(v==='coin'&&a.ax!=='coin'){const X=artLayout(r);a.off=Math.round(X.x0)}a.ax=v}}
+    else if(k==='wall'){a.wall=+v;const F=artFurn(r,a.wall);if(a.ax==='meuble'&&!F.some(x=>x.it.id===a.fid)){const b=F.slice().sort((p,q)=>(q.x1-q.x0)-(p.x1-p.x0))[0];if(b)a.fid=b.it.id;else a.ax='centre'}if(a.vr==='meuble'&&!F.length)a.vr='centre'}
+    else if(['al','mur','vr'].includes(k))a[k]=v;else{if(v==='')return;a[k]=+v}
+    artOf(r);artSave(r);return}
+  if(d.arte){const[id,k]=d.arte.split('.'),x=a.els.find(o=>o.id===id);if(!x)return;if(k==='k'){x.k=el.value;if(x.k==='etagere'){x.h=3;x.d=20;if(x.w<40)x.w=60}else{delete x.d;if(x.h<10)x.h=Math.round(x.w*1.25)}}else if(k==='n')x.n=el.value;else{if(el.value===''||!(+el.value>0))return renderArt();x[k]=+el.value}artOf(r);artSave(r)}});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('#artCard button');if(!b||!S)return;const d=b.dataset,r=room(),a=artOf(r),old=JSON.stringify(a);
+  const undo=()=>{r.art=JSON.parse(old);artSave(r)};
+  if(d.arttpl){const t=ART_TPL[d.arttpl];if(!t)return;const{els,...o}=t[1];Object.assign(a,o,{els:els.map(artEl)});artSave(r);toast(`Modèle « ${t[0]} » appliqué`,undo);return}
+  if(d.artadd!=null){const p=ART_PRE[+d.artadd];if(!p)return;const x=artEl(p);if(p[0]!=='etagere'&&p[3]&&p[3]!=='Cadre A4')x.n=p[3];a.els.push(x);artSave(r);return}
+  if(d.artdup){const i=a.els.findIndex(o=>o.id===d.artdup);if(i<0)return;a.els.splice(i+1,0,{...a.els[i],id:uid()});artSave(r);return}
+  if(d.artdel){a.els=a.els.filter(o=>o.id!==d.artdel);artSave(r);toast('Élément retiré',undo);return}
+  if('artcopy' in d){toast(await copy(artText(r))?'Cotes copiées : colle-les dans tes notes.':'Copie impossible sur ce navigateur.');return}
+  if('art3d' in d){const w=wallInfo(r)[a.wall];if(!w)return;cam3.yaw=Math.atan2(w.nx,w.ny);cam3.pitch=.3;cam3.dist=0;S.view='3d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='3d'));go('piece');show3D();save();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if('artpng' in d){try{const X=artLayout(r),img=await svgImg(artSVG(r,X,{px:1800})),c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);
+      const blob=await new Promise(res=>c.toBlob(res,'image/png')),u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=`mur-${L(a.wall)}-${(r.name||'piece').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}.png`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);toast('Image du mur téléchargée.')}catch(err){toast('Export impossible sur ce navigateur.')}return}
+  if('artshop' in d){r.shop=r.shop||[];const g=new Map();a.els.forEach(x=>{const k=`${x.k}|${x.w}|${x.h}|${x.d||''}`;g.set(k,{x,q:(g.get(k)?.q||0)+1})});const add=[...g.values()].map(({x,q})=>({id:uid(),name:x.k==='etagere'?`Étagère murale ${fmt(x.w)} × ${fmt(x.d||20)} cm`:`Cadre ${fmt(x.w)} × ${fmt(x.h)} cm${x.n?` (${x.n})`:''}`,w:x.w,d:x.k==='etagere'?(x.d||20):'',h:x.k==='etagere'?x.h:'',price:'',qty:q,url:'',bought:false}));
+    r.shop.push(...add);save();renderShop();toast(`${add.length} article${add.length>1?'s':''} ajouté${add.length>1?'s':''} aux courses`,()=>{const ids=new Set(add.map(x=>x.id));r.shop=r.shop.filter(x=>!ids.has(x.id));save();renderShop()});return}});
+/* glisser la composition au doigt sur la vue de face */
+let ARTD=null;
+document.addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.closest('#artBox [data-artg]');if(!g||!S)return;const svg=g.ownerSVGElement;e.preventDefault();
+  ARTD={pid:e.pointerId,svg,g,p0:svgPt(svg,e),dx:0,dy:0};try{svg.setPointerCapture(e.pointerId)}catch(_){}g.style.cursor='grabbing'});
+document.addEventListener('pointermove',e=>{if(!ARTD||e.pointerId!==ARTD.pid)return;const p=svgPt(ARTD.svg,e);ARTD.dx=Math.round(p.x-ARTD.p0.x);ARTD.dy=Math.round(p.y-ARTD.p0.y);ARTD.g.setAttribute('transform',`translate(${ARTD.dx} ${ARTD.dy})`)});
+const artUp=e=>{if(!ARTD||e.pointerId!==ARTD.pid)return;const{dx,dy}=ARTD;ARTD=null;if(Math.abs(dx)<1&&Math.abs(dy)<1)return renderArt();const r=room(),a=artOf(r),old=JSON.stringify(a),X=artLayout(r);
+  if(Math.abs(dx)>=1){a.ax='coin';a.off=Math.round(X.x0+dx)}if(Math.abs(dy)>=1){if(a.vr==='centre')a.eye=Math.round(a.eye-dy);else if(a.vr==='meuble')a.above=Math.max(0,Math.round(a.above-dy));else a.floor=Math.max(0,Math.round(a.floor-dy))}
+  artOf(r);artSave(r);toast('Composition déplacée',()=>{r.art=JSON.parse(old);artSave(r)})};
+document.addEventListener('pointerup',artUp);document.addEventListener('pointercancel',artUp);
+/* cadres et étagères dans la vue 3D, sur le mur choisi */
+function artTo3D(B,r){if(!obj(r.art)||!B.walls)return;const X=artLayout(r),a=X.a,w=X.w,grp=B.walls[a.wall]&&B.walls[a.wall].grp;if(!w||!grp||!X.E.length)return;const T=THREE,edge=new T.LineBasicMaterial({color:'#1f2a2e'}),pal=(S.profile.palette||[]).filter(isHex);
+  const add=(X0,X1,y0,y1,dep,off,color)=>{const s0=w.sg>0?X0:w.len-X1,s1=w.sg>0?X1:w.len-X0,mid=(s0+s1)/200,ge=new T.BoxGeometry((s1-s0)/100,(y1-y0)/100,dep/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color}));
+    me.position.set(w.A[0]/100+w.ux*mid+w.nx*(off+dep/2)/100,(y0+y1)/200,w.A[1]/100+w.uy*mid+w.ny*(off+dep/2)/100);me.rotation.y=-Math.atan2(w.uy,w.ux);me.receiveShadow=true;grp.add(me);
+    const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
+  X.E.forEach(p=>{const e=p.e;if(p.x0<0||p.x1>X.len||p.y1>X.H||p.y0<0)return;if(e.k==='etagere'){add(p.x0,p.x1,p.y0,p.y1,e.d||20,0,'#a07a4f');return}
+    const m=Math.min(e.w,e.h)*.1;add(p.x0,p.x1,p.y0,p.y1,2.5,0,'#2b2b2b');add(p.x0+m,p.x1-m,p.y0+m,p.y1-m,.4,2.5,pal.length?pal[(p.i+1)%pal.length]:'#d8c8ac')})}
+{const bs=buildScene;buildScene=function(r){const B=bs(r);try{artTo3D(B,r)}catch(e){}return B}}
+{const dp=drawPlan,al=all;drawPlan=function(){dp();if(S.view!=='apt')renderArt()};all=function(){al();renderArt()}}
+window.__deco.art=()=>artLayout(room());window.__deco.artSVG=px=>artSVG(room(),artLayout(room()),{px});window.__deco.artText=()=>artText(room());
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
