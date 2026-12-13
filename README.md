@@ -14,6 +14,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 - **Test avant achat** : dimensions d'un meuble → verdict (rentre / compromis / ne rentre pas), murs possibles, passage par la porte, pose en test sur le plan.
 - **Scénarios** : plusieurs dispositions par pièce, 2 ou 3 comparées côte à côte (blocages, gênes, % de sol libre) avec le **coût total** de chacune face au budget : meubles gardés à 0 €, achats au prix de la liste de courses ou du catalogue, déjà acheté, meubles sans prix signalés, scénario le moins cher mis en avant.
 - **Courses** : articles avec dimensions, prix cible, quantité, lien, coché « acheté », total face au budget ; collage direct de la liste donnée par Gemini ; test de chaque article sur le plan.
+- **Estimation de peinture** (onglet Courses) : par pièce, surface nette de chaque mur tirée des cotes (portes, fenêtres et porte-fenêtres déduites), murs à cocher, plafond en option avec sa propre peinture, nombre de couches, rendement (m²/L), marge de perte, grand et petit pot avec leur prix : l'app choisit la combinaison de pots la moins chère, sépare par couleur si des teintes ont été essayées en 3D, résume toutes les pièces et ajoute les pots aux courses. Calcul local, sans IA.
 - **Moodboard** par pièce, images jointes au partage Gemini ; **palette extraite** d'une photo d'inspiration.
 - **Planches d'ambiance** (onglet Goûts) : générées sur le téléphone depuis la fiche de goûts (styles aimés et rejetés, palette, matières, lumière, couleurs à éviter en texte libre, exposition de la pièce). Une planche « Ta palette » plus une par style aimé : murs, plafond et boiseries, grandes surfaces, accent, détails (règle 60 / 30 / 10), LRV des murs, échantillons de matières dessinés dans l'app, conseils (pièce au nord, petite surface, quantité de peinture). Boutons : essayer sur les murs, adopter la palette, image PNG, joindre au rendu Gemini, autres propositions.
 - **Essai de couleurs de murs** : en vue 3D, on choisit une teinte puis on touche un mur (ou sa lettre) ; surfaces nettes et litres de peinture par teinte (2 couches, 10 m²/L), couleurs reprises dans le prompt Gemini et la vue 3D jointe. **Sur une photo** : bouton « Peindre », on touche le mur, l'app sélectionne la zone et la repeint en gardant les ombres ; tolérance réglable, enregistrement dans les rendus pour l'avant / après.
@@ -40,6 +41,8 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 
 ## Tests
 `node tests/annuler-glisser.mjs` (Playwright + Chromium) : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
+
+`node tests/peinture.mjs` : surfaces nettes, litres, combinaison de pots, plafond, couleurs, ajout aux courses, conservation après rechargement.
 
 ## Sécurité
 - Règle de sécurité du navigateur (CSP) : seuls les scripts, polices et images du site lui-même sont autorisés.
