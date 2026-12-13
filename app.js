@@ -915,7 +915,7 @@ function renderShop(){const r=room(),list=r.shop||[];
   <div class="bar" style="margin:0">${+x.w&&+x.d?`<button data-shoptest="${esc(x.id)}">${placed?'Replacer sur le plan':'Tester sur le plan'}</button><button data-arf="shop:${esc(x.id)}">Voir en RA</button>`:''}${/^https:\/\//.test(x.url||'')?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Ouvrir le lien</a>`:''}<a class="btn ghost" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener">Chercher le prix</a></div></div>`}).join('')||'<p class="small">Liste vide pour l\'instant.</p>'}
   <div class="bar"><button class="pri" data-addshop>＋ Ajouter un article</button><button data-dossier>Dossier projet (PDF)</button></div>
   <label class="f" style="margin-top:14px">Coller la liste donnée par Gemini (une ligne par article, avec dimensions et prix)<textarea id="shopPaste" placeholder="- Tapis en laine 160 x 230 cm : 180 €&#10;- Lampe de chevet céramique : 45 €"></textarea></label><button data-shopparse>Ajouter ces articles</button>`;
-  renderShopTotals();renderPeint();renderChantier()}
+  renderShopTotals();renderPeint();renderSol();renderChantier()}
 function parseShop(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>/\d\s*€|€\s*\d|\d+\s*eur/i.test(l)).map(l=>{const pm=[...l.matchAll(/(\d[\d\s .]*(?:,\d+)?)\s*(?:€|eur)/gi)].pop(),price=pm?Math.round(parseFloat(pm[1].replace(/[\s .]/g,'').replace(',','.'))):'',dm=l.match(/(\d{2,3})\s*[x×]\s*(\d{2,3})(?:\s*[x×]\s*(\d{2,3}))?/);let name=l.replace(/^[\s\-*•\d.)]+/,'').split(/\s[:–—-]\s|:|\(|\d{2,3}\s*[x×]/)[0].replace(/\*\*/g,'').trim().slice(0,70);return{id:uid(),name:name||'Article',w:dm?+dm[1]:'',d:dm?+dm[2]:'',h:dm&&dm[3]?+dm[3]:'',price,qty:1,url:'',bought:false}})}
 
 /* ---------- Palette depuis une photo ---------- */
@@ -2486,6 +2486,93 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   R.g.forEach(g=>{const[gL,gP,pL,pP]=g.price;[[g.pots.nb,gL,gP],[g.pots.ns,pL,pP]].forEach(([n,l,pr])=>{if(n>0)add.push({id:uid(),name:`Peinture ${g.plaf?'plafond':g.h?`murs ${cname(g.h)} (${g.h})`:'murs'} · pot ${fmt1(l)} L`,w:'',d:'',h:'',price:Math.round(pr*100)/100,qty:n,url:'',bought:false})})});
   if(!add.length)return;r.shop.push(...add);save();renderShop();toast(`${add.length} ligne${add.length>1?'s':''} de peinture ajoutée${add.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(x=>!add.includes(x));save();renderShop()})});
 window.__deco.peinture=()=>peCalc(room());window.__deco.pePots=pePots;
+/* ---------- Revêtement de sol ----------
+   Calcul local, sans IA : surface du plan (contour des murs), moins les meubles fixes cochés
+   (cuisine, placard intégré, baignoire), plus une marge de chute selon la pose, arrondie au paquet entier.
+   Réglages gardés par pièce dans r.sol. Sens de pose conseillé : dans la lumière de la plus grande fenêtre. */
+const SOL_MAT={
+  parquet:{n:'Parquet contrecollé',pack:1.8,price:40,m:{droite:8,diagonale:15,chevrons:18},u:'paquet',sub:'sous',w:14},
+  stratifie:{n:'Stratifié',pack:2.2,price:15,m:{droite:7,diagonale:12,chevrons:15},u:'paquet',sub:'sous',w:19},
+  vinyle:{n:'Vinyle clipsable (LVT)',pack:2.2,price:28,m:{droite:7,diagonale:12,chevrons:15},u:'paquet',sub:'',w:18},
+  carrelage:{n:'Carrelage',pack:1.44,price:30,m:{droite:10,diagonale:15,chevrons:18},u:'carton',sub:'colle',w:60}};
+const SOL_POSE={droite:'Droite (à l\'anglaise)',diagonale:'Diagonale (45°)',chevrons:'Chevrons / bâtons rompus'};
+const solN=(v,d)=>{const n=+v;return v!==''&&v!=null&&Number.isFinite(n)&&n>=0?n:d};
+function solState(r){if(!obj(r.sol))r.sol={};const s=r.sol;
+  if(!Object.prototype.hasOwnProperty.call(SOL_MAT,s.mat))s.mat='parquet';if(!Object.prototype.hasOwnProperty.call(SOL_POSE,s.pose))s.pose='droite';
+  ['pack','price','marge','plPrice','subPrice'].forEach(k=>{if(s[k]!==''&&!(Number.isFinite(+s[k])&&+s[k]>=0))s[k]=''});
+  s.fixed=arr(s.fixed).filter(id=>typeof id==='string'&&r.items.some(it=>it.id===id));s.pl=s.pl!==false;return s}
+function solCalc(r){const s=solState(r),M=SOL_MAT[s.mat],p=poly(r);
+  const room=Math.abs(area(p))/1e4,fixedIt=r.items.filter(it=>s.fixed.includes(it.id)),fixed=fixedIt.reduce((a,it)=>a+(+it.w||0)*(+it.d||0)/1e4,0);
+  const net=Math.max(0,room-fixed),walls=r.walls.length;
+  // marge de base selon matériau et pose ; petites pièces et murs en plus = plus de coupes
+  const base=M.m[s.pose],small=net>0&&net<8?3:0,cplx=walls>4?2:0,auto=base+small+cplx,marge=s.marge===''?auto:+s.marge;
+  const pack=solN(s.pack,M.pack)||M.pack,price=solN(s.price,M.price),need=net*(1+marge/100),packs=net?Math.ceil(need/pack-1e-9):0,bought=packs*pack;
+  const mainCost=bought*price;
+  // plinthes : périmètre moins les portes, barres de 2,40 m, 10 % de coupes
+  const per=r.walls.reduce((a,w)=>a+(+w.len||0),0)/100,doors=r.ops.filter(o=>o.type==='porte'||o.type==='porte-fenetre').reduce((a,o)=>a+(+o.width||0),0)/100;
+  const plLen=Math.max(0,per-doors),plBars=s.pl&&plLen?Math.ceil(plLen*1.1/2.4):0,plPrice=solN(s.plPrice,8),plCost=plBars*plPrice;
+  // sous-couche (pose flottante) en rouleaux de 15 m², ou colle + joint pour le carrelage
+  let sub=null;
+  if(M.sub==='sous'&&net){const m2=net*1.05,rolls=Math.ceil(m2/15),pr=solN(s.subPrice,45);sub={name:'Sous-couche (rouleau de 15 m²)',qty:rolls,unit:pr,cost:rolls*pr,txt:`${rolls} rouleau${rolls>1?'x':''} de 15 m² (${m2.toFixed(1).replace('.',',')} m² avec les recouvrements)`}}
+  if(M.sub==='colle'&&net){const kg=net*5,bags=Math.ceil(kg/25),pr=solN(s.subPrice,18),jb=Math.ceil(net*0.5/5);sub={name:'Mortier-colle (sac de 25 kg)',qty:bags,unit:pr,cost:bags*pr+jb*12,txt:`${bags} sac${bags>1?'s':''} de mortier-colle 25 kg (5 kg/m²) + ${jb} sac${jb>1?'s':''} de joint 5 kg (12 € l'un)`,joint:jb}}
+  // sens de pose : perpendiculaire au mur de la plus grande fenêtre, sinon le long du mur le plus long
+  const W=wallInfo(r),win=r.ops.filter(o=>(o.type==='fenetre'||o.type==='porte-fenetre')&&W[o.wall]).sort((a,b)=>(+b.width||0)-(+a.width||0))[0];
+  let dirWall,dirAng,dirTxt;
+  if(win){dirWall=win.wall;const w=W[dirWall];dirAng=Math.atan2(w.uy,w.ux)*180/Math.PI+90;dirTxt=`Lames dans le sens de la lumière : perpendiculaires au mur ${L(dirWall)} (${OPS[win.type][0].toLowerCase()} de ${fmt(+win.width||0)} cm), les joints se voient moins.`}
+  else if(W.length){dirWall=W.reduce((b,w,i)=>w.len>W[b].len?i:b,0);const w=W[dirWall];dirAng=Math.atan2(w.uy,w.ux)*180/Math.PI;dirTxt=`Aucune fenêtre sur le plan : lames parallèles au mur le plus long (${L(dirWall)}, ${fmt(w.len)} cm), la pièce paraît plus grande.`}
+  else{dirAng=0;dirTxt=''}
+  const total=mainCost+plCost+(sub?sub.cost:0);
+  return{s,M,room,fixed,fixedIt,net,base,small,cplx,auto,marge,pack,price,need,packs,bought,mainCost,per,doors,plLen,plBars,plPrice,plCost,sub,total,dirAng,dirTxt,open:gap(r)>1?gap(r):0}}
+const sol2=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}),solE=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:0})+' €';
+function solSVG(r,c){const p=poly(r);if(p.length<3)return'';const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),x0=Math.min(...xs)-20,y0=Math.min(...ys)-20,vw=Math.max(...xs)-x0+20,vh=Math.max(...ys)-y0+20;
+  const tile=c.s.mat==='carrelage',pose=c.s.pose;let pat,rot=c.dirAng,pw,ph;
+  if(pose==='chevrons'){pw=84;ph=14;rot=c.dirAng-90;let d='';for(let k=-4;k<=4;k++)d+=`M0 ${k*14}L42 ${k*14+42}L84 ${k*14}`;pat=`<path d="${d}M0 0V14M42 0V14M84 0V14" fill="none" stroke="#8a6a45" stroke-width="1.6"/>`}
+  else if(tile){pw=ph=60;pat=`<path d="M0 0H60M0 0V60" stroke="#9a8f80" stroke-width="2" fill="none"/>`;rot=c.dirAng-90+(pose==='diagonale'?45:0)}
+  else{const lw=c.M.w;pw=240;ph=lw*2;pat=`<path d="M0 0H240M0 ${lw}H240M0 0V${lw}M120 0V${lw}M60 ${lw}V${2*lw}M180 ${lw}V${2*lw}" stroke="#8a6a45" stroke-width="1.6" fill="none"/>`;rot=c.dirAng+(pose==='diagonale'?45:0)}
+  const fill=tile?'#ece6dc':'#e3cba4',id='solPat';
+  const fx=c.fixedIt.map(it=>`<polygon points="${corners(it).map(q=>q.join(',')).join(' ')}" fill="#fbfaf6" stroke="#9c4a26" stroke-width="2" stroke-dasharray="6 4"/>`).join('');
+  return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${vw} ${vh}" style="width:100%;max-height:260px;aspect-ratio:${vw}/${vh}" role="img" aria-label="Aperçu de la pose ${esc(SOL_POSE[pose].toLowerCase())}"><defs><pattern id="${id}" width="${pw}" height="${ph}" patternUnits="userSpaceOnUse" patternTransform="rotate(${rot.toFixed(1)})"><rect width="${pw}" height="${ph}" fill="${fill}"/>${pat}</pattern></defs><polygon points="${p.map(q=>q.join(',')).join(' ')}" fill="url(#${id})" stroke="#1f2a2e" stroke-width="10" stroke-linejoin="miter"/>${fx}</svg>`}
+function solResHTML(r){const c=solCalc(r),u=c.M.u,B=+S.profile.budget||0;
+  if(!c.net)return'<div class="msg w">Saisis les murs de la pièce pour calculer la surface.</div>';
+  return`<div class="stat"><div><div class="small">Surface à couvrir</div><div class="big">${sol2(c.net)} m²</div></div><div><div class="small">${u==='carton'?'Cartons':'Paquets'} à acheter</div><div class="big">${c.packs}</div></div><div><div class="small">Coût estimé</div><div class="big">${solE(c.total)}</div></div></div>
+  <p class="small" style="margin:0 0 6px">Pièce ${sol2(c.room)} m²${c.fixed?` − meubles fixes ${sol2(c.fixed)} m²`:''} = <strong>${sol2(c.net)} m²</strong>. Marge de chute ${String(c.marge).replace('.',',')} %${c.s.marge===''?` (pose ${esc(SOL_POSE[c.s.pose].toLowerCase())} ${c.base} %${c.small?`, petite pièce +${c.small}`:''}${c.cplx?`, pièce à ${r.walls.length} murs +${c.cplx}`:''})`:' (saisie)'} → ${sol2(c.need)} m², soit ${c.packs} ${u}${c.packs>1?'s':''} de ${sol2(c.pack)} m² = <strong>${sol2(c.bought)} m² achetés</strong>.</p>
+  <div class="item" style="margin:8px 0"><div class="small"><strong>${esc(c.M.n)}</strong> : ${sol2(c.bought)} m² × ${sol2(c.price)} €/m² = <strong>${solE(c.mainCost)}</strong> (${solE(c.pack*c.price)} le ${u})</div>
+  ${c.plBars?`<div class="small" style="margin-top:4px">Plinthes : ${sol2(c.plLen)} m (périmètre ${sol2(c.per)} m${c.doors?` − portes ${sol2(c.doors)} m`:''}) → ${c.plBars} barres de 2,40 m × ${solE(c.plPrice)} = <strong>${solE(c.plCost)}</strong></div>`:''}
+  ${c.sub?`<div class="small" style="margin-top:4px">${esc(c.sub.txt)} = <strong>${solE(c.sub.cost)}</strong></div>`:''}</div>
+  ${B?`<p class="small" style="margin:0">Soit ${Math.round(c.total/B*100)} % de ton budget de ${solE(B)}.</p>`:''}
+  ${c.open?`<div class="msg w">Le contour des murs ne se ferme pas (écart de ${fmt(c.open)} cm) : la surface est approchée. Corrige les cotes dans « Pièce ».</div>`:''}
+  ${c.s.pose!=='droite'&&c.s.mat==='stratifie'?'<div class="msg w">Le stratifié en chevrons demande des lames spéciales (gauches et droites) : vérifie la référence.</div>':''}
+  <p class="small" style="margin:8px 0 0">Garde 1 ${u} de plus pour les réparations si la référence risque de disparaître. Achète tout dans le même lot (même numéro de bain pour le carrelage).</p>`}
+function renderSol(){const el=$('#solCard');if(!el||!S)return;const r=room(),c=solCalc(r),s=c.s,M=c.M;
+  const fixedList=r.items.map(it=>`<label class="small" style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-solfix="${esc(it.id)}" ${s.fixed.includes(it.id)?'checked':''} style="width:20px;min-height:20px;flex:none">${esc(it.name||'Meuble')} · ${fmt(+it.w||0)} × ${fmt(+it.d||0)} cm</label>`).join('');
+  el.innerHTML=`<h2>Revêtement de sol · ${esc(r.name)}</h2><p class="lead">Surface prise sur le plan, marge de chute selon la pose, nombre de paquets entiers et coût. Les prix sont des valeurs moyennes : mets ceux de ton magasin.</p>
+  <div class="row"><label class="f">Revêtement<select data-sol="mat">${Object.entries(SOL_MAT).map(([k,v])=>`<option value="${k}"${s.mat===k?' selected':''}>${esc(v.n)}</option>`).join('')}</select></label>
+  <label class="f">Pose<select data-sol="pose">${Object.entries(SOL_POSE).map(([k,v])=>`<option value="${k}"${s.pose===k?' selected':''}>${esc(v)}</option>`).join('')}</select></label></div>
+  <div class="row3"><label class="f">m² par ${M.u}<input type="number" inputmode="decimal" step="any" min="0" data-sol="pack" value="${esc(s.pack)}" placeholder="${String(M.pack).replace('.',',')}"></label>
+  <label class="f">Prix (€/m²)<input type="number" inputmode="decimal" step="any" min="0" data-sol="price" value="${esc(s.price)}" placeholder="${M.price}"></label>
+  <label class="f">Marge de chute (%)<input type="number" inputmode="decimal" step="any" min="0" max="50" data-sol="marge" value="${esc(s.marge)}" placeholder="${c.auto} (auto)"></label></div>
+  <div class="row"><label class="small" style="display:flex;gap:8px;align-items:center;min-height:40px"><input type="checkbox" data-solpl ${s.pl?'checked':''} style="width:20px;min-height:20px;flex:none">Plinthes</label>
+  ${s.pl?`<label class="f">Prix d'une barre de 2,40 m (€)<input type="number" inputmode="decimal" step="any" min="0" data-sol="plPrice" value="${esc(s.plPrice)}" placeholder="8"></label>`:''}
+  ${M.sub?`<label class="f">${M.sub==='sous'?'Prix d\'un rouleau de sous-couche 15 m² (€)':'Prix d\'un sac de colle 25 kg (€)'}<input type="number" inputmode="decimal" step="any" min="0" data-sol="subPrice" value="${esc(s.subPrice)}" placeholder="${M.sub==='sous'?45:18}"></label>`:''}</div>
+  <div class="sheet" style="margin:6px 0 4px">${solSVG(r,c)}</div>${c.dirTxt?`<p class="small" style="margin:0 0 10px">${esc(c.dirTxt)}</p>`:''}
+  <div id="solRes">${solResHTML(r)}</div>
+  ${r.items.length?`<details style="margin-top:10px"><summary class="small" style="cursor:pointer;min-height:36px">Meubles fixes à déduire (${s.fixed.length}) : cuisine, placard intégré, baignoire…</summary><p class="small" style="margin:6px 0">On ne pose pas sous un meuble fixé au mur ou au sol ; les meubles posés (lit, commode) restent dans la surface.</p>${fixedList}</details>`:''}
+  <div class="bar"><button class="pri" data-solshop>Ajouter aux courses</button><button data-solcopy>Copier le calcul</button></div>`}
+function solText(r){const c=solCalc(r),u=c.M.u;return[`Revêtement de sol · ${r.name}`,`${c.M.n}, pose ${SOL_POSE[c.s.pose].toLowerCase()}`,`Surface : ${sol2(c.room)} m²${c.fixed?` − ${sol2(c.fixed)} m² de meubles fixes`:''} = ${sol2(c.net)} m²`,`Marge de chute : ${c.marge} % → ${sol2(c.need)} m²`,`${c.packs} ${u}${c.packs>1?'s':''} de ${sol2(c.pack)} m² (${sol2(c.bought)} m²) × ${sol2(c.price)} €/m² = ${solE(c.mainCost)}`,c.plBars?`Plinthes : ${c.plBars} barres de 2,40 m (${sol2(c.plLen)} m) = ${solE(c.plCost)}`:'',c.sub?`${c.sub.txt} = ${solE(c.sub.cost)}`:'',`Total estimé : ${solE(c.total)}`,c.dirTxt].filter(Boolean).join('\n')}
+document.addEventListener('input',e=>{const el=e.target;if(!el.matches||!S||!el.matches('#solCard input[data-sol]'))return;const r=room(),s=solState(r),v=el.value;s[el.dataset.sol]=v===''?'':(Number.isFinite(+v)&&+v>=0?+v:'');save();const o=$('#solRes');if(o)o.innerHTML=solResHTML(r)});
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!S||!el.closest('#solCard'))return;const r=room(),s=solState(r);
+  if(el.matches('select[data-sol]')){s[el.dataset.sol]=el.value;if(el.dataset.sol==='mat'){s.pack='';s.price='';s.subPrice=''}save();renderSol();return}
+  if(el.matches('[data-solfix]')){const id=el.dataset.solfix;s.fixed=s.fixed.filter(x=>x!==id);if(el.checked)s.fixed.push(id);save();renderSol();return}
+  if(el.matches('[data-solpl]')){s.pl=el.checked;save();renderSol()}});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-solshop],[data-solcopy]');if(!b||!S)return;const r=room(),c=solCalc(r);
+  if('solcopy' in b.dataset){toast(await copy(solText(r))?'Calcul copié.':'Copie impossible sur ce navigateur.');return}
+  if(!c.packs){toast('Saisis d\'abord les murs de la pièce.');return}
+  r.shop=r.shop||[];const add=[{name:`${c.M.n} · ${c.packs} ${c.M.u}s de ${sol2(c.pack)} m² (pose ${SOL_POSE[c.s.pose].toLowerCase()})`,price:Math.round(c.pack*c.price*100)/100,qty:c.packs}];
+  if(c.plBars)add.push({name:'Plinthes 2,40 m',price:c.plPrice,qty:c.plBars});
+  if(c.sub){add.push({name:c.sub.name,price:c.sub.unit,qty:c.sub.qty});if(c.sub.joint)add.push({name:'Joint carrelage (sac de 5 kg)',price:12,qty:c.sub.joint})}
+  const ids=add.map(x=>{const o={id:uid(),name:x.name,w:'',d:'',h:'',price:x.price,qty:x.qty,url:'',bought:false};r.shop.push(o);return o.id});
+  save();renderShop();toast(`${add.length} article${add.length>1?'s':''} ajouté${add.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(o=>!ids.includes(o.id));save();renderShop()})});
+window.__deco.sol=()=>solCalc(room());window.__deco.solText=()=>solText(room());
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
