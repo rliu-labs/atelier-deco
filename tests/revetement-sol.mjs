@@ -1,0 +1,47 @@
+// Test automatique : calculateur de revêtement de sol (onglet Courses).
+// Lancer depuis la racine du dépôt : node tests/revetement-sol.mjs  (Playwright + Chromium requis)
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+
+const ROOT = process.cwd(), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const srv = http.createServer(async (q, r) => { try { const f = join(ROOT, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^\/+/, '') || 'index.html'); r.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(await readFile(f)); } catch { r.writeHead(404); r.end(); } });
+await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+const URL0 = `http://127.0.0.1:${srv.address().port}/index.html`;
+let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+await page.goto(URL0); await page.waitForSelector('#planBox [data-item]');
+await page.click('nav [data-go="courses"]'); await page.waitForSelector('#solCard h2');
+const sol = () => page.evaluate(() => { const c = __deco.sol(); return { room: c.room, net: c.net, marge: c.marge, packs: c.packs, total: c.total, plBars: c.plBars }; });
+const walls = await page.evaluate(() => __deco.room().walls.map(w => w.len));
+let c = await sol();
+const exp = walls[0] * walls[1] / 1e4;
+ok(Math.abs(c.room - exp) < 1e-6, `surface = plan (${c.room.toFixed(2)} m²)`);
+ok(c.packs === Math.ceil(c.net * (1 + c.marge / 100) / 1.8), `paquets parquet droit : ${c.packs} (marge ${c.marge} %)`);
+await page.selectOption('#solCard select[data-sol="pose"]', 'chevrons'); c = await sol();
+ok(c.marge >= 18, `chevrons : marge ${c.marge} %`);
+await page.fill('#solCard input[data-sol="marge"]', '10'); c = await sol();
+ok(c.marge === 10, 'marge saisie à la main');
+await page.fill('#solCard input[data-sol="price"]', '50');
+const t50 = await page.locator('#solRes').innerText();
+ok(t50.includes('50,00 €/m²'), 'prix au m² repris dans le détail');
+const net0 = c.net;
+await page.locator('#solCard summary').click();
+await page.locator('#solCard [data-solfix]').first().check(); c = await sol();
+ok(c.net < net0, `meuble fixe déduit : ${net0.toFixed(2)} → ${c.net.toFixed(2)} m²`);
+await page.selectOption('#solCard select[data-sol="mat"]', 'carrelage'); c = await sol();
+ok((await page.locator('#solRes').innerText()).includes('Cartons'), 'carrelage compté en cartons');
+const n0 = await page.evaluate(() => __deco.room().shop.length);
+await page.click('#solCard [data-solshop]');
+const n1 = await page.evaluate(() => __deco.room().shop.length);
+ok(n1 - n0 >= 2, `ajout aux courses : ${n1 - n0} articles`);
+await page.waitForTimeout(600); await page.reload(); await page.waitForSelector('#solCard h2');
+const st = await page.evaluate(() => __deco.room().sol);
+ok(st.mat === 'carrelage' && st.marge === 10 && st.fixed.length === 1, 'réglages gardés après rechargement');
+await page.locator('#solCard').screenshot({ path: '/tmp/sol.png' });
+ok(!errs.length, 'aucune erreur JS' + (errs.length ? ' : ' + errs.join(' | ') : ''));
+await browser.close(); srv.close(); process.exit(fails ? 1 : 0);
