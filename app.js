@@ -915,7 +915,7 @@ function renderShop(){const r=room(),list=r.shop||[];
   <div class="bar" style="margin:0">${+x.w&&+x.d?`<button data-shoptest="${esc(x.id)}">${placed?'Replacer sur le plan':'Tester sur le plan'}</button><button data-arf="shop:${esc(x.id)}">Voir en RA</button>`:''}${/^https:\/\//.test(x.url||'')?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Ouvrir le lien</a>`:''}<a class="btn ghost" href="https://www.google.com/search?tbm=shop&q=${q}" target="_blank" rel="noopener">Chercher le prix</a></div></div>`}).join('')||'<p class="small">Liste vide pour l\'instant.</p>'}
   <div class="bar"><button class="pri" data-addshop>＋ Ajouter un article</button><button data-dossier>Dossier projet (PDF)</button></div>
   <label class="f" style="margin-top:14px">Coller la liste donnée par Gemini (une ligne par article, avec dimensions et prix)<textarea id="shopPaste" placeholder="- Tapis en laine 160 x 230 cm : 180 €&#10;- Lampe de chevet céramique : 45 €"></textarea></label><button data-shopparse>Ajouter ces articles</button>`;
-  renderShopTotals();renderChantier()}
+  renderShopTotals();renderPeint();renderChantier()}
 function parseShop(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>/\d\s*€|€\s*\d|\d+\s*eur/i.test(l)).map(l=>{const pm=[...l.matchAll(/(\d[\d\s .]*(?:,\d+)?)\s*(?:€|eur)/gi)].pop(),price=pm?Math.round(parseFloat(pm[1].replace(/[\s .]/g,'').replace(',','.'))):'',dm=l.match(/(\d{2,3})\s*[x×]\s*(\d{2,3})(?:\s*[x×]\s*(\d{2,3}))?/);let name=l.replace(/^[\s\-*•\d.)]+/,'').split(/\s[:–—-]\s|:|\(|\d{2,3}\s*[x×]/)[0].replace(/\*\*/g,'').trim().slice(0,70);return{id:uid(),name:name||'Article',w:dm?+dm[1]:'',d:dm?+dm[2]:'',h:dm&&dm[3]?+dm[3]:'',price,qty:1,url:'',bought:false}})}
 
 /* ---------- Palette depuis une photo ---------- */
@@ -2426,6 +2426,66 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
     const ph=$('[data-chnewph]').value,h=+$('[data-chnewh]').value;c.custom.push({id:uid(),t:t.slice(0,200),ph:CH_PH.includes(ph)?ph:'Finitions',dur:Number.isFinite(h)&&h>0?Math.min(40,h):1});save();renderChantier();toast(`Étape ajoutée dans « ${ph} »`);return}
   const old=c.done;c.done={};save();renderChantier();toast('Étapes décochées',()=>{c.done=old;save();renderChantier()})});
 window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};window.__deco.chText=()=>chText(room());window.__deco.chProgress=chProgress;
+/* ---------- Estimation de peinture ----------
+   Par pièce : surfaces nettes des murs (cotes du plan, portes, fenêtres et porte-fenêtres déduites),
+   plafond en option, nombre de couches, marge de perte. La peinture (rendement, pots, prix) est
+   commune à toutes les pièces dans S.profile.peinture ; ce qu'on peint est gardé par pièce dans r.peinture.
+   Pots : combinaison grand / petit pot la moins chère qui couvre le besoin. Calcul local, aucun appel IA. */
+const PE_DEF={rend:10,perte:10,gL:10,gP:79,pL:2.5,pP:29,plafRend:10,plafP:0};
+const peNum=(v,d,lo,hi)=>{const n=+v;return Number.isFinite(n)&&v!==''&&v!=null?Math.min(hi,Math.max(lo,n)):d};
+function peProd(){const P=S.profile;if(!obj(P.peinture))P.peinture={};const q=P.peinture;
+  q.rend=peNum(q.rend,PE_DEF.rend,1,30);q.perte=peNum(q.perte,PE_DEF.perte,0,50);q.gL=peNum(q.gL,PE_DEF.gL,.25,30);q.gP=peNum(q.gP,PE_DEF.gP,0,9999);
+  q.pL=peNum(q.pL,PE_DEF.pL,0,30);q.pP=peNum(q.pP,PE_DEF.pP,0,9999);q.plafRend=peNum(q.plafRend,PE_DEF.plafRend,1,30);q.plafP=peNum(q.plafP,PE_DEF.plafP,0,9999);return q}
+function peRoom(r){if(!obj(r.peinture))r.peinture={};const p=r.peinture;p.couches=Math.round(peNum(p.couches,2,1,4));p.plafond=p.plafond===true;p.plafC=Math.round(peNum(p.plafC,2,1,4));
+  p.off=arr(p.off).filter(i=>Number.isInteger(i)&&i>=0&&i<r.walls.length);p.parCouleur=p.parCouleur!==false;return p}
+const fmt1=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:1});
+const fmtE=n=>`${n.toLocaleString('fr-FR',{maximumFractionDigits:n<100&&n%1?2:0,minimumFractionDigits:n<100&&n%1?2:0})} €`;
+const wallGross=(r,i)=>(+r.walls[i].len||0)*(+r.height||250)/1e4;
+// Combinaison de pots la moins chère (à prix égal : le moins de litres en trop) qui couvre `need` litres.
+function pePots(need,gL,gP,pL,pP){if(need<=0)return{nb:0,ns:0,L:0,cost:0};const small=pL>0&&pL<gL;let best=null;
+  for(let nb=0;nb<=Math.ceil(need/gL);nb++){const rest=need-nb*gL,ns=rest>1e-9?(small?Math.ceil(rest/pL-1e-9):null):0;if(ns===null)continue;
+    const c={nb,ns,L:nb*gL+ns*pL,cost:nb*gP+ns*pP};if(!best||c.cost<best.cost-1e-9||(Math.abs(c.cost-best.cost)<1e-9&&c.L<best.L))best=c}
+  return best}
+function peCalc(r){const q=peProd(),p=peRoom(r),k=1+q.perte/100,groups=new Map();let ded=0;
+  r.walls.forEach((_,i)=>{if(p.off.includes(i))return;const a=wallNet(r,i);ded+=wallGross(r,i)-a;const key=p.parCouleur&&painted(r)?wallColor(r,i):'';
+    if(!groups.has(key))groups.set(key,{h:key,walls:[],a:0,c:p.couches,rend:q.rend,price:[q.gL,q.gP,q.pL,q.pP]});const g=groups.get(key);g.walls.push(i);g.a+=a});
+  const out=[...groups.values()].filter(g=>g.a>0).map(g=>({...g,nom:g.h?`Murs ${cname(g.h)}`:'Murs'}));
+  if(p.plafond){const a=roomM2(r);if(a>0)out.push({h:'',nom:'Plafond',plaf:true,walls:[],a,c:p.plafC,rend:q.plafRend,price:[q.gL,q.plafP||q.gP,q.pL,q.plafP?q.plafP*q.pL/q.gL:q.pP]})}
+  out.forEach(g=>{g.Lnet=g.a*g.c/g.rend;g.need=g.Lnet*k;g.pots=pePots(g.need,...g.price)});
+  const tot={a:out.reduce((s,g)=>s+g.a,0),need:out.reduce((s,g)=>s+g.need,0),L:out.reduce((s,g)=>s+g.pots.L,0),cost:out.reduce((s,g)=>s+g.pots.cost,0)};
+  return{q,p,g:out,ded,tot}}
+const pePotTxt=(x,q)=>[x.nb?`${x.nb} × ${fmt1(q.gL)} L`:'',x.ns?`${x.ns} × ${fmt1(q.pL)} L`:''].filter(Boolean).join(' + ')||'rien';
+function renderPeint(){const el=$('#peintCard');if(!el||!S)return;const r=room(),R=peCalc(r),{q,p}=R;
+  const num=(k,lab,v,step,suf,src='p')=>`<label class="f" style="margin:0">${lab}<input type="number" inputmode="decimal" step="${step}" min="0" data-pe="${src}.${k}" value="${esc(v)}"${suf?` aria-label="${esc(lab+' '+suf)}"`:''}></label>`;
+  const rows=R.g.map(g=>`<div class="item"><div class="top" style="margin:0 0 4px"><strong style="flex:1">${g.h?`<span class="wchip"><i style="background:${g.h}"></i>${esc(g.nom)}</span>`:esc(g.nom)}</strong><strong>${fmtE(g.pots.cost)}</strong></div>
+    <p class="small" style="margin:0">${g.plaf?'Plafond':`Mur${g.walls.length>1?'s':''} ${g.walls.map(L).join(', ')}`} · ${fmtM2(g.a)} · ${g.c} couche${g.c>1?'s':''} à ${fmt1(g.rend)} m²/L · ${fmt1(g.Lnet)} L + ${fmt1(q.perte)} % de perte = <strong>${fmt1(g.need)} L</strong></p>
+    <p class="small" style="margin:4px 0 0">À acheter : <strong>${pePotTxt(g.pots,q)}</strong> (${fmt1(g.pots.L)} L)</p></div>`).join('');
+  const others=S.rooms.length>1?S.rooms.map(x=>({x,c:peCalc(x)})):[];
+  el.innerHTML=`<h2>Peinture · ${esc(r.name)}</h2><p class="lead">Litres et budget tirés des cotes de la pièce : surfaces des murs moins les portes et fenêtres, couches, rendement et prix de ta peinture.</p>
+  <div class="stat"><div><div class="small">Surface à peindre</div><div class="big">${fmtM2(R.tot.a)}</div></div><div><div class="small">Peinture nécessaire</div><div class="big">${fmt1(R.tot.need)} L</div></div><div><div class="small">Coût estimé</div><div class="big">${fmtE(R.tot.cost)}</div></div></div>
+  <h3 style="margin:12px 0 6px">Ce que tu peins</h3>
+  <div class="chips">${r.walls.map((w,i)=>{const on=!p.off.includes(i);return`<button class="chip${on?' on':''}" data-pewall="${i}" aria-pressed="${on}" title="${fmtM2(wallNet(r,i))} nets">${L(i)} · ${fmt1(wallNet(r,i))} m²</button>`}).join('')}<button class="chip${p.plafond?' on':''}" data-peplaf aria-pressed="${p.plafond}">Plafond · ${fmt1(roomM2(r))} m²</button></div>
+  <p class="small" style="margin:6px 0 0">${R.ded>0?`Portes, fenêtres et porte-fenêtres déduites : ${fmtM2(R.ded)}. `:''}Hauteur sous plafond : ${fmt(+r.height||250)} cm.${painted(r)?` <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-pe="p.parCouleur"${p.parCouleur?' checked':''} style="width:18px;min-height:18px"> séparer par couleur essayée en 3D</label>`:''}</p>
+  <div class="row" style="margin-top:10px">${num('couches','Couches (murs)',p.couches,1)}${p.plafond?num('plafC','Couches (plafond)',p.plafC,1):''}${num('perte','Marge de perte (%)',q.perte,1,'','q')}</div>
+  <h3 style="margin:14px 0 6px">Ta peinture</h3>
+  <div class="row">${num('rend','Rendement (m²/L par couche)',q.rend,.5,'','q')}${num('gL','Grand pot (L)',q.gL,.5,'','q')}${num('gP','Prix grand pot (€)',q.gP,1,'','q')}${num('pL','Petit pot (L, 0 = aucun)',q.pL,.5,'','q')}${num('pP','Prix petit pot (€)',q.pP,1,'','q')}</div>
+  ${p.plafond?`<div class="row" style="margin-top:8px">${num('plafRend','Rendement peinture plafond (m²/L)',q.plafRend,.5,'','q')}${num('plafP','Prix grand pot plafond (€, 0 = même prix)',q.plafP,1,'','q')}</div>`:''}
+  <p class="note">Le rendement est écrit sur le pot (souvent 8 à 12 m²/L pour un mat acrylique). Compte plutôt 3 couches pour passer du foncé au clair ou couvrir un rouge, et une sous-couche sur plâtre neuf. Les réglages de la peinture valent pour toutes les pièces.</p>
+  <div style="margin-top:12px">${rows||'<div class="msg w">Rien à peindre : sélectionne au moins un mur ou le plafond.</div>'}</div>
+  ${others.length?`<h3 style="margin:14px 0 6px">Toutes les pièces</h3><div class="scroll"><table><thead><tr><th>Pièce</th><th>Surface</th><th>Litres</th><th>Coût</th></tr></thead><tbody>${others.map(({x,c})=>`<tr${x.id===r.id?' style="font-weight:600"':''}><td>${esc(x.name)}</td><td>${fmtM2(c.tot.a)}</td><td>${fmt1(c.tot.need)} L</td><td>${fmtE(c.tot.cost)}</td></tr>`).join('')}<tr style="font-weight:600"><td>Total</td><td>${fmtM2(others.reduce((s,o)=>s+o.c.tot.a,0))}</td><td>${fmt1(others.reduce((s,o)=>s+o.c.tot.need,0))} L</td><td>${fmtE(others.reduce((s,o)=>s+o.c.tot.cost,0))}</td></tr></tbody></table></div><p class="note">Pots comptés pièce par pièce : si la même peinture sert à plusieurs pièces, un pot entamé peut finir la suivante.</p>`:''}
+  <div class="bar"><button data-peshop${R.g.length?'':' disabled'}>Ajouter aux courses</button><button class="ghost" data-pecopy${R.g.length?'':' disabled'}>Copier l'estimation</button></div>`}
+function peText(r){const R=peCalc(r),{q}=R;return[`Peinture · ${r.name}`,...R.g.map(g=>`${g.nom}${g.plaf?'':` (mur${g.walls.length>1?'s':''} ${g.walls.map(L).join(', ')})`} : ${fmtM2(g.a)}, ${g.c} couche${g.c>1?'s':''}, ${fmt1(g.need)} L avec ${fmt1(q.perte)} % de perte → ${pePotTxt(g.pots,q)}, ${fmtE(g.pots.cost)}`),
+  `Total : ${fmtM2(R.tot.a)}, ${fmt1(R.tot.need)} L, ${fmtE(R.tot.cost)}`,`Rendement ${fmt1(q.rend)} m²/L par couche${R.ded>0?` ; portes et fenêtres déduites (${fmtM2(R.ded)})`:''}.`].join('\n')}
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('[data-pe]')||!S)return;const r=room(),[src,k]=el.dataset.pe.split('.'),o=src==='q'?peProd():peRoom(r);
+  o[k]=el.type==='checkbox'?el.checked:el.value===''?'':+el.value;src==='q'?peProd():peRoom(r);save();renderPeint()});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-pewall],[data-peplaf],[data-peshop],[data-pecopy]');if(!b||!S)return;const r=room(),p=peRoom(r);
+  if(b.dataset.pewall!=null){const i=+b.dataset.pewall;p.off=p.off.includes(i)?p.off.filter(x=>x!==i):[...p.off,i];save();renderPeint();return}
+  if('peplaf' in b.dataset){p.plafond=!p.plafond;save();renderPeint();return}
+  if('pecopy' in b.dataset){toast(await copy(peText(r))?'Estimation copiée.':'Copie impossible sur ce navigateur.');return}
+  const R=peCalc(r),q=R.q,add=[];r.shop=r.shop||[];
+  R.g.forEach(g=>{const[gL,gP,pL,pP]=g.price;[[g.pots.nb,gL,gP],[g.pots.ns,pL,pP]].forEach(([n,l,pr])=>{if(n>0)add.push({id:uid(),name:`Peinture ${g.plaf?'plafond':g.h?`murs ${cname(g.h)} (${g.h})`:'murs'} · pot ${fmt1(l)} L`,w:'',d:'',h:'',price:Math.round(pr*100)/100,qty:n,url:'',bought:false})})});
+  if(!add.length)return;r.shop.push(...add);save();renderShop();toast(`${add.length} ligne${add.length>1?'s':''} de peinture ajoutée${add.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(x=>!add.includes(x));save();renderShop()})});
+window.__deco.peinture=()=>peCalc(room());window.__deco.pePots=pePots;
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
