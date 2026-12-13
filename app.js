@@ -2145,85 +2145,169 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-lost],[dat
     toast(`${it.name} posé en test (pointillés bleus). « Garder » pour l'adopter.`,()=>{r.items=old;if(sc)sc.items=r.items;S.sel=null;save();drawPlan();renderItems()});return}
   if(d.spshop!=null){r.shop=r.shop||[];const s={id:uid(),name:x.kind,w:x.w,d:x.d,h:x.h,price:'',qty:1,url:'',bought:false};r.shop.push(s);save();renderShop();toast(`${x.kind} ajouté aux courses`,()=>{r.shop=r.shop.filter(o=>o.id!==s.id);save();renderShop()})}});
 window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure,buildBoards,boardPNG,ptOpen,pt:()=>PT,dE,lrv,avoidHexes};// accès console pour le débogage
-/* ---------- Plan de chantier ----------
-   Étapes dans l'ordre (achats, préparation, peinture, montage, agencement) tirées des choix
-   de la pièce : murs peints, liste de courses, meubles du scénario. Durées estimées pour un
-   bricoleur amateur ; les cases cochées sont gardées par pièce dans r.chantier. */
+/* ---------- Check-list de chantier ----------
+   Étapes dans l'ordre d'un chantier (achats, vider, protéger, réparer, poncer, sous-couche,
+   peinture, sol, plinthes, luminaires, meubles, déco), tirées des choix de la pièce : murs
+   peints en 3D, travaux cochés ici (plafond, sol, plinthes…), lampes de la vue 3D, liste de
+   courses, meubles du scénario et plan de déménagement. Durées estimées pour un bricoleur
+   amateur. Tout est gardé par pièce dans r.chantier : cases cochées (done), travaux (works),
+   étapes retirées (hide), étapes ajoutées à la main (custom), disposition de départ (from). */
 const CH_DAY=9;// amplitude d'une journée de chantier, pauses et séchages courts compris (h)
-function chState(r){if(!obj(r.chantier))r.chantier={};const c=r.chantier;if(!obj(c.done))c.done={};if(typeof c.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(c.start))c.start='';c.we=c.we===true;return c}
+const CH_PH=['Achats','Préparation','Peinture','Sol','Finitions','Meubles','Déco'];
+// Sols : [nom, h de pose par m², chute à prévoir, acclimatation ou séchage (h)]
+const CH_SOL={stratifie:['Parquet flottant ou stratifié',.35,.1,48],vinyle:['Vinyle ou lino clipsable',.3,.07,24],moquette:['Moquette',.25,.1,24],
+  carrelage:['Carrelage',.8,.1,24],peinture:['Peinture de sol',.1,0,12],renov:['Rénover le parquet (ponçage, vitrification)',.3,0,12]};
+const CH_PL={'':'Rien à faire',peindre:'Les repeindre',poser:'En poser des neuves'};
+const CH_WIRED=new Set(['plafonnier','suspension','applique']);
+let CH_OPEN=null;// volet « Travaux prévus » ouvert ou fermé par l'utilisateur (garde l'état entre deux affichages)
+function chState(r){if(!obj(r.chantier))r.chantier={};const c=r.chantier;if(!obj(c.done))c.done={};if(typeof c.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(c.start))c.start='';c.we=c.we===true;
+  if(!obj(c.hide))c.hide={};if(!obj(c.works))c.works={};const w=c.works;
+  if(!Object.prototype.hasOwnProperty.call(CH_SOL,w.sol))w.sol='';if(!Object.prototype.hasOwnProperty.call(CH_PL,w.pl))w.pl='';
+  ['ceil','repair','primer','lum'].forEach(k=>{if(typeof w[k]!=='boolean')w[k]=null});
+  c.custom=arr(c.custom).filter(x=>obj(x)&&x.id&&typeof x.t==='string'&&x.t.trim()).slice(0,80).map(x=>({id:x.id,t:x.t.slice(0,200),ph:CH_PH.includes(x.ph)?x.ph:'Déco',dur:Number.isFinite(+x.dur)&&+x.dur>0?Math.min(40,+x.dur):1}));
+  if(typeof c.from!=='string')c.from='';return c}
 function fmtH(h){const m=Math.max(15,Math.round(h*4)*15);return m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?` ${String(m%60).padStart(2,'0')}`:''}`}
 const fmtL=l=>(Math.ceil(l*2)/2).toLocaleString('fr-FR');
+const fmtM=m=>(Math.ceil(m*2)/2).toLocaleString('fr-FR');
 function chPaint(r){const p=r.paint||{},g=new Map();r.walls.forEach((_,i)=>{const h=(p.walls&&p.walls[i])||p.all;if(!isHex(h))return;if(!g.has(h))g.set(h,{h,walls:[],a:0});const x=g.get(h);x.walls.push(i);x.a+=wallNet(r,i)});return[...g.values()].filter(x=>x.a>0)}
+// Longueur de plinthes : périmètre moins les portes et portes-fenêtres (m)
+function chSkirt(r){return Math.max(0,(r.walls.reduce((s,w)=>s+(+w.len||0),0)-r.ops.filter(o=>o.type==='porte'||o.type==='porte-fenetre').reduce((s,o)=>s+(+o.width||0),0))/100)}
 function mountH(w,d,h){const big=Math.max(w,d);return h>=150?2.5:(big>=140||h>=90)?1.5:big>=60?1:.5}
-function chSteps(r){const steps=[],add=(ph,s)=>steps.push({ph,wait:0,next:false,...s});
-  const shop=(r.shop||[]).filter(x=>obj(x)),items=r.items.filter(i=>!i.test),G=chPaint(r),pa=G.reduce((s,x)=>s+x.a,0);
+// Travaux effectivement prévus : valeur choisie, sinon déduite de la pièce
+function chWorks(r){const c=chState(r),w=c.works,G=chPaint(r),ceil=w.ceil===true,paint=G.length>0||ceil,L0=lampsOf(r).filter(l=>CH_WIRED.has(l.type));
+  return{G,ceil,paint,repair:w.repair??paint,primer:w.primer===true,sol:w.sol,pl:w.pl,lum:w.lum??L0.length>0,wired:L0,lamps:lampsOf(r)}}
+// Plan de déménagement de la disposition de départ vers le scénario actif (null s'il n'y en a pas)
+function chMove(r){const c=chState(r),sc=r.scens||[];if(sc.length<2)return null;const F=sc.find(s=>s.id===c.from&&s.id!==r.scen);const T=sc.find(s=>s.id===r.scen);if(!F||!T)return null;return{F,T,P:movePlan(r,F,T)}}
+function chSteps(r,all){const steps=[],add=(ph,s)=>steps.push({ph,wait:0,next:false,...s}),c=chState(r),W=chWorks(r);
+  const shop=(r.shop||[]).filter(x=>obj(x)),items=r.items.filter(i=>!i.test),G=W.G,pa=G.reduce((s,x)=>s+x.a,0),A=roomM2(r),sk=chSkirt(r),SO=CH_SOL[W.sol];
+  const ca=W.ceil?A:0,pt=pa+ca,rough=W.paint||!!SO||!!W.pl,laid=['stratifie','vinyle','carrelage'].includes(W.sol);
   const furn=shop.filter(x=>+x.w>0&&+x.d>0),deco=shop.filter(x=>!(+x.w>0&&+x.d>0));
   const fromCat=items.filter(it=>it.inv&&invStatus(it.inv)==='acheter'&&!shop.some(x=>x.inv===it.inv));
   // 1. Achats
   if(shop.length||fromCat.length){const left=shop.filter(x=>!x.bought).length;
     add('Achats',{k:'buy',t:'Commander les meubles et articles',h:.5,auto:shop.length&&!left,
       d:`${left?`${left} article${left>1?'s':''} sur ${shop.length} encore à acheter. `:shop.length?'Tout est acheté. ':''}Commande d'abord les meubles : 1 à 3 semaines de livraison sont courantes, le chantier peut avancer pendant ce temps.${fromCat.length?` Aussi sur le plan mais pas dans la liste : ${fromCat.map(i=>esc(i.name)).join(', ')} (bouton « Aux courses » dans le catalogue).`:''}`,shop})}
-  if(G.length)add('Achats',{k:'buy-paint',t:'Acheter la peinture et le matériel',h:1,
-    d:`${G.map(x=>`<span class="wchip"><i style="background:${x.h}"></i>${esc(cname(x.h))} : ${fmtL(x.a*2/10)} L pour ${fmtM2(x.a)} (mur${x.walls.length>1?'s':''} ${x.walls.map(L).join(', ')})</span>`).join('<br>')}<br>Deux couches à 10 m²/L ; vérifie le rendement sur le pot. Matériel : rouleau et bac, pinceau à rechampir, ruban de masquage, bâche, enduit de rebouchage, couteau, papier abrasif fin, lessive pour murs, éponge.`});
-  // 2. Préparation
-  if(G.length){add('Préparation',{k:'prep-room',t:'Vider et protéger la pièce',h:Math.min(1.5,.25+.1*items.length),
-      d:`Regroupe les meubles au centre sous une bâche${items.length?` (${items.length} sur le plan)`:''}, décroche cadres et rideaux, dévisse les caches des prises et interrupteurs. Coupe le courant de la pièce le temps de les retirer.`});
-    const rad=r.ops.some(o=>o.type==='radiateur'&&G.some(x=>x.walls.includes(o.wall)));
-    add('Préparation',{k:'prep-walls',t:'Reboucher, poncer et lessiver les murs',h:.5+pa*.08,next:true,
-      d:`${fmtM2(pa)} à préparer. Rebouche les trous à l'enduit, laisse sécher (souvent une nuit), ponce, dépoussière puis lessive. Une sous-couche s'impose sur plâtre neuf ou pour passer d'une couleur foncée à une claire.${rad?' Un radiateur est sur un mur à peindre : coupe-le la veille et prévois un rouleau spécial radiateur pour derrière.':''}`});
-    add('Préparation',{k:'prep-tape',t:'Poser le ruban de masquage et protéger le sol',h:.25+pa*.02,d:'Plinthes, encadrements, prises et plafond. Bâche ou carton au sol, scotché au bord.'})}
-  else if(furn.length||fromCat.length)add('Préparation',{k:'prep-room',t:'Dégager la place et nettoyer',h:.5,d:'Libère les emplacements prévus sur le plan et un coin pour déballer les cartons.'});
-  // 3. Peinture
-  if(G.length){const c=pa/10+.4*G.length,col=G.length>1?`${G.length} couleurs, commence par la plus claire. `:'';
-    add('Peinture',{k:'paint-1',t:'Peindre la 1re couche',h:c,wait:5,d:`${col}Rechampis au pinceau (angles, bords du ruban) puis roule en bandes croisées. Séchage avant recouvrement : 4 à 6 h en général, voir le pot.`});
-    add('Peinture',{k:'paint-2',t:'Peindre la 2e couche',h:c,d:'Même méthode, en finissant chaque mur d\'un seul tenant pour éviter les reprises.'});
+  if(W.paint)add('Achats',{k:'buy-paint',t:'Acheter la peinture et le matériel',h:1,
+    d:`${G.map(x=>`<span class="wchip"><i style="background:${x.h}"></i>${esc(cname(x.h))} : ${fmtL(x.a*2/10)} L pour ${fmtM2(x.a)} (mur${x.walls.length>1?'s':''} ${x.walls.map(L).join(', ')})</span>`).join('<br>')}${G.length?'<br>':''}${W.ceil?`Plafond : ${fmtL(ca*2/10)} L de peinture blanche mate spéciale plafond pour ${fmtM2(ca)}.<br>`:''}${W.primer?`Sous-couche : ${fmtL(pt/10)} L.<br>`:''}Deux couches à 10 m²/L ; vérifie le rendement sur le pot. Matériel : rouleau et bac${W.ceil?', perche télescopique':''}, pinceau à rechampir, ruban de masquage, bâche${W.repair?', enduit de rebouchage, couteau':''}, papier abrasif fin, lessive pour murs, éponge.`});
+  if(SO||W.pl==='poser'){const q=[];if(SO&&W.sol!=='peinture'&&W.sol!=='renov')q.push(`${esc(SO[0])} : ${fmtM(A*(1+SO[2]))} m² (${fmtM2(A)} + ${Math.round(SO[2]*100)} % de chute)${W.sol==='stratifie'?', plus la même surface de sous-couche acoustique':W.sol==='carrelage'?', colle et joints':''}`);
+    if(W.sol==='peinture')q.push(`Peinture de sol : ${fmtL(A*2/8)} L pour ${fmtM2(A)} en deux couches`);
+    if(W.sol==='renov')q.push(`Location d'une ponceuse à parquet et d'une bordureuse (1 jour), abrasifs gros, moyen et fin, vitrificateur : ${fmtL(A*3/10)} L pour trois couches`);
+    if(W.pl==='poser')q.push(`Plinthes : ${fmtM(sk*1.1)} m (${fmtM(sk)} m de murs sans les portes + 10 %), colle ou pointes, mastic acrylique`);
+    add('Achats',{k:'buy-sol',t:'Acheter le sol et les plinthes',h:1,d:`${q.join('<br>')}${laid?`<br>Fais livrer les paquets ${SO[3]} h avant la pose, posés à plat dans la pièce pour qu'ils s'y acclimatent.`:''}`})}
+  // 2. Préparation : vider, protéger, réparer, poncer
+  if(rough){add('Préparation',{k:'prep-room',t:'Vider la pièce',h:Math.min(2,.25+.12*items.length),
+      d:`${SO?'Sors tous les meubles de la pièce pour le sol':`Regroupe les meubles au centre${items.length?` (${items.length} sur le plan)`:''}`}, décroche cadres et rideaux${W.paint?', dévisse les caches des prises et interrupteurs (courant coupé)':''}. Vide d'abord tiroirs et étagères.`});
+    add('Préparation',{k:'prep-tape',t:'Protéger',h:.25+pt*.02,d:`${W.paint?`Ruban de masquage sur ${W.sol||W.pl==='poser'?'':'plinthes, '}encadrements, prises${W.ceil?'':' et plafond'}. `:''}${SO?'Le sol va être refait : une bâche suffit, inutile de tout scotcher.':'Bâche ou carton au sol, scotché au bord.'} Meubles restants sous une bâche.`})}
+  if(W.paint&&W.repair)add('Préparation',{k:'prep-repair',t:'Réparer les murs',h:.3+pt*.04,wait:0,next:true,
+    d:`Rebouche trous de chevilles et fissures à l'enduit (fissure : ouvre-la au couteau, bande calicot si elle revient). Laisse sécher, souvent une nuit.${G.length?` Murs concernés : ${[...new Set(G.flatMap(x=>x.walls))].sort((a,b)=>a-b).map(L).join(', ')}.`:''}`});
+  if(W.paint){const rad=r.ops.some(o=>o.type==='radiateur'&&G.some(x=>x.walls.includes(o.wall)));
+    add('Préparation',{k:'prep-walls',t:'Poncer et lessiver',h:.3+pt*.04,
+      d:`${fmtM2(pt)} à préparer${W.ceil?' (plafond compris)':''}. Ponce les reprises d'enduit au papier fin, dépoussière, lessive puis rince. Laisse sécher avant de peindre.${rad?' Un radiateur est sur un mur à peindre : coupe-le la veille et prévois un rouleau spécial radiateur pour derrière.':''}`})}
+  // 3. Peinture : plafond, sous-couche, murs
+  if(W.paint){if(W.primer)add('Peinture',{k:'prep-primer',t:'Passer la sous-couche',h:.3+pt/12,wait:4,d:`${fmtM2(pt)}. Indispensable sur plâtre neuf, enduit frais, taches ou pour passer d'une couleur foncée à une claire. Séchage : voir le pot, souvent 4 à 6 h.`});
+    if(W.ceil)add('Peinture',{k:'paint-ceil',t:'Peindre le plafond',h:.5+ca/4,wait:0,d:`${fmtM2(ca)}, deux couches. Toujours avant les murs : les coulures tombent sur des murs pas encore finis. Rouleau sur perche, passes parallèles à la fenêtre.`});
+    if(G.length){const c2=pa/10+.4*G.length,col=G.length>1?`${G.length} couleurs, commence par la plus claire. `:'';
+      add('Peinture',{k:'paint-1',t:'Peindre les murs : 1re couche',h:c2,wait:5,d:`${col}Rechampis au pinceau (angles, bords du ruban) puis roule en bandes croisées. Séchage avant recouvrement : 4 à 6 h en général, voir le pot.`});
+      add('Peinture',{k:'paint-2',t:'Peindre les murs : 2e couche',h:c2,d:'Même méthode, en finissant chaque mur d\'un seul tenant pour éviter les reprises.'})}
     add('Peinture',{k:'paint-end',t:'Retirer le ruban et nettoyer les outils',h:.5,next:true,d:'Retire le ruban tant que la peinture est encore fraîche, en tirant à 45°. Attends 24 h avant de plaquer un meuble contre un mur peint.'})}
-  // 4. Montage
+  // 4. Sol
+  if(SO){const n=SO[0].toLowerCase();
+    if(laid||W.sol==='moquette')add('Sol',{k:'sol-prep',t:'Préparer le support',h:.5+A*.06,d:`${laid?'Dépose les plinthes. ':''}Retire l'ancien revêtement si besoin, vérifie la planéité (3 mm maximum sous une règle de 2 m, ragréage sinon), aspire soigneusement.`});
+    if(W.sol==='stratifie'||W.sol==='vinyle')add('Sol',{k:'sol-pose',t:`Poser le sol : ${n}`,h:A*SO[1],next:true,d:`${fmtM2(A)}. Commence le long du mur le plus droit, dans le sens de la lumière de la fenêtre, joint de dilatation de 8 à 10 mm tout autour (cales), décale les joints d'au moins 30 cm d'une rangée à l'autre. Recoupe le bas des huisseries plutôt que de découper les lames autour.`});
+    if(W.sol==='moquette')add('Sol',{k:'sol-pose',t:'Poser la moquette',h:A*SO[1],d:`${fmtM2(A)}. Déroule-la la veille dans la pièce, coupe avec 5 cm de marge, puis arase au ras des murs. Adhésif double face ou colle selon la notice.`});
+    if(W.sol==='carrelage'){add('Sol',{k:'sol-pose',t:'Poser le carrelage',h:A*SO[1],wait:SO[3],next:true,d:`${fmtM2(A)}. Calepine à sec avant de coller (coupes égales des deux côtés), double encollage pour les grands carreaux, croisillons. Ne marche pas dessus avant 24 h.`});
+      add('Sol',{k:'sol-joints',t:'Faire les joints',h:.5+A*.12,next:true,d:'Joint au platoir caoutchouc en diagonale, nettoie l\'excédent à l\'éponge humide après 15 à 20 min, voile de ciment au chiffon sec le lendemain.'})}
+    if(W.sol==='peinture'){add('Sol',{k:'sol-prep',t:'Dégraisser et poncer le sol',h:.5+A*.05,d:'Lessive, rince, laisse sécher. Égrène au papier abrasif pour l\'accroche et aspire la poussière.'});
+      add('Sol',{k:'sol-pose',t:'Peindre le sol : 1re couche',h:.3+A*SO[1],wait:SO[3],next:true,d:`${fmtM2(A)}. Commence par le coin opposé à la porte pour ne pas te bloquer.`});
+      add('Sol',{k:'sol-2',t:'Peindre le sol : 2e couche',h:.3+A*SO[1],next:true,d:'Attends au moins 24 h avant de marcher en chaussettes, plusieurs jours avant de reposer les meubles (voir le pot).'})}
+    if(W.sol==='renov'){add('Sol',{k:'sol-prep',t:'Poncer le parquet',h:1+A*SO[1],next:true,d:`${fmtM2(A)}. Trois passes (gros, moyen, fin) dans le sens des lames, bordures à la bordureuse. Masque anti-poussière ; protège au ruban le bas des murs peints. Aspire deux fois.`});
+      add('Sol',{k:'sol-pose',t:'Vitrifier le parquet (3 couches)',h:.5+A*.15,wait:SO[3],next:true,d:'Une couche par demi-journée, égrenage léger entre la 1re et la 2e. Pas de meubles avant 48 h, pas de tapis avant une semaine.'})}}
+  // 5. Finitions : plinthes, luminaires
+  if(W.pl==='poser')add('Finitions',{k:'plinthes',t:'Poser les plinthes neuves',h:.5+sk*.2,d:`${fmtM(sk)} m. Coupes d'angle à 45° (boîte à onglets), collées ou clouées au mur${laid?' et jamais au sol, pour laisser le joint de dilatation libre':''}. Mastic acrylique en haut, puis peinture si elles sont brutes.`});
+  else if(W.pl==='peindre')add('Finitions',{k:'plinthes',t:'Repeindre les plinthes',h:.3+sk*.08,d:`${fmtM(sk)} m. Égrène, dépoussière, ruban sur le mur et le sol, peinture satinée ou laque (plus résistante aux coups de balai).`});
+  else if(laid)add('Finitions',{k:'plinthes',t:'Reposer les plinthes',h:.3+sk*.1,d:`${fmtM(sk)} m. Elles cachent le joint de dilatation du sol : fixe-les au mur, pas au sol.`});
+  if(W.lum){const wd=W.wired,oth=W.lamps.filter(l=>!CH_WIRED.has(l.type)),nm=l=>`${LAMPS[l.type][0].toLowerCase()} (${fmt(l.lm)} lm, ${l.k} K)`;
+    add('Finitions',{k:'lum',t:'Installer les luminaires',h:wd.length?.25+.75*wd.length:1,
+      d:`${wd.length?`À raccorder : ${wd.map(nm).join(', ')}. `:''}${oth.length?`À poser et brancher plus tard : ${oth.map(nm).join(', ')}. `:''}${!W.lamps.length?'Ajoute tes lampes dans la vue 3D (éclairage du soir) pour avoir la liste ici. ':''}Coupe le disjoncteur du circuit, vérifie l'absence de tension au testeur, bornes automatiques ; une suspension lourde se fixe au plafond, pas au seul domino.`})}
+  // 6. Meubles : montage, puis placement (plan de déménagement)
   const mt=[...furn.map(x=>({k:`mount-${x.id}`,n:x.name||'Meuble',w:+x.w,d:+x.d,h:+x.h||0,q:Math.max(1,Math.round(+x.qty||1))})),
     ...fromCat.map(i=>({k:`mount-i${i.inv}`,n:i.name||'Meuble',w:+i.w,d:+i.d,h:+i.h||0,q:1}))];
   mt.forEach(m=>{const u=mountH(m.w,m.d,m.h),two=m.h>=150||Math.max(m.w,m.d)>=180;
-    add('Montage',{k:m.k,t:`Monter : ${esc(m.n)}${m.q>1?` ×${m.q}`:''}`,h:u*m.q,
+    add('Meubles',{k:m.k,t:`Monter : ${esc(m.n)}${m.q>1?` ×${m.q}`:''}`,h:u*m.q,
       d:`${fmt(m.w)} × ${fmt(m.d)}${m.h?` × ${fmt(m.h)}`:''} cm.${two?' À faire à deux.':''} Monte-le près de son emplacement, sans le bloquer dans la porte.${m.h>=100?' Fixe-le au mur avec l\'équerre anti-basculement fournie.':''}`})});
-  // 5. Agencement et finitions
-  const sc=(r.scens||[]).find(x=>x.id===r.scen);
-  if(items.length)add('Agencement',{k:'place',t:'Placer les meubles selon le plan',h:.25+.2*items.length,
-    d:`${items.length} meuble${items.length>1?'s':''}${sc&&r.scens.length>1?`, scénario « ${esc(sc.name)} »`:''}. Garde le PDF à l'échelle sous la main et marque les emplacements au ruban avant de déplacer les plus lourds. Passage prévu : ${fmt(+S.profile.passage||60)} cm.`});
-  add('Agencement',{k:'deco',t:'Habiller la pièce',h:deco.length?Math.min(2.5,.5+.25*deco.length):.75,
-    d:deco.length?`À installer : ${deco.map(x=>esc(x.name||'Article')).join(', ')}. Luminaires d'abord, puis rideaux, tapis, cadres et plantes.`:'Luminaires, rideaux, tapis, cadres et plantes, selon tes planches d\'ambiance.'});
-  add('Agencement',{k:'end',t:'Aérer, faire le ménage, photo « après »',h:.5,
-    d:`${G.length?`Aère bien 48 h après la peinture${/chambre/i.test(r.type||'')?', et évite d\'y dormir la première nuit':''}. `:''}Prends la photo « après » du même coin que la photo « avant », dans l'onglet Images.`});
-  return steps}
+  const sc=(r.scens||[]).find(x=>x.id===r.scen),MVd=chMove(r);
+  if(items.length){let mv=null,dt='';
+    if(MVd){const{P,F,T}=MVd;mv=[];P.steps.forEach(s=>{if(s.k==='move')mv.push({k:`mv-${s.m.b.id}`,t:`Déplacer ${s.m.a.name}${(+s.m.a.w*+s.m.a.d>=15000||+s.m.a.h>=150)?' (à deux)':''}`});else if(s.k==='new')mv.push({k:`mv-${s.b.id}`,t:`Installer ${s.b.name} (nouveau)`});else if(s.k==='park')mv.push({k:`mvp-${mv.length}`,t:s.t.replace(/\.$/,'')});else if(s.k==='out')mv.push({k:`mvo-${mv.length}`,t:s.t.replace(/\.$/,'')});else mv.push({k:`mvc-${mv.length}`,t:s.t,warn:true})});
+      dt=`De « ${esc(F.name)} » à « ${esc(T.name)} » : ${P.moves.length} meuble${P.moves.length>1?'s':''} à déplacer, ${P.stay.length} en place${P.added.length?`, ${P.added.length} nouveau${P.added.length>1?'x':''}`:''}, dans l'ordre du plan de déménagement. `}
+    add('Meubles',{k:'place',t:rough&&!MVd?'Remettre les meubles selon le plan':'Placer les meubles selon le plan',h:.25+.2*(MVd?Math.max(1,MVd.P.moves.length+MVd.P.added.length):items.length),mv,move:!!MVd,
+      d:`${dt}${items.length} meuble${items.length>1?'s':''}${sc&&r.scens.length>1?`, scénario « ${esc(sc.name)} »`:''}. Garde le PDF à l'échelle sous la main et marque les emplacements au ruban avant de déplacer les plus lourds. Passage prévu : ${fmt(+S.profile.passage||60)} cm.`})}
+  // 7. Déco
+  add('Déco',{k:'deco',t:'Habiller la pièce',h:deco.length?Math.min(2.5,.5+.25*deco.length):.75,
+    d:deco.length?`À installer : ${deco.map(x=>esc(x.name||'Article')).join(', ')}. ${W.lum?'':'Luminaires d\'abord, puis '}rideaux, tapis, cadres et plantes.`:`${W.lum?'Rideaux':'Luminaires, rideaux'}, tapis, cadres et plantes, selon tes planches d'ambiance.`});
+  add('Déco',{k:'end',t:'Aérer, faire le ménage, photo « après »',h:.5,
+    d:`${W.paint||W.sol==='peinture'||W.sol==='renov'?`Aère bien 48 h après la peinture${/chambre/i.test(r.type||'')?', et évite d\'y dormir la première nuit':''}. `:''}Prends la photo « après » du même coin que la photo « avant », dans l'onglet Images.`});
+  // Étapes ajoutées à la main : à la fin de leur phase
+  c.custom.forEach(x=>add(x.ph,{k:`c-${x.id}`,t:esc(x.t),h:x.dur,d:'',own:x.id}));
+  const out=CH_PH.flatMap(p=>steps.filter(s=>s.ph===p));
+  return all?out:out.filter(s=>!c.hide[s.k])}
 function chSchedule(steps){let day=0,t=0;steps.forEach(s=>{if(s.ph==='Achats'){s.day=-1;return}if(t>0&&t+s.h>CH_DAY){day++;t=0}s.day=day;t+=s.h+s.wait;if(s.next||t>=CH_DAY){day++;t=0}});return steps.reduce((m,s)=>Math.max(m,s.day),-1)+1}
 function chDate(c,i){if(!c.start)return'';const d=new Date(c.start+'T12:00:00');if(c.we){while(d.getDay()!==6&&d.getDay()!==0)d.setDate(d.getDate()+1);for(let k=0;k<i;k++){do d.setDate(d.getDate()+1);while(d.getDay()!==6&&d.getDay()!==0)}}else d.setDate(d.getDate()+i);return d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}
 const chDone=(r,c,s)=>s.shop?(s.auto||!!c.done[s.k]):!!c.done[s.k];
-function renderChantier(){const el=$('#chantierCard');if(!el||!S)return;const r=room(),c=chState(r),steps=chSteps(r),nd=chSchedule(steps);
+function chProgress(r){const c=chState(r),s=chSteps(r),d=s.filter(x=>chDone(r,c,x)).length;return{n:s.length,d,pc:s.length?Math.round(d/s.length*100):0}}
+function renderChantier(){const el=$('#chantierCard');if(!el||!S)return;const r=room(),c=chState(r),W=chWorks(r),steps=chSteps(r),nd=chSchedule(steps),hid=chSteps(r,true).filter(s=>c.hide[s.k]);
   const done=steps.filter(s=>chDone(r,c,s)),left=steps.filter(s=>!chDone(r,c,s)).reduce((a,s)=>a+s.h,0),tot=steps.reduce((a,s)=>a+s.h,0),pc=steps.length?done.length/steps.length*100:0;
+  const nxt=steps.find(s=>!chDone(r,c,s));
   let ph='',dy=null,h='';
-  steps.forEach(s=>{if(s.ph!==ph){ph=s.ph;h+=`<h3 style="margin:16px 0 8px">${esc(ph)}</h3>`;dy=null}
+  steps.forEach(s=>{if(s.ph!==ph){ph=s.ph;const P=steps.filter(x=>x.ph===ph),pd=P.filter(x=>chDone(r,c,x)).length;h+=`<h3 style="margin:16px 0 8px;display:flex;gap:8px;align-items:baseline">${esc(ph)}<span class="small" style="font-weight:500">${pd===P.length?'✓ fait':`${pd}/${P.length}`}</span></h3>`;dy=null}
     if(s.day>=0&&s.day!==dy){dy=s.day;const dt=chDate(c,s.day);h+=`<div class="small" style="margin:0 0 6px;font-weight:600">Jour ${s.day+1}${dt?` · ${esc(dt)}`:''}</div>`}
     const ok=chDone(r,c,s);
-    h+=`<div class="item" style="${ok?'opacity:.6':''}"><label class="top" style="align-items:flex-start;gap:10px;cursor:pointer"><input type="checkbox" data-chk="${esc(s.k)}" ${ok?'checked':''}${s.auto?' disabled':''} style="width:24px;min-height:24px;flex:none;margin-top:2px"><span style="flex:1"><strong style="${ok?'text-decoration:line-through':''}">${s.t}</strong><span class="small" style="white-space:nowrap"> · ${fmtH(s.h)}${s.wait?` + ${s.wait} h de séchage`:''}</span></span></label>
-    <p class="small" style="margin:6px 0 0 34px">${s.d}</p>${s.shop&&s.shop.length?`<div style="margin:6px 0 0 34px">${s.shop.map(x=>`<label class="small" style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-b="shop.${esc(x.id)}.bought" ${x.bought?'checked':''} style="width:20px;min-height:20px;flex:none">${esc(x.name||'Article')}${+x.price?` · ${fmt(+x.price*(+x.qty||1))} €`:''}</label>`).join('')}</div>`:''}</div>`});
-  el.innerHTML=`<h2>Plan de chantier · ${esc(r.name)}</h2><p class="lead">Les étapes dans l'ordre, tirées de tes choix : murs peints en 3D, liste de courses et meubles du plan. Les durées sont des estimations pour une personne, hors livraisons.</p>
+    h+=`<div class="item" style="${ok?'opacity:.6':''}${s===nxt?';border-color:var(--acc)':''}"><div class="top" style="align-items:flex-start;gap:10px;margin:0"><label style="display:flex;gap:10px;flex:1;cursor:pointer;align-items:flex-start"><input type="checkbox" data-chk="${esc(s.k)}" ${ok?'checked':''}${s.auto?' disabled':''} style="width:24px;min-height:24px;flex:none;margin-top:2px"><span style="flex:1"><strong style="${ok?'text-decoration:line-through':''}">${s.t}</strong><span class="small" style="white-space:nowrap"> · ${fmtH(s.h)}${s.wait?` + ${s.wait} h de séchage`:''}</span>${s===nxt?' <span class="small" style="color:var(--acc);font-weight:600">· à faire ensuite</span>':''}${s.own?' <span class="small">· ajoutée</span>':''}</span></label>${s.own?`<button class="ghost" data-chdel="${esc(s.own)}" aria-label="Supprimer l'étape ${esc(s.t)}" style="min-height:36px;padding:4px 8px">Supprimer</button>`:`<button class="ghost" data-chhide="${esc(s.k)}" aria-label="Retirer l'étape ${s.t.replace(/"/g,'&quot;')}" title="Retirer cette étape de la liste" style="min-height:36px;padding:4px 8px">Retirer</button>`}</div>
+    ${s.d?`<p class="small" style="margin:6px 0 0 34px">${s.d}</p>`:''}${s.shop&&s.shop.length?`<div style="margin:6px 0 0 34px">${s.shop.map(x=>`<label class="small" style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-b="shop.${esc(x.id)}.bought" ${x.bought?'checked':''} style="width:20px;min-height:20px;flex:none">${esc(x.name||'Article')}${+x.price?` · ${fmt(+x.price*(+x.qty||1))} €`:''}</label>`).join('')}</div>`:''}${s.mv&&s.mv.length?`<ol style="margin:6px 0 0 34px;padding-left:18px">${s.mv.map(m=>`<li class="small" style="min-height:36px">${m.warn?`<span style="color:var(--warn)">${esc(m.t)}</span>`:`<label style="display:inline-flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-chk="${esc(m.k)}" ${c.done[m.k]?'checked':''} style="width:20px;min-height:20px;flex:none"><span style="${c.done[m.k]?'text-decoration:line-through':''}">${esc(m.t)}</span></label>`}</li>`).join('')}</ol>`:''}${s.move?`<div class="bar" style="margin:6px 0 0 34px"><button data-chmove>Voir le plan de déménagement</button></div>`:''}</div>`});
+  const sc=r.scens||[],others=sc.filter(s=>s.id!==r.scen);
+  const roomsP=S.rooms.length>1?`<div class="chips" style="margin:10px 0 0">${S.rooms.map(x=>{const p=chProgress(x);return`<button class="chip${x.id===r.id?' on':''}" data-chroom="${esc(x.id)}">${esc(x.name)} · ${p.pc} %</button>`}).join('')}</div>`:'';
+  const ck=(k,v,t)=>`<label class="small" style="display:flex;gap:8px;align-items:center;min-height:40px"><input type="checkbox" data-chw="${k}" ${v?'checked':''} style="width:22px;min-height:22px;flex:none">${t}</label>`;
+  el.innerHTML=`<h2>Check-list de chantier · ${esc(r.name)}</h2><p class="lead">Les étapes dans le bon ordre : vider, protéger, réparer, poncer, sous-couche, peinture, sol, plinthes, luminaires, meubles, déco. Elles viennent de tes choix (murs peints en 3D, lampes, courses, meubles du plan) et des travaux cochés ci-dessous. Durées estimées pour une personne, hors livraisons.</p>
+  ${roomsP}
   <div class="stat"><div><div class="small">Travail estimé</div><div class="big">${fmtH(tot)}</div></div><div><div class="small">Jours de chantier</div><div class="big">${nd}</div></div><div><div class="small">Reste à faire</div><div class="big">${left?fmtH(left):'fini'}</div></div></div>
-  <div class="meter" role="img" aria-label="${done.length} étapes faites sur ${steps.length}"><i style="width:${pc}%;background:var(--ok)"></i></div><p class="small" style="margin:6px 0 0">${done.length} étape${done.length>1?'s':''} faite${done.length>1?'s':''} sur ${steps.length}.</p>
+  <div class="meter" role="img" aria-label="${done.length} étapes faites sur ${steps.length}"><i style="width:${pc}%;background:var(--ok)"></i></div><p class="small" style="margin:6px 0 0">${done.length} étape${done.length>1?'s':''} faite${done.length>1?'s':''} sur ${steps.length} (${Math.round(pc)} %).${nxt?` Ensuite : ${nxt.t}.`:steps.length?' Chantier terminé !':''}</p>
+  <details data-chworks style="margin-top:12px"${(CH_OPEN??!(W.paint||W.sol||W.pl||c.works.lum!=null))?' open':''}><summary style="cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center">Travaux prévus dans la pièce</summary>
+    <p class="small" style="margin:4px 0 6px">Murs : ${chPaint(r).length?`${chPaint(r).length} couleur${chPaint(r).length>1?'s':''} sur ${fmtM2(chPaint(r).reduce((s,x)=>s+x.a,0))}, choisies dans la vue 3D.`:'aucun mur peint pour l\'instant : essaie des couleurs dans la vue 3D de la pièce pour ajouter la peinture.'}</p>
+    ${ck('ceil',W.ceil,'Peindre le plafond')}${ck('repair',W.repair,'Réparer : trous, fissures (enduit)')}${ck('primer',W.primer,'Sous-couche (plâtre neuf, enduit frais, couleur foncée à couvrir)')}${ck('lum',W.lum,`Installer des luminaires${W.lamps.length?` (${W.lamps.length} lampe${W.lamps.length>1?'s':''} dans la vue 3D)`:''}`)}
+    <div class="row" style="margin-top:6px"><label class="f" style="margin:0">Sol (${fmtM2(roomM2(r))})<select data-chsol><option value="">Rien à faire</option>${Object.entries(CH_SOL).map(([k,v])=>`<option value="${k}"${W.sol===k?' selected':''}>${esc(v[0])}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0">Plinthes (${fmtM(chSkirt(r))} m)<select data-chpl>${Object.entries(CH_PL).map(([k,v])=>`<option value="${k}"${W.pl===k?' selected':''}>${esc(v)}</option>`).join('')}</select></label></div>
+    ${others.length?`<label class="f" style="margin:8px 0 0">Disposition actuelle des meubles (avant travaux)<select data-chfrom><option value="">Celle du scénario actif « ${esc((sc.find(s=>s.id===r.scen)||{}).name||'')} »</option>${others.map(s=>`<option value="${esc(s.id)}"${c.from===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label><p class="note">Choisis le scénario qui décrit la pièce aujourd'hui : l'étape « Placer les meubles » reprend alors le plan de déménagement vers le scénario actif.</p>`:''}
+  </details>
   <div class="row" style="align-items:end;margin-top:10px"><label class="f" style="margin:0">Début du chantier<input type="date" data-chstart value="${esc(c.start)}"></label><label class="f" style="margin:0">Rythme<select data-chwe><option value="0"${c.we?'':' selected'}>Jours qui se suivent</option><option value="1"${c.we?' selected':''}>Week-ends seulement</option></select></label></div>
-  ${G0(r)?'':'<div class="msg w">Aucun mur peint pour l\'instant : essaie des couleurs dans la vue 3D de la pièce pour ajouter les étapes de peinture.</div>'}
-  ${h}<div class="bar"><button data-chcopy>Copier le plan</button>${Object.keys(c.done).length?'<button class="ghost" data-chreset>Tout décocher</button>':''}</div>`}
-const G0=r=>chPaint(r).length>0;
-function chText(r){const c=chState(r),steps=chSteps(r);chSchedule(steps);let ph='',dy=null;const out=[`Plan de chantier · ${r.name}`];
+  ${h}
+  <div class="item" style="margin-top:14px"><strong>Ajouter une étape</strong><div class="row" style="margin-top:8px;align-items:end"><label class="f" style="margin:0;grid-column:1/-1">Étape<input data-chnew maxlength="200" placeholder="ex. Changer les prises, poser une tringle"></label><label class="f" style="margin:0">Phase<select data-chnewph>${CH_PH.map(p=>`<option${p==='Finitions'?' selected':''}>${p}</option>`).join('')}</select></label><label class="f" style="margin:0">Durée (h)<input type="number" inputmode="decimal" min="0.25" step="0.25" value="1" data-chnewh></label><button class="pri" data-chadd>Ajouter</button></div></div>
+  ${hid.length?`<p class="small" style="margin:10px 0 0">${hid.length} étape${hid.length>1?'s':''} retirée${hid.length>1?'s':''} : ${hid.map(s=>`<button class="ghost" data-chshow="${esc(s.k)}" style="min-height:36px;padding:4px 8px">Rétablir « ${s.t} »</button>`).join(' ')}</p>`:''}
+  <div class="bar"><button data-chcopy>Copier la check-list</button>${Object.keys(c.done).length?'<button class="ghost" data-chreset>Tout décocher</button>':''}</div>`}
+function chText(r){const c=chState(r),steps=chSteps(r);chSchedule(steps);let ph='',dy=null;const p=chProgress(r),out=[`Check-list de chantier · ${r.name} (${p.d}/${p.n} étapes faites)`];
+  const tx=d=>d.replace(/<br>/g,' ; ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
   steps.forEach(s=>{if(s.ph!==ph){ph=s.ph;out.push('',ph.toUpperCase());dy=null}if(s.day>=0&&s.day!==dy){dy=s.day;const dt=chDate(c,s.day);out.push(`Jour ${s.day+1}${dt?` (${dt})`:''}`)}
-    const tx=d=>d.replace(/<br>/g,' ; ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
-    out.push(`${chDone(r,c,s)?'☑':'☐'} ${tx(s.t)} (${fmtH(s.h)}${s.wait?` + ${s.wait} h de séchage`:''})`);if(s.shop)s.shop.forEach(x=>out.push(`   ${x.bought?'☑':'☐'} ${x.name||'Article'}`))});
+    out.push(`${chDone(r,c,s)?'☑':'☐'} ${tx(s.t)} (${fmtH(s.h)}${s.wait?` + ${s.wait} h de séchage`:''})`);if(s.shop)s.shop.forEach(x=>out.push(`   ${x.bought?'☑':'☐'} ${x.name||'Article'}`));if(s.mv)s.mv.forEach(m=>out.push(`   ${c.done[m.k]?'☑':'☐'} ${m.t}`))});
   return out.join('\n')}
-document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!S)return;const r=room(),c=chState(r);
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!S||!el.closest('#chantierCard'))return;const r=room(),c=chState(r);
   if(el.matches('[data-chk]')){if(el.checked)c.done[el.dataset.chk]=true;else delete c.done[el.dataset.chk];save();renderChantier();return}
   if(el.matches('[data-chstart]')){c.start=/^\d{4}-\d{2}-\d{2}$/.test(el.value)?el.value:'';save();renderChantier();return}
-  if(el.matches('[data-chwe]')){c.we=el.value==='1';save();renderChantier()}});
-document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-chcopy],[data-chreset]');if(!b||!S)return;const r=room(),c=chState(r);
-  if('chcopy' in b.dataset){toast(await copy(chText(r))?'Plan copié : colle-le dans tes notes.':'Copie impossible sur ce navigateur.');return}
+  if(el.matches('[data-chwe]')){c.we=el.value==='1';save();renderChantier();return}
+  if(el.matches('[data-chw]')){c.works[el.dataset.chw]=el.checked;save();renderChantier();return}
+  if(el.matches('[data-chsol]')){c.works.sol=Object.prototype.hasOwnProperty.call(CH_SOL,el.value)?el.value:'';save();renderChantier();return}
+  if(el.matches('[data-chpl]')){c.works.pl=Object.prototype.hasOwnProperty.call(CH_PL,el.value)?el.value:'';save();renderChantier();return}
+  if(el.matches('[data-chfrom]')){c.from=(r.scens||[]).some(s=>s.id===el.value)?el.value:'';save();renderChantier()}});
+document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('[data-chworks]'))CH_OPEN=e.target.open},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('[data-chnew]')){e.preventDefault();const b=$('[data-chadd]');if(b)b.click()}});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('#chantierCard [data-chcopy],#chantierCard [data-chreset],#chantierCard [data-chhide],#chantierCard [data-chshow],#chantierCard [data-chdel],#chantierCard [data-chadd],#chantierCard [data-chroom],#chantierCard [data-chmove]');if(!b||!S)return;const r=room(),c=chState(r),d=b.dataset;
+  if('chcopy' in d){toast(await copy(chText(r))?'Check-list copiée : colle-la dans tes notes.':'Copie impossible sur ce navigateur.');return}
+  if('chroom' in d){if(S.rooms.some(x=>x.id===d.chroom)&&d.chroom!==S.cur){S.cur=d.chroom;S.sel=null;save();all()}return}
+  if('chmove' in d){const m=chMove(r);if(m)MV={room:r.id,from:m.F.id,to:m.T.id};openMove();return}
+  if('chhide' in d){const k=d.chhide;c.hide[k]=true;save();renderChantier();toast('Étape retirée',()=>{delete c.hide[k];save();renderChantier()});return}
+  if('chshow' in d){delete c.hide[d.chshow];save();renderChantier();return}
+  if('chdel' in d){const i=c.custom.findIndex(x=>x.id===d.chdel);if(i<0)return;const[x]=c.custom.splice(i,1),was=!!c.done[`c-${x.id}`];delete c.done[`c-${x.id}`];save();renderChantier();toast('Étape supprimée',()=>{c.custom.splice(i,0,x);if(was)c.done[`c-${x.id}`]=true;save();renderChantier()});return}
+  if('chadd' in d){const t=($('[data-chnew]').value||'').trim();if(!t){toast('Écris d\'abord l\'étape à ajouter.');$('[data-chnew]').focus();return}
+    const ph=$('[data-chnewph]').value,h=+$('[data-chnewh]').value;c.custom.push({id:uid(),t:t.slice(0,200),ph:CH_PH.includes(ph)?ph:'Finitions',dur:Number.isFinite(h)&&h>0?Math.min(40,h):1});save();renderChantier();toast(`Étape ajoutée dans « ${ph} »`);return}
   const old=c.done;c.done={};save();renderChantier();toast('Étapes décochées',()=>{c.done=old;save();renderChantier()})});
-window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};window.__deco.chText=()=>chText(room());
+window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};window.__deco.chText=()=>chText(room());window.__deco.chProgress=chProgress;
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
