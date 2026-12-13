@@ -35,7 +35,7 @@ function demo(){
 const NUMK=new Set(['x','y','w','d','h','rot','height','diag','len','turn','offset','width','sill','budget','level','passage','qty','price','wall','north','v','clr']);
 const BOOLK=new Set(['test','bought','fav','use','demo','prop']);
 const IDK=new Set(['id','cur','sel','scen','inv','shop','photo','before','det']);
-const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement'],ouv:['','tiroirs','battantes','coulissantes','abattant']};
+const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement'],ouv:['','tiroirs','battantes','coulissantes','abattant'],q3d:['real','simple'],floor:['','chene','noyer','carrelage','ciment','beton','moquette'],wallFin:['','peinture','chaux']};
 const BADK=new Set(['__proto__','constructor','prototype']);
 function cleanVal(v,k){
   if(v===null||v===undefined)return null;
@@ -207,22 +207,135 @@ function sunTimes(doy){let rise=null,set=null;for(let h=3;h<=23;h+=1/12){if(sunA
 
 /* ---------- Vue 3D (three.js chargé à la demande) ---------- */
 let threeP=null;function loadThree(){if(window.THREE)return Promise.resolve();if(threeP)return threeP;threeP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/three/three.min.js';s.onload=res;s.onerror=()=>{threeP=null;rej(new Error('three'))};document.head.appendChild(s)});return threeP}
-function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color('#e8e3d8');const H=(+r.height||250)/100,th=.1,p=poly(r),W=wallInfo(r),walls=[];
-  const wallMats=r.walls.map((_,i)=>{const m=new T.MeshLambertMaterial({color:wallColor(r,i)});m.userData.wall=i;return m});
+function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color('#e8e3d8');const H=(+r.height||250)/100,th=.1,p=poly(r),W=wallInfo(r),walls=[],real=is3DReal();
+  const wallMats=r.walls.map((_,i)=>{const m=real?new T.MeshStandardMaterial({color:wallColor(r,i),map:wallTex(wallFinOf(r)),roughness:.95}):new T.MeshLambertMaterial({color:wallColor(r,i)});m.userData.wall=i;return m});
   const hemi=new T.HemisphereLight(0xffffff,0x8a7a66,.7),dl=new T.DirectionalLight(0xffffff,.55);dl.position.set(3,6,4);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-.0004;dl.shadow.normalBias=.02;sc.add(hemi,dl,dl.target);
-  const sh=new T.Shape(p.map(([x,y])=>new T.Vector2(x/100,-y/100)));const fl=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshLambertMaterial({color:'#b89b78',side:T.DoubleSide}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;sc.add(fl);
-  const glass=new T.MeshLambertMaterial({color:'#9cc3e6',transparent:true,opacity:.35}),edge=new T.LineBasicMaterial({color:'#1f2a2e'});
-  const ghost=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false});const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const ge=new T.BoxGeometry(s1-s0,z1-z0,dep),me=new T.Mesh(ge,m);if(m.userData.wall!=null)me.userData.wall=m.userData.wall;me.castShadow=m!==glass;me.receiveShadow=true;const mid=(s0+s1)/2,o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
-  W.forEach((w,i)=>{const grp=new T.Group(),mat=wallMats[i],Lm=w.len/100,holes=r.ops.filter(o=>o.wall===i&&!['radiateur','prise'].includes(o.type)).sort((a,b)=>a.offset-b.offset);let s=-th;
-    holes.forEach(o=>{const a=Math.max(0,o.offset/100),b=Math.min(Lm,(+o.offset+ +o.width)/100),sl=(+o.sill||0)/100,top=Math.min(H,sl+(+o.height||0)/100);box(grp,w,s,a,0,H,th,-th/2,mat);box(grp,w,a,b,0,sl,th,-th/2,mat);box(grp,w,a,b,top,H,th,-th/2,mat);if(o.type!=='porte')box(grp,w,a,b,sl,top,.02,-th/2,glass);else box(grp,w,a,b,sl,top,.02,-th/2,ghost);s=b});
-    box(grp,w,s,Lm+th,0,H,th,-th/2,mat);
-    r.ops.filter(o=>o.wall===i&&o.type==='radiateur').forEach(o=>box(grp,w,o.offset/100,(+o.offset+ +o.width)/100,(+o.sill||15)/100,((+o.sill||15)+(+o.height||60))/100,.1,.06,new T.MeshLambertMaterial({color:'#f5f5f2'})));
-    sc.add(grp);walls.push({grp,ghost,mx:(w.A[0]+w.B[0])/200,mz:(w.A[1]+w.B[1])/200,nx:w.nx,nz:w.ny})});
-  r.items.forEach(it=>{const ge=new T.BoxGeometry(it.w/100,(+it.h||50)/100,it.d/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.castShadow=me.receiveShadow=true;me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
+  const fk=floorOf(r),sh=new T.Shape(p.map(([x,y])=>new T.Vector2(x/100,-y/100)));const fl=new T.Mesh(new T.ShapeGeometry(sh),real?new T.MeshStandardMaterial({map:floorTex(fk),roughness:{chene:.55,noyer:.5,carrelage:.3,ciment:.6,beton:.65,moquette:1}[fk],side:T.DoubleSide}):new T.MeshLambertMaterial({color:'#b89b78',side:T.DoubleSide}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;sc.add(fl);
+  const glass=real?new T.MeshStandardMaterial({color:'#cfe6f7',transparent:true,opacity:.42,roughness:.6,metalness:0,emissive:new T.Color('#9fc4e2'),emissiveIntensity:.35}):new T.MeshLambertMaterial({color:'#9cc3e6',transparent:true,opacity:.35}),edge=new T.LineBasicMaterial({color:'#1f2a2e'});
+  const trim=real?new T.MeshStandardMaterial({color:'#f6f4ef',roughness:.5}):null;
+  const ghost=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false});const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const mid=(s0+s1)/2,ge=new T.BoxGeometry(s1-s0,z1-z0,dep);if(real)boxUV(ge,mid,(z0+z1)/2);const me=new T.Mesh(ge,m);if(m.userData.wall!=null)me.userData.wall=m.userData.wall;me.castShadow=m!==glass;me.receiveShadow=true;const o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);if(real)return;const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
   const xs=p.map(q=>q[0]/100),zs=p.map(q=>q[1]/100),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2,rad=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs),2);
+  const fills=[];
+  W.forEach((w,i)=>{const grp=new T.Group(),mat=wallMats[i],Lm=w.len/100,holes=r.ops.filter(o=>o.wall===i&&!['radiateur','prise'].includes(o.type)).sort((a,b)=>a.offset-b.offset);let s=-th;
+    // Sens vers l'intérieur de la pièce (pour poser plinthes, encadrements et ombres du bon côté).
+    const sg=((cx-w.A[0]/100)*w.nx+(cz-w.A[1]/100)*w.ny)>=0?1:-1,inn=[w.nx*sg,w.ny*sg];
+    holes.forEach(o=>{const a=Math.max(0,o.offset/100),b=Math.min(Lm,(+o.offset+ +o.width)/100),sl=(+o.sill||0)/100,top=Math.min(H,sl+(+o.height||0)/100);box(grp,w,s,a,0,H,th,-th/2,mat);box(grp,w,a,b,0,sl,th,-th/2,mat);box(grp,w,a,b,top,H,th,-th/2,mat);if(o.type!=='porte')box(grp,w,a,b,sl,top,.02,-th/2,glass);else box(grp,w,a,b,sl,top,.02,-th/2,ghost);s=b;
+      if(real){const fw=.05,io=.012*sg;box(grp,w,a-fw,a,Math.max(0,sl-(sl>0?fw:0)),Math.min(H,top+fw),.024,io,trim);box(grp,w,b,b+fw,Math.max(0,sl-(sl>0?fw:0)),Math.min(H,top+fw),.024,io,trim);box(grp,w,a-fw,b+fw,top,Math.min(H,top+fw),.024,io,trim);
+        if(sl>0){box(grp,w,a-fw,b+fw,sl-.03,sl,.06,.02*sg,trim);if(b-a>.9)box(grp,w,(a+b)/2-.025,(a+b)/2+.025,sl,top,.05,-th/2,trim)}
+        if(o.type!=='porte'&&fills.length<3){const m=(a+b)/2,P=[w.A[0]/100+w.ux*m+inn[0]*.7,(sl+top)/2,w.A[1]/100+w.uy*m+inn[1]*.7];fills.push({P,area:(b-a)*(top-sl)})}}});
+    box(grp,w,s,Lm+th,0,H,th,-th/2,mat);
+    r.ops.filter(o=>o.wall===i&&o.type==='radiateur').forEach(o=>box(grp,w,o.offset/100,(+o.offset+ +o.width)/100,(+o.sill||15)/100,((+o.sill||15)+(+o.height||60))/100,.1,real?.06*sg:.06,real?new T.MeshStandardMaterial({color:'#f5f5f2',roughness:.4}):new T.MeshLambertMaterial({color:'#f5f5f2'})));
+    if(real){// Plinthes (coupées aux portes) et ombres douces au pied du mur et sous le plafond.
+      const doors=r.ops.filter(o=>o.wall===i&&(o.type==='porte'||(+o.sill||0)<8)&&!['radiateur','prise'].includes(o.type)).map(o=>[o.offset/100,(+o.offset+ +o.width)/100]).sort((a,b)=>a[0]-b[0]);let q=0;
+      doors.forEach(([a,b])=>{box(grp,w,q,a,0,.08,.014,.007*sg,trim);q=Math.max(q,b)});box(grp,w,q,Lm,0,.08,.014,.007*sg,trim);
+      const A=[w.A[0]/100,w.A[1]/100],B2=[w.B[0]/100,w.B[1]/100];sc.add(aoStrip(A,B2,inn,0,.32,false));grp.add(aoStrip(A,B2,inn,.08,.22,true));const cs=aoStrip(B2,A,inn,H-.2,.2,true);cs.geometry.attributes.uv.array.set([0,0,1,0,0,1,1,1]);grp.add(cs)}
+    sc.add(grp);walls.push({grp,ghost,mx:(w.A[0]+w.B[0])/200,mz:(w.A[1]+w.B[1])/200,nx:w.nx,nz:w.ny})});
+  if(real)r.items.forEach((it,i)=>sc.add(realItem(it,i)));
+  else r.items.forEach(it=>{const ge=new T.BoxGeometry(it.w/100,(+it.h||50)/100,it.d/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.castShadow=me.receiveShadow=true;me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
   // Plafond invisible à l'écran mais qui fait de l'ombre : le soleil n'entre que par les fenêtres.
   {const ce=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false}));ce.rotation.x=-Math.PI/2;ce.position.y=H+.001;ce.castShadow=true;sc.add(ce)}
-  const B={sc,walls,cx,cz,H,rad,hemi,dl,wallMats};applySun(B,r);applyLamps(B,r);return B}
+  // Lumière du ciel qui entre par les fenêtres (sans ombre, pour rester fluide) : les côtés fenêtre sont plus clairs, comme en vrai.
+  const sky=fills.map(f=>{const pl=new T.PointLight(0xdfeaf5,0,Math.max(3,rad*1.3),1.4);pl.position.set(...f.P);pl.userData.area=f.area;sc.add(pl);return pl});
+  const B={sc,walls,cx,cz,H,rad,hemi,dl,wallMats,real,glass,sky};applySun(B,r);applyLamps(B,r);return B}
+/* ---------- Rendu 3D réaliste ----------
+   Textures dessinées dans l'app (aucune image téléchargée, aucun appel IA) : parquet, carrelage, carreaux de ciment, béton ciré,
+   moquette, peinture mate ou enduit à la chaux. Couleurs reprises de la palette de goûts, plinthes, encadrements, ombres douces
+   au pied des meubles et des murs, lumière du ciel qui entre par les fenêtres. Le mode « Simple » garde la maquette d'origine. */
+const FLOORS={chene:'Parquet chêne clair',noyer:'Parquet noyer (foncé)',carrelage:'Grand carrelage clair 60 × 60',ciment:'Carreaux de ciment',beton:'Béton ciré',moquette:'Moquette / jonc de mer'};
+const WALLF={peinture:'Peinture mate',chaux:'Enduit à la chaux'};
+const is3DReal=()=>S.q3d!=='simple';
+const floorOf=r=>FLOORS[r.floor]?r.floor:/bain|cuisine|entr/i.test(r.type||'')?'carrelage':S.profile.mats.includes('Bois foncé')&&!S.profile.mats.includes('Bois clair')?'noyer':S.profile.mats.includes('Béton ciré')?'beton':'chene';
+const wallFinOf=r=>WALLF[r.wallFin]?r.wallFin:'peinture';
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// Bruit de valeur raccordable (les bords se rejoignent) : base de toutes les matières.
+function tileNoise(n,cells,seed,oct=4){const out=new Float32Array(n*n);let amp=1,tot=0;
+  for(let o=0;o<oct;o++){const c=cells<<o,R=rng(seed+o*977),g=new Float32Array(c*c);for(let i=0;i<g.length;i++)g[i]=R();
+    for(let y=0;y<n;y++){const fy=y/n*c,y0=Math.floor(fy),ty=fy-y0,sy=ty*ty*(3-2*ty),y1=(y0+1)%c;
+      for(let x=0;x<n;x++){const fx=x/n*c,x0=Math.floor(fx),tx=fx-x0,sx=tx*tx*(3-2*tx),x1=(x0+1)%c,a=g[y0*c+x0]+(g[y0*c+x1]-g[y0*c+x0])*sx,b=g[y1*c+x0]+(g[y1*c+x1]-g[y1*c+x0])*sx;out[y*n+x]+=(a+(b-a)*sy)*amp}}
+    tot+=amp;amp*=.5}
+  for(let i=0;i<out.length;i++)out[i]/=tot;return out}
+const hexRGB=h=>{const c=new THREE.Color(h);return[c.r*255,c.g*255,c.b*255]};
+const TEXC=new Map();
+// Texture de n px qui couvre m mètres (les coordonnées de texture des surfaces sont en mètres).
+function canvasTex(key,n,m,paint,after,clamp){let t=TEXC.get(key);if(t)return t;const cv=document.createElement('canvas');cv.width=cv.height=n;const x=cv.getContext('2d');
+  if(paint){const im=x.createImageData(n,n);paint(im.data,n);x.putImageData(im,0,0)}if(after)after(x,n);
+  t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=clamp?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping;t.repeat.set(1/m,1/m);t.anisotropy=8;TEXC.set(key,t);return t}
+const put=(d,i,r,g,b,a=255)=>{d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=a};
+// Lames de bois : rangées de 15 cm, longueurs décalées, veinage étiré dans le sens des lames, joints sombres.
+function woodPaint(base,plank,seed,gaps,amp=1,tv=.24){return(d,n)=>{const R=rng(seed),N=tileNoise(n,8,seed+1,5),F=tileNoise(n,32,seed+2,3),rows=plank<1?Math.round(1/plank):1,rh=n/rows,B=hexRGB(base),rowsB=[];
+  for(let r=0;r<rows;r++){const k=plank<1?2+Math.floor(R()*2):1,fr=Array.from({length:k},()=>.7+R()*.6),sum=fr.reduce((a,b)=>a+b,0),st=R()*n,cuts=[];let p=st;fr.forEach(f=>{cuts.push(p%n);p+=f/sum*n});cuts.sort((a,b)=>a-b);
+    rowsB.push({cuts,pl:cuts.map(()=>[1-tv/2+R()*tv,R()*1e4|0,(R()*.06-.03)*amp])})}
+  for(let y=0;y<n;y++){const r=Math.floor(y/rh),ry=y-r*rh,{cuts,pl}=rowsB[r],L=cuts.length;
+    for(let x=0;x<n;x++){let j=L-1;for(let q=0;q<L;q++)if(x>=cuts[q])j=q;const st=x>=cuts[j]?cuts[j]:cuts[L-1]-n,[tone,sd,hue]=pl[j],dx=(x-st+n)%n;
+      const g=N[(((ry*7+sd)|0)%n)*n+((dx+sd*3)|0)%n],f=F[y*n+x];let k=tone*(1-.18*amp+.3*amp*g+.06*f)*(1+.1*amp*Math.sin(g*14));
+      if(gaps){const ex=Math.min(ry,rh-1-ry),ey=Math.min(dx,(cuts[(j+1)%L]-x+n)%n||n);if(ex<1.2||ey<1.2)k*=.55;else if(ex<2.5||ey<2.5)k*=.85}
+      put(d,(y*n+x)*4,B[0]*k*(1+hue),B[1]*k,B[2]*k*(1-hue))}}}}
+function floorTex(f){const P=S.profile.palette;
+  if(f==='chene')return canvasTex('f-chene',1024,2.4,woodPaint('#c9ad8a',1/16,11,true,.7,.14));
+  if(f==='noyer')return canvasTex('f-noyer',1024,2.4,woodPaint('#73513b',1/16,23,true,.7,.14));
+  if(f==='carrelage')return canvasTex('f-carr',1024,1.2,(d,n)=>{const N=tileNoise(n,6,5,4),R=rng(7),t=[R(),R(),R(),R()],s=n/2,G=Math.max(2,n/1.2*.003);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const ix=x%s,iy=y%s,g=ix<G/2||iy<G/2||ix>s-G/2||iy>s-G/2,tt=t[(y>=s)*2+(x>=s)],v=.93+.05*N[y*n+x]+.03*tt;
+      put(d,(y*n+x)*4,...(g?[170,165,158]:[226*v,221*v,212*v]))}});
+  if(f==='ciment'){const a=P[2]||'#3f5a6b',b=P[3]||'#b6684a';return canvasTex('f-cim'+a+b,512,.4,null,(x,n)=>{const s=n/2;
+    for(let i=0;i<2;i++)for(let j=0;j<2;j++){const X=i*s,Y=j*s;x.save();x.beginPath();x.rect(X,Y,s,s);x.clip();x.fillStyle='#ece4d4';x.fillRect(X,Y,s,s);x.fillStyle=a;
+      [[0,0],[s,0],[0,s],[s,s]].forEach(([cx,cy])=>{x.beginPath();x.arc(X+cx,Y+cy,s*.36,0,Math.PI*2);x.fill()});
+      x.fillStyle=b;x.beginPath();x.moveTo(X+s/2,Y+s*.18);x.lineTo(X+s*.82,Y+s/2);x.lineTo(X+s/2,Y+s*.82);x.lineTo(X+s*.18,Y+s/2);x.closePath();x.fill();
+      x.fillStyle='#ece4d4';x.beginPath();x.arc(X+s/2,Y+s/2,s*.12,0,Math.PI*2);x.fill();x.strokeStyle='rgba(90,80,70,.55)';x.lineWidth=3;x.strokeRect(X,Y,s,s);x.restore()}
+    const im=x.getImageData(0,0,n,n),dd=im.data,N=tileNoise(n,8,3,4);for(let k=0;k<n*n;k++){const v=.9+.14*N[k];dd[k*4]*=v;dd[k*4+1]*=v;dd[k*4+2]*=v}x.putImageData(im,0,0)})}
+  if(f==='beton')return canvasTex('f-beton',1024,2.4,(d,n)=>{const N=tileNoise(n,4,9,6),F=tileNoise(n,64,10,2);for(let k=0;k<n*n;k++){const v=.78+.26*N[k]+.06*F[k];put(d,k*4,182*v,178*v,171*v)}});
+  return canvasTex('f-moq',512,.5,(d,n)=>{const N=tileNoise(n,4,4,4),F=tileNoise(n,128,6,2);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=y*n+x,w=.9+.1*Math.sin(x*.8)*Math.sin(y*.8),v=(.8+.2*N[k])*(.85+.2*F[k])*w;put(d,k*4,200*v,184*v,155*v)}})}
+// Murs : texture presque blanche, teintée par la couleur du mur (la peinture choisie reste exacte en moyenne).
+function wallTex(f){if(f==='chaux')return canvasTex('w-chaux',512,2,(d,n)=>{const N=tileNoise(n,3,31,6);for(let k=0;k<n*n;k++){const v=255*(.86+.16*N[k]);put(d,k*4,v,v,v)}});
+  return canvasTex('w-peint',512,1,(d,n)=>{const N=tileNoise(n,32,41,3);for(let k=0;k<n*n;k++){const v=255*(.965+.035*N[k]);put(d,k*4,v,v,v)}})}
+const woodTex=k=>k==='fonce'?canvasTex('m-noyer',512,1,woodPaint('#6b4630',1,51,false,.45)):canvasTex('m-chene',512,1,woodPaint('#cdb08c',1,61,false,.45));
+const fabricTex=()=>canvasTex('m-tissu',256,.25,(d,n)=>{const N=tileNoise(n,16,71,3);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=y*n+x,v=255*(.8+.12*N[k]+.07*((x>>1)%2^(y>>1)%2));put(d,k*4,v,v,v)}});
+// Ombre douce posée au sol (rectangle flou) et dégradé pour le pied et le haut des murs.
+const blobTex=()=>canvasTex('o-blob',128,1,null,(x,n)=>{x.filter='blur(12px)';x.fillStyle='#000';x.fillRect(n*.2,n*.2,n*.6,n*.6);x.filter='none'},true);
+const gradTex=()=>canvasTex('o-grad',64,1,null,(x,n)=>{const g=x.createLinearGradient(0,0,0,n);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.35,'rgba(0,0,0,.45)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,n,n)},true);
+// Coordonnées de texture en mètres pour une boîte (u le long de la boîte, v en hauteur), décalées pour que les morceaux d'un mur se raccordent.
+function boxUV(ge,u0=0,v0=0){const p=ge.attributes.position,nm=ge.attributes.normal,uv=ge.attributes.uv;for(let i=0;i<p.count;i++){const ax=Math.abs(nm.getX(i)),ay=Math.abs(nm.getY(i));let u,v;
+  if(ay>.5){u=p.getX(i);v=p.getZ(i)}else if(ax>.5){u=p.getZ(i);v=p.getY(i)}else{u=p.getX(i);v=p.getY(i)}uv.setXY(i,u+u0,v+v0)}uv.needsUpdate=true;return ge}
+// Matière d'un meuble : finition saisie (chêne, noyer, blanc, noir, tissu…) pour les meubles gardés, palette de goûts pour les meubles prévus.
+function itemLook(it,i){const inv=it.inv&&S.inv.find(v=>v.id===it.inv),f=`${(inv&&inv.finish)||it.finish||''}`,P=S.profile.palette,nm=it.name||'',soft=/canap|sofa|fauteuil|pouf|tapis|banquette/i.test(nm);
+  const pal=P.length>1?P[1+i%(P.length-1)]:P[0]||'#a9b6c2';
+  if(/velours|lin\b|tissu|coton|laine|bouclette|tapis/i.test(f)||soft&&!/bois|chêne|noyer|métal|cuir/i.test(f))return{col:/blanc/i.test(f)?'#eeebe4':/gris/i.test(f)?'#9a9894':pal,fab:true};
+  if(/blanc|laqu/i.test(f))return{col:'#eeebe4',rough:.6};
+  if(/noir/i.test(f))return{col:'#2b2a28',rough:.55};
+  if(/gris/i.test(f))return{col:'#9a9894'};
+  if(/noyer|wengé|wenge|teck|acajou|palissandre|bois fonc/i.test(f))return{wood:'fonce'};
+  if(/chêne|chene|hêtre|hetre|bouleau|\bpin\b|frêne|frene|bois|rotin|bambou|cannage/i.test(f)||inv)return{wood:'clair'};
+  return{col:pal,fab:soft}}
+function lookMat(lk){const T=THREE;if(lk.wood)return new T.MeshStandardMaterial({map:woodTex(lk.wood),roughness:.62});return new T.MeshStandardMaterial({color:lk.col,map:lk.fab?fabricTex():null,roughness:lk.rough||(lk.fab?1:.8)})}
+// Meuble en volume : lit (cadre, matelas, couette, oreillers, tête de lit) et canapé (assise, dossier, accoudoirs) dessinés, les autres en caisson.
+// Côté « dos » d'un lit ou d'un canapé : celui qui est le plus près d'un mur (tête de lit, dossier).
+function backFlip(it){const Pl=poly(room()),a=-(it.rot||0)*Math.PI/180,sx=Math.sin(a),sz=Math.cos(a),dist=k=>{const x=it.x+k*sx*it.d/2,y=it.y+k*sz*it.d/2;let m=1e9;Pl.forEach((p,j)=>{const q=Pl[(j+1)%Pl.length];m=Math.min(m,dSeg(x,y,p[0],p[1],q[0],q[1]))});return m};return dist(1)<dist(-1)}
+function realItem(it,i){const T=THREE,g0=new T.Group(),g=new T.Group(),w=it.w/100,d=it.d/100,h=(+it.h||50)/100,lk=itemLook(it,i),m=lookMat(lk),nm=it.name||'',P=S.profile.palette;
+  const add=(bw,bh,bd,x,y,z,mat)=>{if(bw<=0||bh<=0||bd<=0)return;const ge=boxUV(new T.BoxGeometry(bw,bh,bd),x+i*1.7,y),me=new T.Mesh(ge,mat);me.position.set(x,y,z);me.castShadow=me.receiveShadow=true;g.add(me);return me};
+  if(/\blit\b/i.test(nm)&&w>.7&&d>1.5){const fh=Math.max(.12,h*.5),mt=Math.max(.12,h-fh),fab=c=>new T.MeshStandardMaterial({color:c,map:fabricTex(),roughness:1});
+    add(w,fh,d,0,fh/2,0,m);add(w-.04,mt,d-.1,0,fh+mt/2,.04,fab('#f2efe8'));
+    add(w+.02,.05,d*.66,0,h+.025,d/2-d*.33+.01,fab(P[2]||P[1]||'#c9b79c'));add(w+.03,.02,.24,0,h+.045,d/2-d*.66,fab(P[1]||'#e6ddd0'));
+    const n=w<1.2?1:2,pw=Math.min(.62,(w-.14)/n-.04);for(let k=0;k<n;k++)add(pw,.11,.36,(k-(n-1)/2)*(pw+.05),h+.06,-d/2+.3,fab('#f7f4ee'));
+    add(w+.04,h+.45,.06,0,(h+.45)/2,-d/2+.03,m)}
+  else if(/canap|sofa|banquette/i.test(nm)&&w>.8){const sh=Math.min(.44,h*.55),aw=Math.min(.16,w*.12),bt=Math.min(.22,d*.25),sm=new T.MeshStandardMaterial({color:lk.col||P[1]||'#a3b1a0',map:fabricTex(),roughness:1});
+    add(w,sh-.12,d,0,(sh-.12)/2+.06,0,sm);add(w-2*aw-.02,.12,d-bt-.02,0,sh-.06,bt/2,sm);add(w,h-.06,bt,0,(h-.06)/2+.06,-d/2+bt/2,sm);
+    add(aw,h*.72-.06,d,-w/2+aw/2,(h*.72-.06)/2+.06,0,sm);add(aw,h*.72-.06,d,w/2-aw/2,(h*.72-.06)/2+.06,0,sm);
+    const pm=new T.MeshStandardMaterial({color:'#2b2a28',roughness:.5});[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>add(.04,.06,.04,a*(w/2-.06),.03,b*(d/2-.06),pm))}
+  else{add(w,h,d,0,h/2,0,m);if(h>.4&&d>.25&&!lk.fab){const e=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w,h,d)),new T.LineBasicMaterial({color:'#000',transparent:true,opacity:.18}));e.position.y=h/2;g.add(e)}}
+  const sh=new T.Mesh(new T.PlaneGeometry(w*1.45+.12,d*1.45+.12),new T.MeshBasicMaterial({color:0,map:blobTex(),transparent:true,opacity:.55,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=.003;sh.renderOrder=1;g.add(sh);
+  if(/\blit\b|canap|sofa|banquette/i.test(nm)&&backFlip(it))g.rotation.y=Math.PI;g0.add(g);g0.position.set(it.x/100,0,it.y/100);g0.rotation.y=-(it.rot||0)*Math.PI/180;return g0}
+// Bande d'ombre douce le long d'un mur, en coordonnées du monde : au sol (pied de mur) ou sur le mur.
+function aoStrip(A,B,n,y0,wide,onWall){const T=THREE,ge=new T.BufferGeometry(),o=.003,p=onWall?[[A[0]+n[0]*o,y0,A[1]+n[1]*o],[B[0]+n[0]*o,y0,B[1]+n[1]*o],[A[0]+n[0]*o,y0+wide,A[1]+n[1]*o],[B[0]+n[0]*o,y0+wide,B[1]+n[1]*o]]
+  :[[A[0],.0025,A[1]],[B[0],.0025,B[1]],[A[0]+n[0]*wide,.0025,A[1]+n[1]*wide],[B[0]+n[0]*wide,.0025,B[1]+n[1]*wide]];
+  ge.setAttribute('position',new T.Float32BufferAttribute(p.flat(),3));ge.setAttribute('uv',new T.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));ge.setIndex([0,2,1,1,2,3]);
+  const me=new T.Mesh(ge,new T.MeshBasicMaterial({color:0,map:gradTex(),transparent:true,opacity:onWall?.22:.32,depthWrite:false,side:T.DoubleSide}));me.renderOrder=1;return me}
+function renderR3D(){const el=$('#r3dBar');if(!el)return;const show=S.view==='3d'&&S.tab==='piece';el.hidden=!show;if(!show)return;const r=room(),real=is3DReal(),P=S.profile.palette;
+  el.innerHTML=`<h3 style="margin:0 0 6px">Rendu de la 3D</h3><div class="chips" role="group" aria-label="Rendu de la 3D"><button class="chip${real?' on':''}" data-q3d="real" aria-pressed="${real}">Réaliste</button><button class="chip${real?'':' on'}" data-q3d="simple" aria-pressed="${!real}">Simple (maquette)</button></div>
+  ${real?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><label class="f" style="margin:0">Sol<select id="r3dFloor">${Object.entries(FLOORS).map(([k,v])=>`<option value="${k}"${k===floorOf(r)?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label class="f" style="margin:0">Murs<select id="r3dWall">${Object.entries(WALLF).map(([k,v])=>`<option value="${k}"${k===wallFinOf(r)?' selected':''}>${v}</option>`).join('')}</select></label></div>
+  <p class="small" style="margin:8px 0 0">Murs en ${esc(cname(wallColor(r,0)).toLowerCase())}${painted(r)?' (essai de peinture)':P.length?' (1<sup>re</sup> couleur de ta palette)':''}. Meubles prévus aux couleurs de ta palette${P.length>1?` : ${P.slice(1).map(c=>`<i class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-2px;border:1px solid var(--line);background:${esc(c)}"></i>`).join(' ')}`:''} ; meubles gardés selon leur finition (chêne, noyer, blanc, noir, tissu…). Si la 3D rame, repasse en « Simple ».</p>`
+  :`<p class="small" style="margin:8px 0 0">Maquette légère : boîtes beiges pour les meubles gardés, grises pour les meubles prévus.</p>`}`}
+$('#r3dBar').addEventListener('click',e=>{const b=e.target.closest('[data-q3d]');if(!b)return;e.stopPropagation();if(S.q3d===b.dataset.q3d||(!S.q3d&&b.dataset.q3d==='real'))return;S.q3d=b.dataset.q3d;save();show3D()});
+$('#r3dBar').addEventListener('change',e=>{const t=e.target,r=room();if(t.id==='r3dFloor')r.floor=t.value;else if(t.id==='r3dWall')r.wallFin=t.value;else return;e.stopPropagation();save();show3D()});
 const cam3={yaw:.7,pitch:.75,dist:0};let V=null;
 function place(cam,B,walls){const d=cam3.dist||B.rad*1.7;cam.position.set(B.cx+d*Math.cos(cam3.pitch)*Math.sin(cam3.yaw),d*Math.sin(cam3.pitch),B.cz+d*Math.cos(cam3.pitch)*Math.cos(cam3.yaw));cam.lookAt(B.cx,B.H*.3,B.cz);
   // Un mur masqué pour voir dans la pièce reste là pour les ombres : on ne fait que le rendre transparent à l'écran.
@@ -239,8 +352,8 @@ async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#pl
     else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch){cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*pinch/d))}pinch=d}draw()});
   const up=e=>{pts.delete(e.pointerId);pinch=0;if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8&&!lampTap(e,c,cam,B))paintTap(e,c,cam,B);tap=null};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
-  V={ren,ro,draw,B};renderSunBar();renderSun();draw();renderPaint();renderLamps()}
-function show2D(){leaveApt();sunStop();EVE.placing=false;$('#sunBar').hidden=true;$('#paintCard').hidden=true;$('#lampCard').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
+  V={ren,ro,draw,B};renderR3D();renderSunBar();renderSun();draw();renderPaint();renderLamps()}
+function show2D(){leaveApt();sunStop();EVE.placing=false;$('#r3dBar').hidden=true;$('#sunBar').hidden=true;$('#paintCard').hidden=true;$('#lampCard').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
 async function snap3D(w=1280,h=960){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(w,h,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,w/h,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
 /* ---------- Lumière du jour dans la vue 3D ---------- */
 const SUN={doy:doyOf(new Date()),h:null,raf:0};
@@ -250,16 +363,19 @@ const mix=(a,b,k)=>{const A=new THREE.Color(a),B2=new THREE.Color(b);return A.le
 function sunHour(){if(SUN.h==null){const n=new Date(),h=Math.round((n.getHours()+n.getMinutes()/60)*4)/4;SUN.h=sunAt(SUN.doy,h).alt>5?h:15}return SUN.h}
 function applySun(B,r){const{hemi,dl,sc}=B;
   // Soirée : plus de soleil, un reste de ciel nocturne très faible ; seules les lampes éclairent.
-  if(EVE.on){hemi.color.set('#2b3554');hemi.groundColor.set('#0e0f13');hemi.intensity=.12;dl.visible=false;dl.castShadow=false;dl.intensity=0;sc.background.set('#14161d');return null}
+  if(EVE.on){hemi.color.set('#2b3554');hemi.groundColor.set('#0e0f13');hemi.intensity=.12;dl.visible=false;dl.castShadow=false;dl.intensity=0;sc.background.set('#14161d');skyFill(B,0);return null}
   dl.visible=true;
-  if(!hasNorth(r)){hemi.color.set(0xffffff);hemi.groundColor.set(0x8a7a66);hemi.intensity=.7;dl.color.set(0xffffff);dl.intensity=.55;dl.castShadow=false;dl.position.set(B.cx+3,6,B.cz+4);dl.target.position.set(B.cx,0,B.cz);sc.background.set('#e8e3d8');return null}
+  if(!hasNorth(r)){hemi.color.set(0xffffff);hemi.groundColor.set(0x8a7a66);hemi.intensity=B.real?.6:.7;dl.color.set(0xffffff);dl.intensity=.55;dl.castShadow=false;dl.position.set(B.cx+3,6,B.cz+4);dl.target.position.set(B.cx,0,B.cz);sc.background.set('#e8e3d8');skyFill(B,1);return null}
   const P=sunAt(SUN.doy,sunHour()),R=Math.PI/180,W=wallInfo(r),a=Math.atan2(-W[0].ny,-W[0].nx)+(P.az-(+r.north))*R,ca=Math.cos(P.alt*R),D=B.rad*2+B.H*2,
     day=Math.max(0,Math.min(1,(P.alt+6)/12)),hi=Math.max(0,Math.min(1,P.alt/30));
-  hemi.color.copy(mix('#3a4766','#e4ecf6',day));hemi.groundColor.copy(mix('#1c1f26','#8a7a66',day));hemi.intensity=.3+.3*day;
+  hemi.color.copy(mix('#3a4766','#e4ecf6',day));hemi.groundColor.copy(mix('#1c1f26','#8a7a66',day));hemi.intensity=.3+.3*day;skyFill(B,day);
   sc.background.copy(mix('#2a3040','#e8e3d8',day));
   dl.visible=P.alt>0;dl.castShadow=P.alt>0;dl.intensity=P.alt>0?.3+.7*Math.min(1,P.alt/15):0;dl.color.copy(mix('#ffa860','#fff5e6',hi));
   dl.position.set(B.cx+Math.cos(a)*ca*D,Math.sin(P.alt*R)*D,B.cz+Math.sin(a)*ca*D);dl.target.position.set(B.cx,0,B.cz);
   const c=dl.shadow.camera,e=B.rad*.8+B.H;c.left=c.bottom=-e;c.right=c.top=e;c.near=.1;c.far=D*2.5;c.updateProjectionMatrix();return P}
+// Rendu réaliste : lumière du ciel par les fenêtres et vitres plus ou moins claires selon l'heure.
+function skyFill(B,day){if(!B.real)return;(B.sky||[]).forEach(pl=>{pl.intensity=day*(.18+.22*Math.min(1,pl.userData.area/1.6));pl.color.copy(mix('#ffcf9e','#e3eefa',day))});
+  if(B.glass){B.glass.color.copy(mix('#1a2232','#cfe6f7',day));B.glass.emissive.copy(mix('#000000','#9fc4e2',day))}}
 function sunInfo(r){if(!hasNorth(r))return'';const P=sunAt(SUN.doy,sunHour()),T=sunTimes(SUN.doy),B=bearings(r),wins=r.ops.filter(o=>o.type==='fenetre'||o.type==='porte-fenetre');
   const t=T.rise==null?'':`Lever ${hh(T.rise)}, coucher ${hh(T.set)}. `;
   if(P.alt<=0)return t+(P.alt>-6?'Le soleil est sous l\'horizon : lumière du crépuscule.':'Il fait nuit.');
@@ -533,6 +649,8 @@ function renderData(){setTimeout(renderHist);
 
 /* ---------- Prompt ---------- */
 function cname(h){const v=h.replace('#',''),rgb=[0,2,4].map(i=>parseInt(v.slice(i,i+2),16));let b=null;for(const[n,c]of CNAMES){const q=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),d=q.reduce((s,x,i)=>s+(x-rgb[i])**2,0);if(!b||d<b[1])b=[n,d]}return b[0]}
+// Description de la vue 3D jointe, selon le mode de rendu choisi.
+function mock3D(){const r=room();return is3DReal()?`une maquette 3D de ma pièce aux bonnes dimensions (sol : ${FLOORS[floorOf(r)].toLowerCase()}, murs en ${WALLF[wallFinOf(r)].toLowerCase()}) : les meubles gardés ont leur finition réelle, les meubles prévus sont des volumes simplifiés aux couleurs de ma palette`:'une maquette 3D simplifiée de ma pièce : les boîtes beiges sont mes meubles à garder, les grises des meubles prévus'}
 function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(poly(r)))/1e4,rectish=r.walls.length===4&&r.walls.every(w=>Math.abs(w.turn)===90);
   const walls=W.map((w,i)=>`mur ${L(i)} ${fmt(w.len)} cm${r.walls[i].label?` (${r.walls[i].label})`:''}`).join(', ');
   const ops=r.ops.map(o=>{const t=OPS[o.type][0];return o.type==='prise'?`prise sur le mur ${L(o.wall)} à ${fmt(o.offset)} cm du coin ${o.wall+1}`:`${t.toLowerCase()} sur le mur ${L(o.wall)}, à ${fmt(o.offset)} cm du coin ${o.wall+1}, ${fmt(o.width)} cm de large × ${fmt(o.height)} cm de haut${+o.sill?`, à ${fmt(o.sill)} cm du sol`:''}`});
@@ -540,7 +658,7 @@ function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(
   S.inv.filter(v=>!r.items.some(it=>it.inv===v.id)).forEach(v=>{});
   const pal=P.palette.map(c=>`${cname(c)} (${c})`).join(', ');
   const task={photo:`Redécore la pièce de la photo jointe. Garde exactement la même architecture, le même cadrage et la même perspective : murs, plafond, sol, fenêtres, portes et radiateurs restent à leur place et à leur taille. Produis une image photoréaliste, lumière naturelle, même format que la photo.`,
-    plan3d:`L'image jointe est une maquette 3D simplifiée de ma pièce : les boîtes beiges sont mes meubles à garder, les grises des meubles prévus. Transforme-la en rendu photoréaliste décoré, depuis le même point de vue, sans déplacer les murs, les ouvertures ni les meubles.`,
+    plan3d:`L'image jointe est ${mock3D()}. Transforme-la en rendu photoréaliste décoré, depuis le même point de vue, sans déplacer les murs, les ouvertures ni les meubles.`,
     agencement:`Propose 3 agencements différents pour cette pièce, sans image. Pour chaque meuble, donne sa position en cm depuis le coin 1 (x le long du mur A, y le long du mur ${L(W.length-1)}) et son orientation. Respecte des passages de 60 à 90 cm, le débattement des portes, le dégagement devant les tiroirs et portes des meubles, l'accès aux fenêtres et aux radiateurs. Termine par le plan que tu recommandes et pourquoi.`}[S.mode];
   const L1=[`Tu es architecte d'intérieur. ${task}`,'',
    `PIÈCE : ${r.type.toLowerCase()}, ${rectish?`rectangulaire de ${fmt(W[0].len)} × ${fmt(W[1].len)} cm`:`à ${r.walls.length} murs`}, ${a.toLocaleString('fr-FR',{maximumFractionDigits:1})} m², hauteur sous plafond ${fmt(r.height)} cm.`,
@@ -1259,7 +1377,7 @@ async function gemOne(parts,signal){const body={contents:[{role:'user',parts}],g
   if(!img)throw new Error(c.finishReason&&/SAFETY|PROHIBITED|BLOCK/.test(c.finishReason)?'Image bloquée par le filtre de Google : reformule les consignes.':'Gemini n\'a pas renvoyé d\'image cette fois.');
   return{img,txt:txt.trim().slice(0,4000)}}
 async function gemGenerate(){if(GEMRUN)return;const r=room(),{base,extra}=gemInputs();let main=base;
-  try{if(S.mode==='plan3d')main={blob:await snap3D(),what:'une maquette 3D simplifiée de ma pièce (boîtes beiges = meubles à garder, grises = meubles prévus)'}}catch(e){return toast('La vue 3D n\'a pas pu être capturée.')}
+  try{if(S.mode==='plan3d')main={blob:await snap3D(),what:mock3D()}}catch(e){return toast('La vue 3D n\'a pas pu être capturée.')}
   if(!main)return toast('Choisis d\'abord une photo de la pièce.');
   const imgs=[main,...extra],prompt=$('#prompt')?$('#prompt').value:buildPrompt(),n=GEM.n,ctl=new AbortController();GEMRUN=ctl;renderIA();
   gemStatus(`<p class="small">Préparation des images…</p>`);
@@ -2106,7 +2224,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-lost],[dat
     r.items.push(it);S.sel=it.id;SG=null;save();if(S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(v=>v.classList.toggle('on',v.dataset.view==='2d'));show2D()}else drawPlan();renderItems();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});
     toast(`${it.name} posé en test (pointillés bleus). « Garder » pour l'adopter.`,()=>{r.items=old;if(sc)sc.items=r.items;S.sel=null;save();drawPlan();renderItems()});return}
   if(d.spshop!=null){r.shop=r.shop||[];const s={id:uid(),name:x.kind,w:x.w,d:x.d,h:x.h,price:'',qty:1,url:'',bought:false};r.shop.push(s);save();renderShop();toast(`${x.kind} ajouté aux courses`,()=>{r.shop=r.shop.filter(o=>o.id!==s.id);save();renderShop()})}});
-window.__deco={aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure,buildBoards,boardPNG,ptOpen,pt:()=>PT,dE,lrv,avoidHexes};// accès console pour le débogage
+window.__deco={v3d:()=>V,aptPNG,relayout,aptIssues,doorW,importJSON,exportPDF,exportPNG,room,save,drawPlan,buildPrompt,hist:()=>HIST,state:()=>S,pmOpen,pm:()=>PM,pmTo,pmMeasure,buildBoards,boardPNG,ptOpen,pt:()=>PT,dE,lrv,avoidHexes};// accès console pour le débogage
 /* ---------- Plan de chantier ----------
    Étapes dans l'ordre (achats, préparation, peinture, montage, agencement) tirées des choix
    de la pièce : murs peints, liste de courses, meubles du scénario. Durées estimées pour un
