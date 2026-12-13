@@ -2186,6 +2186,140 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   if('chcopy' in b.dataset){toast(await copy(chText(r))?'Plan copié : colle-le dans tes notes.':'Copie impossible sur ce navigateur.');return}
   const old=c.done;c.done={};save();renderChantier();toast('Étapes décochées',()=>{c.done=old;save();renderChantier()})});
 window.__deco.chantier=()=>{const r=room(),s=chSteps(r);chSchedule(s);return s};window.__deco.chText=()=>chText(room());
+/* ---------- Plan d'éclairage ----------
+   Lumens conseillés selon le type de pièce et la surface (même méthode des lumens que
+   l'éclairage du soir en 3D : lux = lm × 0,36 / m²), emplacements proposés sur le plan
+   (éclairage principal, lampes d'appoint, bandeaux LED) à partir des meubles, des fenêtres
+   et des portes, puis prises à prévoir quand aucune prise existante n'est à portée de cordon.
+   Calcul local, sans IA. Les réglages de la pièce sont gardés dans r.eclair. */
+let showLP=false,LPM={k:'',v:null};
+const LP_LVL={doux:['Doux',.8],standard:['Standard',1],fort:['Lumineux',1.4]};// multiplie le bas de la fourchette de lux conseillée
+const LP_MAIN={auto:'Automatique',plafonnier:'Plafonnier',suspension:'Suspension',spots:'Spots encastrés'};
+const LP_CORD=150;// longueur de cordon courante d'une lampe (cm)
+const LP_SHARE={Chambre:.5,'Chambre d\'enfant':.55,Salon:.45,'Séjour':.45,'Salle à manger':.5,Cuisine:.6,Bureau:.55,'Salle de bain':.65,'Entrée':.85,Autre:.55};
+const LP_KIND={plafonnier:['Plafonnier','main'],suspension:['Suspension','main'],spots:['Spots encastrés','main'],applique:['Applique','tache'],chevet:['Lampe de chevet','tache'],bureau:['Lampe de bureau','tache'],lampadaire:['Lampadaire','ambiance'],poser:['Lampe à poser','ambiance'],bandeau:['Bandeau LED','ambiance']};
+const LP_RX={nuit:/chevet|table de nuit/i,sofa:/canap|sofa|fauteuil|m[ée]ridienne|banquette/i,desk:/bureau|desk|secr[ée]taire/i,tv:/t[ée]l[ée]|\btv\b|meuble tv/i,work:/plan de travail|meubles? bas|[ée]vier|cuisini[eè]re|\bcuisine\b/i,vasque:/miroir|vasque|lavabo|meuble (de )?salle de bain/i,table:/table/i,notTable:/chevet|nuit|basse|bureau|appoint|console|d'appoint|t[ée]l[ée]/i};
+function lpOpts(r){if(!obj(r.eclair))r.eclair={};const o=r.eclair,lt=String(S.profile.light||'');if(!LP_LVL[o.lvl])o.lvl=/tamis/i.test(lt)?'doux':/lumineuse/i.test(lt)?'fort':'standard';if(!LP_MAIN[o.main])o.main='auto';return o}
+const lpAt=(it,u,v)=>{const a=(+it.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return[(+it.x||0)+u*c-v*s,(+it.y||0)+u*s+v*c]};
+function lpWins(r,W){return r.ops.filter(o=>(o.type==='fenetre'||o.type==='porte-fenetre')&&W[o.wall]).map(o=>{const w=W[o.wall],a=+o.offset||0,b=a+(+o.width||0);return{o,A:[w.A[0]+w.ux*a,w.A[1]+w.uy*a],B:[w.A[0]+w.ux*b,w.A[1]+w.uy*b],n:[w.nx,w.ny]}})}
+const lpWinD=(x,y,wins)=>wins.length?Math.min(...wins.map(q=>dSeg(x,y,q.A[0],q.A[1],q.B[0],q.B[1]))):1e4;
+// Point du mur le plus proche, décalé hors des portes (pour une prise ou une sortie de câble).
+function lpWall(r,W,x,y){let best=null;W.forEach((w,wi)=>{const t=Math.max(0,Math.min(w.len,(x-w.A[0])*w.ux+(y-w.A[1])*w.uy)),d=Math.hypot(w.A[0]+w.ux*t-x,w.A[1]+w.uy*t-y);if(!best||d<best.d)best={wi,w,t,d}});if(!best)return null;
+  let{t}=best;const w=best.w;r.ops.filter(o=>o.wall===best.wi&&(o.type==='porte'||o.type==='porte-fenetre')).forEach(o=>{const a=(+o.offset||0)-10,b=(+o.offset||0)+(+o.width||0)+10;if(t>a&&t<b)t=(t-a<b-t&&a>10)||b>w.len-10?a:b});
+  t=Math.round(Math.max(10,Math.min(w.len-10,t)));return{wi:best.wi,t,x:w.A[0]+w.ux*t+w.nx*5,y:w.A[1]+w.uy*t+w.ny*5,w}}
+function lpPlan(r){const o=lpOpts(r),items=r.items.filter(i=>!i.test&&!i.prop),key=JSON.stringify([r.walls,r.ops,r.height,r.type,items.map(i=>[i.id,i.name,i.x,i.y,i.w,i.d,i.h,i.rot]),o.lvl,o.main,S.profile.light]);if(LPM.k===key)return LPM.v;
+  const res={L:[],soc:[],fil:[],tips:[],warn:[]};LPM={k:key,v:res};
+  const Pl=poly(r),W=wallInfo(r),A=roomM2(r);if(!Pl.length||A<1||gap(r)>5){res.err='Termine d\'abord le contour de la pièce (il doit se refermer).';return res}
+  const ty=LUX[r.type]?r.type:'Autre',rec=LUX[ty],wins=lpWins(r,W),Z=zones(r),H=+r.height||250,lt=String(S.profile.light||''),bed=/chambre/i.test(ty),kitchen=ty==='Cuisine',bath=ty==='Salle de bain',living=/salon|séjour/i.test(ty),dining=ty==='Salle à manger',office=ty==='Bureau';
+  const noWin=!wins.length,north=typeof northish==='function'&&northish(r),k0=/neutre/i.test(lt)?(bed?3000:4000):(kitchen||bath||office)?3000:2700,kT=office||kitchen?Math.max(k0,3000):k0;
+  let lux=Math.min(rec[1],rec[0]*LP_LVL[o.lvl][1]);if(noWin||north)lux=Math.min(rec[1],lux*1.15);
+  const lo=Math.round(rec[0]*.8*A/.36/50)*50,hi=Math.round(rec[1]*A/.36/50)*50,target=Math.round(lux*A/.36/50)*50;Object.assign(res,{A,lo,hi,target,lux:Math.round(lux),rec,k0});
+  const r50=v=>Math.max(50,Math.round(v/50)*50),LS=res.L,add=x=>{LS.push({k:k0,...x});return x};
+  // point libre au sol pour une lampe : dans la pièce, hors meubles, hors débattement des portes, pas collé à une fenêtre (rideaux)
+  const free=(x,y,skip)=>inPoly(x,y,Pl)&&W.every(w=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])>=8)&&items.every(i=>i===skip||ptPolyDist(x,y,corners(i))>=4)&&Z.every(z=>z.o.type==='radiateur'||!inPoly(x,y,z.poly))&&lpWinD(x,y,wins)>=35;
+  const near=(x,y,rx,skip)=>items.find(i=>i!==skip&&rx.test(i.name||'')&&ptPolyDist(x,y,corners(i))<25);
+  /* éclairage de tâche et d'ambiance, à partir des meubles */
+  items.filter(isBed).forEach(b=>{const ends=[1,-1].map(s=>{const[x,y]=lpAt(b,0,s*b.d/2);return{s,d:Math.min(...W.map(w=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])))}}).sort((p,q)=>p.d-q.d),hs=ends[0].s;
+    [-1,1].forEach(sd=>{const ns=near(...lpAt(b,sd*(b.w/2+25),hs*(b.d/2-25)),LP_RX.nuit,b);
+      if(ns)return add({t:'chevet',x:Math.round(ns.x),y:Math.round(ns.y),z:(+ns.h||50)+30,lm:300,sock:1,why:`Sur « ${ns.name} », pour lire sans éclairer toute la pièce.`});
+      const[x,y]=lpAt(b,sd*(b.w/2+25),hs*(b.d/2-22));if(free(x,y,b))return add({t:'chevet',x:Math.round(x),y:Math.round(y),lm:300,sock:1,why:`À côté de la tête de « ${b.name} », sur une table de chevet (pas encore sur le plan).`});
+      if(b.w<120&&sd===1&&LS.some(l=>l.bed===b.id))return;
+      const q=lpWall(r,W,...lpAt(b,sd*(b.w/2-25),hs*(b.d/2-10)));if(q)add({t:'applique',x:Math.round(q.w.A[0]+q.w.ux*q.t+q.w.nx*10),y:Math.round(q.w.A[1]+q.w.uy*q.t+q.w.ny*10),z:Math.min(H-20,(+b.h||45)+70),lm:300,fil:1,bed:b.id,why:`Pas de place pour une table de chevet de ce côté de « ${b.name} » : applique liseuse au mur, orientable.`})});
+    if(bed&&ends[0].d<30){const[a1,a2]=[lpAt(b,-b.w/2+5,hs*(b.d/2+3)),lpAt(b,b.w/2-5,hs*(b.d/2+3))];add({t:'bandeau',x:Math.round((a1[0]+a2[0])/2),y:Math.round((a1[1]+a2[1])/2),seg:[a1,a2],len:Math.round(b.w),lm:r50(b.w*2),k:Math.min(k0,2700),sock:1,why:`Derrière la tête de « ${b.name} », caché en haut de la tête de lit : lumière indirecte douce pour le soir (≈ 200 lm/m, avec variateur).`})}});
+  items.filter(i=>LP_RX.sofa.test(i.name||'')).slice(0,2).forEach(s=>{const c=[-1,1].map(sd=>{const[x,y]=lpAt(s,sd*(s.w/2+25),-s.d/2+22);return{x,y,ok:free(x,y,s),wd:lpWinD(x,y,wins)}}).filter(p=>p.ok).sort((p,q)=>q.wd-p.wd)[0];
+    if(c)add({t:'lampadaire',x:Math.round(c.x),y:Math.round(c.y),lm:1000,sock:1,why:`Au bout de « ${s.name} », côté le plus loin des fenêtres : lumière de lecture par-dessus l'épaule, et ce coin reste éclairé le soir.`})});
+  items.filter(i=>LP_RX.desk.test(i.name||'')&&!isBed(i)).slice(0,2).forEach(d=>{const c=[-1,1].map(sd=>{const[x,y]=lpAt(d,sd*(d.w/2-18),-d.d/2+15);return{x,y,wd:lpWinD(x,y,wins)}}).sort((p,q)=>q.wd-p.wd)[0];
+    add({t:'bureau',x:Math.round(c.x),y:Math.round(c.y),z:(+d.h||75)+38,lm:500,k:kT,sock:1,why:`Sur « ${d.name} », du côté opposé à la fenêtre pour compléter la lumière du jour. Idéalement du côté opposé à ta main d'écriture (à gauche si tu es droitier) pour éviter l'ombre de la main.`});
+    if(wins.length){const a=(+d.rot||0)*Math.PI/180,fx=Math.sin(a),fy=-Math.cos(a),wn=wins.map(q=>({q,dd:Math.hypot((q.A[0]+q.B[0])/2-d.x,(q.A[1]+q.B[1])/2-d.y)})).sort((p,q)=>p.dd-q.dd)[0].q,dot=fx*wn.n[0]+fy*wn.n[1];
+      if(dot<-.7)res.warn.push(`« ${d.name} » fait face à la fenêtre : éblouissement le jour et reflets la nuit. Un voilage, ou tourne-le d'un quart de tour pour avoir la fenêtre sur le côté.`);
+      else if(dot>.7)res.warn.push(`« ${d.name} » tourne le dos à la fenêtre : ton ombre tombera sur le plan de travail et l'écran aura des reflets. L'idéal : la fenêtre sur le côté.`)}});
+  const tables=items.filter(i=>LP_RX.table.test(i.name||'')&&!LP_RX.notTable.test(i.name||''));
+  items.filter(i=>LP_RX.tv.test(i.name||'')).slice(0,1).forEach(t=>{const[a1,a2]=[lpAt(t,-t.w/2+5,-t.d/2-2),lpAt(t,t.w/2-5,-t.d/2-2)];add({t:'bandeau',x:Math.round(t.x),y:Math.round(t.y),seg:[a1,a2],len:Math.round(t.w),lm:r50(t.w*2),sock:1,why:`Derrière « ${t.name} » : un fond lumineux discret repose les yeux devant l'écran le soir.`})});
+  items.filter(i=>LP_RX.work.test(i.name||'')).slice(0,3).forEach(t=>{const[a1,a2]=[lpAt(t,-t.w/2+5,-t.d/2+8),lpAt(t,t.w/2-5,-t.d/2+8)];add({t:'bandeau',x:Math.round(t.x),y:Math.round(t.y),seg:[a1,a2],len:Math.round(t.w),lm:r50(t.w*4),k:kT,sock:1,hs:200,why:`Sous les meubles hauts au-dessus de « ${t.name} » : on ne travaille plus dans sa propre ombre (≈ 400 lm/m).`})});
+  items.filter(i=>LP_RX.vasque.test(i.name||'')).slice(0,2).forEach(v=>{const[x,y]=lpAt(v,0,-v.d/2),p=lpWall(r,W,x,y);if(!p)return;add({t:'applique',x:Math.round(p.w.A[0]+p.w.ux*p.t+p.w.nx*10),y:Math.round(p.w.A[1]+p.w.uy*p.t+p.w.ny*10),z:190,lm:600,k:Math.max(k0,3000),fil:1,why:`Au-dessus du miroir de « ${v.name} », pour un visage éclairé de face sans ombre. En salle de bain : modèle IP44 au moins.`})});
+  /* éclairage principal */
+  const xs=Pl.map(q=>q[0]),ys=Pl.map(q=>q[1]),bx0=Math.min(...xs),bx1=Math.max(...xs),by0=Math.min(...ys),by1=Math.max(...ys),bw=bx1-bx0,bh=by1-by0,[cx,cy]=centroid(Pl);
+  const share=LP_SHARE[ty]||.55,others=LS.reduce((s,l)=>s+l.lm,0);let mainLm=Math.max(target*share,target-others);
+  let mode=o.main;if(mode==='auto')mode=kitchen||bath?'spots':'plafonnier';
+  const dinT=tables.find(t=>inPoly(t.x,t.y,Pl));
+  if(dinT&&(dining||living||kitchen)){const sl=r50(Math.max(600,Math.min(1500,dining?mainLm*.6:800)));add({t:'suspension',x:Math.round(dinT.x),y:Math.round(dinT.y),z:Math.min(H-20,(+dinT.h||75)+70),lm:sl,main:dining,why:`Au-dessus de « ${dinT.name} », à 65-75 cm du plateau : la lumière reste sur la table sans éblouir les convives.`});if(dining)mainLm=Math.max(0,mainLm-sl)}
+  if(mainLm>=200){let pts;
+    if(mode==='spots'){const n=Math.max(2,Math.min(12,Math.ceil(mainLm/450))),cols=Math.max(1,Math.round(Math.sqrt(n*bw/Math.max(1,bh)))),rows=Math.ceil(n/cols);pts=[];for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const x=bx0+60+(bw-120)*(cols>1?i/(cols-1):.5),y=by0+60+(bh-120)*(rows>1?j/(rows-1):.5);if(inPoly(x,y,Pl))pts.push([x,y])}if(!pts.length)pts=[[cx,cy]]}
+    else{const two=A>20||Math.max(bw,bh)>520;pts=two?(bw>=bh?[[bx0+bw/4,cy],[bx1-bw/4,cy]]:[[cx,by0+bh/4],[cx,by1-bh/4]]).filter(([x,y])=>inPoly(x,y,Pl)):[];if(pts.length<2)pts=[[cx,cy]];if(!inPoly(cx,cy,Pl)&&pts.length===1)pts=[[(bx0+bx1)/2,(by0+by1)/2]]}
+    const susp=LS.find(l=>l.t==='suspension');if(susp&&pts.length>1){const kept=pts.filter(([x,y])=>Math.hypot(x-susp.x,y-susp.y)>=130);if(kept.length<pts.length){susp.main=1;susp.why+=' Elle sert aussi d\'éclairage général pour cette partie de la pièce.'}if(kept.length)pts=kept}
+    const each=r50(Math.min(mode==='spots'?800:3000,Math.max(mode==='spots'?250:400,mainLm/pts.length)));
+    pts.forEach(([x,y],i)=>add({t:mode,x:Math.round(x),y:Math.round(y),z:mode==='suspension'?H-70:null,lm:each,main:1,why:mode==='spots'?(i?'':`${pts.length} spots répartis au plafond (${fmt(each)} lm chacun) : lumière uniforme, sans zone d'ombre au plan de travail.`):pts.length>1?`Éclairage général, ${i?'deuxième':'premier'} point au plafond : la pièce est longue, deux points évitent un bout sombre.`:'Éclairage général au centre du plafond, pour le ménage, les rangements et les entrées dans la pièce.'}))}
+  /* coins sombres loin des lampes et des fenêtres (ambiance du soir) */
+  if((bed||living||office||dining)&&A>9){const nC=living&&A>25?2:1;for(let n=0;n<nC;n++){let best=null;Pl.forEach((q,i)=>{const a=W[i],b=W[(i-1+W.length)%W.length],x=q[0]+(a.nx+b.nx)*32,y=q[1]+(a.ny+b.ny)*32;if(!free(x,y))return;
+      const dl=Math.min(1e4,...LS.filter(l=>!l.main||l.t!=='spots').map(l=>Math.hypot(l.x-x,l.y-y))),sc=dl+.4*Math.min(400,lpWinD(x,y,wins));if(dl>170&&(!best||sc>best.sc))best={x,y,sc,i}});
+    if(best)add({t:living?'lampadaire':'poser',x:Math.round(best.x),y:Math.round(best.y),lm:living?800:400,sock:1,why:`Coin ${best.i+1}, le plus loin des fenêtres et des autres lampes : sans elle, ce coin reste sombre le soir. ${living?'Lampadaire à lumière vers le plafond':'Petite lampe à poser ou lampadaire bas'}, idéal en éclairage d'ambiance.`})}}
+  /* équilibrage du flux */
+  let tot=LS.reduce((s,l)=>s+l.lm,0);const M=LS.filter(l=>l.main),cap=l=>l.t==='spots'?800:l.t==='suspension'?2000:3000;if(tot<target*.9&&M.length){const add2=(target-tot)/M.length;M.forEach(l=>l.lm=r50(Math.min(cap(l),Math.max(l.lm,l.lm+add2))));tot=LS.reduce((s,l)=>s+l.lm,0)}
+  else if(tot>target*1.05&&M.length){const fl=target*share/M.length,cut=(tot-target)/M.length;M.forEach(l=>l.lm=r50(Math.max(fl,l.lm-cut)));tot=LS.reduce((s,l)=>s+l.lm,0)}
+  res.tot=tot;if(tot<target*.85)res.warn.push(`Même avec ces luminaires, il manque environ ${fmt(target-tot)} lm : ajoute un point lumineux ou choisis des ampoules plus puissantes.`);
+  if(tot>hi*1.3)res.tips.push('Le total dépasse le conseillé : normal, toutes les lampes ne sont pas allumées en même temps. Mets un variateur sur l\'éclairage principal.');
+  LS.forEach((l,i)=>l.n=i+1);
+  /* prises : existante à portée de cordon, sinon nouvelle prise sur le mur le plus proche */
+  const ex=r.ops.filter(o=>o.type==='prise'&&W[o.wall]).map(o=>{const w=W[o.wall],t=(+o.offset||0)+(+o.width||0)/2,x=w.A[0]+w.ux*t+w.nx*5,y=w.A[1]+w.uy*t+w.ny*5,hid=items.find(it=>inPoly(x,y,corners(it))&&+it.h>(+o.sill||30));return{o,x,y,wi:o.wall,t:Math.round(t),hid,ex:1,use:[]}}),soc=res.soc;
+  LS.filter(l=>l.sock).forEach(l=>{const pts=l.seg||[[l.x,l.y]],dist=s=>Math.min(...pts.map(([x,y])=>Math.hypot(s.x-x,s.y-y)));const cand=[...ex.filter(s=>!s.hid),...soc.filter(s=>!s.ex)].map(s=>({s,d:dist(s)})).sort((a,b)=>a.d-b.d)[0];
+    if(cand&&cand.d<=LP_CORD&&!(l.hs&&cand.s.ex)){cand.s.use.push(l.n);l.plug=cand.s;l.cord=Math.round(cand.d);return}
+    const[px,py]=pts.reduce((a,p)=>dist({x:p[0],y:p[1]})<dist({x:a[0],y:a[1]})?p:a,pts[0]),p=lpWall(r,W,l.x,l.y);if(!p)return;
+    const hh=l.hs||(l.t==='chevet'?70:30),mate=soc.find(s=>!s.ex&&s.wi===p.wi&&Math.abs(s.t-p.t)<60&&s.h===hh);if(mate){mate.use.push(l.n);mate.n++;l.plug=mate;l.cord=Math.round(Math.hypot(mate.x-l.x,mate.y-l.y));return}
+    const s={x:p.x,y:p.y,wi:p.wi,t:p.t,h:hh,n:1,use:[l.n],ex:0};soc.push(s);l.plug=s;l.cord=Math.round(Math.hypot(s.x-l.x,s.y-l.y))});
+  ex.filter(s=>s.use.length).forEach(s=>soc.push(s));
+  LS.filter(l=>l.fil).forEach(l=>{const p=lpWall(r,W,l.x,l.y);if(p)res.fil.push({wi:p.wi,t:p.t,h:l.z,x:p.x,y:p.y,n:l.n})});
+  /* repères NF C 15-100 (logement neuf ou rénovation lourde) */
+  const nEx=r.ops.filter(o=>o.type==='prise').length,nNew=soc.filter(s=>!s.ex).reduce((s,x)=>s+x.n,0),need=bed||office?3:living||dining?Math.min(7,Math.max(5,Math.ceil(A/4))):kitchen?6:ty==='Entrée'||bath?1:0;res.norm={need,nEx,nNew};
+  const door=r.ops.find(x=>x.type==='porte')||r.ops.find(x=>x.type==='porte-fenetre');
+  if(door)res.tips.push(`Interrupteur de l'éclairage principal à côté de la porte du mur ${L(door.wall)}, côté poignée, entre 0,90 et 1,30 m du sol.${bed?' Dans une chambre, un va-et-vient près du lit évite de se relever pour éteindre.':''}`);
+  if(noWin)res.tips.push('Pas de fenêtre saisie : l\'objectif est relevé de 15 % et l\'éclairage artificiel sert aussi le jour.');else if(north)res.tips.push('Fenêtres au nord : objectif relevé de 15 %, lumière du jour douce mais faible.');
+  if(LS.filter(l=>l.main).length&&LS.some(l=>!l.main))res.tips.push('Trois niveaux : le général pour voir clair, les lampes de tâche pour lire ou travailler, l\'ambiance (lampes basses, bandeaux) pour le soir. Le soir, éteins le plafonnier et garde les lampes basses.');
+  return res}
+const lpLm=l=>`${fmt(l.lm)} lm ≈ ${fmt(l.lm/100)} W LED`;
+const lpWhere=s=>`mur ${L(s.wi)}, à ${fmt(s.t)} cm du coin ${s.wi+1}`;
+function lpSVG(r){const P=lpPlan(r);if(P.err||!P.L.length)return'';const A=Math.max(1,P.A),fs=Math.max(9,Math.sqrt(A*1e4)/20);let s='';
+  P.L.forEach(l=>{if(l.plug)s+=`<line x1="${l.x}" y1="${l.y}" x2="${l.plug.x}" y2="${l.plug.y}" stroke="#c98a12" stroke-width="2" stroke-dasharray="4 4"/>`});
+  P.L.filter(l=>l.seg).forEach(l=>s+=`<line x1="${l.seg[0][0]}" y1="${l.seg[0][1]}" x2="${l.seg[1][0]}" y2="${l.seg[1][1]}" stroke="#f2b705" stroke-width="7" stroke-linecap="round" opacity=".9"/>`);
+  P.soc.forEach(x=>{const z=fs*.55;s+=x.ex?`<circle cx="${x.x}" cy="${x.y}" r="${z*1.1}" fill="none" stroke="#2f7d4f" stroke-width="3"/>`:`<rect x="${x.x-z}" y="${x.y-z}" width="${z*2}" height="${z*2}" rx="2" fill="#b4441f" stroke="#fff" stroke-width="1.5"/><text x="${x.x}" y="${x.y}" font-size="${z*1.5}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">+</text>`});
+  P.fil.forEach(x=>{const z=fs*.45;s+=`<rect x="${x.x-z}" y="${x.y-z}" width="${z*2}" height="${z*2}" fill="#fff" stroke="#b4441f" stroke-width="2"/>`});
+  P.L.forEach(l=>{const main=l.t==='plafonnier'||l.t==='suspension'||l.t==='spots',rr=fs*(l.t==='spots'?.6:main?.95:.8);
+    s+=main?`<circle cx="${l.x}" cy="${l.y}" r="${rr}" fill="#fff6cf" stroke="#8a6a00" stroke-width="2.5"/><path d="M${l.x-rr*.7} ${l.y-rr*.7}L${l.x+rr*.7} ${l.y+rr*.7}M${l.x+rr*.7} ${l.y-rr*.7}L${l.x-rr*.7} ${l.y+rr*.7}" stroke="#8a6a00" stroke-width="2"/>`:`<circle cx="${l.x}" cy="${l.y}" r="${rr}" fill="#f2b705" stroke="#fff" stroke-width="2"/>`;
+    s+=`<text x="${l.x+(main?rr*1.05:0)}" y="${l.y-(main?rr*1.05:0)}" font-size="${fs*.8}" font-weight="700" fill="${main?'#5c4700':'#1f2a2e'}" text-anchor="middle" dominant-baseline="central"${main?' stroke="#fff" stroke-width="3" paint-order="stroke"':''}>${l.n}</text>`});
+  return`<g pointer-events="none" data-lp>${s}</g>`}
+function lpOverlay(){const svg=$('#planBox svg');if(!svg)return;svg.querySelector('[data-lp]')?.remove();if(!showLP||S.view!=='2d')return;const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.innerHTML=lpSVG(room());const n=g.firstElementChild;if(n)svg.appendChild(n)}
+function renderLP(){const el=$('#lightCard');if(!el)return;const r=room(),o=lpOpts(r),P=lpPlan(r),lamps=lampsOf(r);
+  const head=`<h3>Plan d'éclairage</h3><p class="lead">Lumens conseillés pour cette pièce, emplacements des luminaires sur le plan et prises à prévoir, d'après les meubles, les fenêtres et les prises saisies.</p>
+  <div class="row"><label class="f">Ambiance<select data-lplvl>${Object.entries(LP_LVL).map(([k,v])=>`<option value="${k}"${o.lvl===k?' selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Éclairage principal<select data-lpmain>${Object.entries(LP_MAIN).map(([k,v])=>`<option value="${k}"${o.main===k?' selected':''}>${v}</option>`).join('')}</select></label></div>`;
+  if(P.err){el.innerHTML=head+`<div class="msg w">${esc(P.err)}</div>`;return}
+  const grp={main:'Éclairage général',tache:'Lampes de tâche',ambiance:'Ambiance'},nNew=P.norm.nNew,N=P.norm;
+  el.innerHTML=head+`<div class="res"><div class="big">${fmt(P.target)} lm conseillés</div><p style="margin:6px 0 0">${esc(r.type)} de ${fmtM2(P.A)} : ${P.rec[0]} à ${P.rec[1]} lux conseillés au sol, soit ${fmt(P.lo)} lm au minimum et jusqu'à ${fmt(P.hi)} lm, toutes lampes allumées. Objectif « ${LP_LVL[o.lvl][0].toLowerCase()} » : ≈ ${fmt(P.lux)} lux. Proposition : ${fmt(P.tot)} lm, ampoules ${P.k0} K (${esc(kName(P.k0).toLowerCase())}).</p></div>
+  <div class="bar" style="margin:10px 0 0"><button class="ghost" data-lpshow>${showLP?'Masquer':'Voir'} sur le plan</button><button data-lp3d>Placer ces lampes dans la 3D</button><button data-lpshop>Ajouter aux courses</button></div>
+  <p class="note">Sur le plan : ⊗ point au plafond, ● lampe, trait jaune bandeau LED, carré rouge « + » prise à créer, cercle vert prise existante utilisée, carré blanc sortie de câble ; pointillés : cordon jusqu'à la prise.</p>
+  ${Object.entries(grp).map(([g,t])=>{const ls=P.L.filter(l=>(l.main?'main':LP_KIND[l.t][1]==='main'?'tache':LP_KIND[l.t][1])===g);if(!ls.length)return'';return`<h4 style="margin:14px 0 4px">${t} · ${fmt(ls.reduce((s,l)=>s+l.lm,0))} lm</h4>${ls.map(l=>`<div class="res" style="margin-top:8px"><b>${l.n}. ${esc(LP_KIND[l.t][0])}${l.len?` ${fmt(l.len)} cm`:''}</b><div class="small" style="margin:2px 0 6px">${lpLm(l)} · ${l.k} K${l.z?` · à ${fmt(l.z)} cm du sol`:''}</div>${l.why?`<p style="margin:0">${esc(l.why)}</p>`:''}${l.plug?`<p class="small" style="margin:6px 0 0">${l.plug.ex?`Prise existante ${lpWhere(l.plug)}${l.cord>100?` (cordon ≈ ${fmt(l.cord)} cm)`:''}`:`Nouvelle prise ${lpWhere(l.plug)}`}.</p>`:l.fil?'<p class="small" style="margin:6px 0 0">Raccordée à une sortie de câble au mur (ou modèle à fil et prise).</p>':''}</div>`).join('')}`}).join('')}
+  <h4 style="margin:16px 0 4px">Prises et points électriques à prévoir</h4>
+  ${P.soc.filter(s=>!s.ex).map(s=>`<div class="msg w">${s.n>1?'Prise double':'Prise'} ${lpWhere(s)}, à ${fmt(s.h)} cm du sol, pour ${s.use.map(n=>`n° ${n}`).join(' et ')}${s.h===70?' (hauteur de chevet : pratique aussi pour un chargeur)':s.h===200?' (au-dessus des meubles hauts, cachée)':''}.</div>`).join('')}
+  ${P.fil.map(f=>`<div class="msg w">Sortie de câble ${lpWhere(f)}, à ${fmt(f.h)} cm du sol, pour l'applique n° ${f.n}.</div>`).join('')}
+  ${P.soc.filter(s=>s.ex).map(s=>`<div class="msg k">Prise existante ${lpWhere(s)} : sert à ${s.use.map(n=>`n° ${n}`).join(' et ')}${s.use.length>2?' : prends un bloc multiprise plat':''}.</div>`).join('')}
+  ${r.ops.filter(o=>o.type==='prise').length?'':'<p class="small">Aucune prise saisie : ajoute tes prises dans « Portes, fenêtres et équipements » pour que l\'app réutilise celles qui existent.</p>'}
+  ${N.need?`<div class="msg ${N.nEx+nNew>=N.need?'k':'w'}">Repère NF C 15-100 (logement neuf ou rénové) pour ${esc(r.type.toLowerCase())} : au moins ${N.need} prise${N.need>1?'s':''}${r.type==='Cuisine'?' dont 4 au-dessus du plan de travail':''}, et un point d'éclairage au plafond. Tu en as ${N.nEx}${nNew?`, ${nNew} de plus avec ce plan`:''}.</div>`:''}
+  ${P.warn.map(t=>`<div class="msg w">${esc(t)}</div>`).join('')}
+  ${P.tips.map(t=>`<div class="msg" style="background:color-mix(in srgb,var(--oak) 35%,transparent)">${esc(t)}</div>`).join('')}
+  ${lamps.length?`<p class="small" style="margin-top:10px">La 3D contient déjà ${lamps.length} lampe${lamps.length>1?'s':''} (${fmt(lamps.reduce((s,l)=>s+l.lm,0))} lm). « Placer ces lampes dans la 3D » les remplace (annulable).</p>`:''}
+  <p class="note">Méthode des lumens (murs clairs, facteur 0,36) : un ordre de grandeur pour choisir les ampoules, pas une étude d'éclairagiste. Tout ce qui touche au tableau électrique ou aux nouvelles prises est à confier à un électricien.</p>`}
+// Luminaires proposés → lampes de la vue 3D (les bandeaux LED n'y sont pas dessinés).
+function lpTo3D(r){const P=lpPlan(r),map={plafonnier:'plafonnier',spots:'plafonnier',suspension:'suspension',applique:'applique',chevet:'chevet',bureau:'poser',lampadaire:'lampadaire',poser:'poser'};
+  return P.L.filter(l=>map[l.t]).map(l=>({id:uid(),type:map[l.t],x:l.x,y:l.y,z:l.z??null,lm:l.lm,k:l.k,on:true})).slice(0,24)}
+function lpShop(r){const P=lpPlan(r),g=new Map();P.L.forEach(l=>{const nm=l.t==='bandeau'?`Ruban LED ${(Math.ceil(l.len/50)/2).toLocaleString('fr-FR')} m, ${l.k} K, avec variateur`:`${LP_KIND[l.t][0]}${l.t==='spots'?' (spot)':''} · ampoule ${fmt(l.lm)} lm ${l.k} K`;const x=g.get(nm)||{name:nm,qty:0};x.qty++;g.set(nm,x)});
+  const nNew=P.soc.filter(s=>!s.ex).length;if(nNew)g.set('soc',{name:`Prises à créer (électricien) : ${nNew}`,qty:1});return[...g.values()]}
+{const dp=drawPlan,al=all;drawPlan=function(){dp();if(S.view!=='apt'){lpOverlay();renderLP()}};all=function(){al();renderLP()}}
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matches('[data-lplvl],[data-lpmain]'))return;const r=room(),o=lpOpts(r);if(t.matches('[data-lplvl]')&&LP_LVL[t.value])o.lvl=t.value;if(t.matches('[data-lpmain]')&&LP_MAIN[t.value])o.main=t.value;save();renderLP();lpOverlay()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-lpshow],[data-lp3d],[data-lpshop]');if(!b||!S)return;const d=b.dataset,r=room();
+  if('lpshow' in d){showLP=!showLP;if(showLP&&S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D()}else{lpOverlay();renderLP()}if(showLP)$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if('lp3d' in d){const nl=lpTo3D(r);if(!nl.length)return toast('Aucun luminaire à placer.');const old=lampsOf(r).slice();r.lamps=nl;EVE.sel=null;EVE.placing=false;save();renderLP();
+    toast(`${nl.length} lampe${nl.length>1?'s':''} placée${nl.length>1?'s':''} dans la 3D (bandeaux LED non dessinés). Passe en 3D puis « Soirée » pour voir l'ambiance.`,()=>{r.lamps=old;save();renderLP();if(V&&V.B&&S.view==='3d')lampsRefresh()});return}
+  if('lpshop' in d){r.shop=r.shop||[];const add=lpShop(r).map(x=>({id:uid(),name:x.name,w:'',d:'',h:'',price:'',qty:x.qty,url:'',bought:false})),fresh=add.filter(x=>!r.shop.some(s=>s.name===x.name));if(!fresh.length)return toast('Déjà dans les courses.');r.shop.push(...fresh);save();renderShop();
+    toast(`${fresh.length} article${fresh.length>1?'s':''} d'éclairage ajouté${fresh.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(o=>!fresh.includes(o));save();renderShop()})}});
+window.__deco.lpPlan=()=>lpPlan(room());
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
