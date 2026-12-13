@@ -246,7 +246,6 @@ const WALLF={peinture:'Peinture mate',chaux:'Enduit à la chaux'};
 const is3DReal=()=>S.q3d!=='simple';
 const floorOf=r=>FLOORS[r.floor]?r.floor:/bain|cuisine|entr/i.test(r.type||'')?'carrelage':S.profile.mats.includes('Bois foncé')&&!S.profile.mats.includes('Bois clair')?'noyer':S.profile.mats.includes('Béton ciré')?'beton':'chene';
 const wallFinOf=r=>WALLF[r.wallFin]?r.wallFin:'peinture';
-function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 // Bruit de valeur raccordable (les bords se rejoignent) : base de toutes les matières.
 function tileNoise(n,cells,seed,oct=4){const out=new Float32Array(n*n);let amp=1,tot=0;
   for(let o=0;o<oct;o++){const c=cells<<o,R=rng(seed+o*977),g=new Float32Array(c*c);for(let i=0;i<g.length;i++)g[i]=R();

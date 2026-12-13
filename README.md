@@ -45,16 +45,15 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 `index.html` (page et styles), `app.js` (toute la logique), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Archivo copiés localement : l'app ne charge rien depuis un autre site).
 
 ## Tests
-`node tests/eclairage.mjs` : plan d'éclairage (objectif en lumens, emplacements, prises, envoi vers la 3D et les courses).
-
-`node tests/annuler-glisser.mjs` (Playwright + Chromium) : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
-`node tests/peinture-photo.mjs` : essai de peinture sur une photo de synthèse (mur couvert sans déborder sur le plafond, le canapé ou le sol, dégradé de lumière conservé, intensité, annuler / rétablir, Ctrl+Z, avant / après, enregistrement).
-`node tests/check-list-chantier.mjs` : ordre des étapes, travaux de sol et plinthes, progression, étapes ajoutées ou retirées, lien avec le plan de déménagement, conservation après rechargement.
-`node tests/rendu-3d.mjs [dossier]` : vue 3D réaliste (textures, choix du sol et des murs), soirée, retour au mode simple conservé après rechargement, prompt adapté ; captures enregistrées dans le dossier indiqué.
-
-`node tests/peinture.mjs` : surfaces nettes, litres, combinaison de pots, plafond, couleurs, ajout aux courses, conservation après rechargement.
-`node tests/annuler-glisser.mjs` (Playwright + Chromium) : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement. `node tests/revetement-sol.mjs` : surface, marge, paquets, meubles fixes, carrelage, ajout aux courses.
-`node tests/tableaux-etageres.mjs` : composition par défaut sur le lit, hauteurs, grille, étagères, alertes, glisser et annuler, export, courses, 3D, rechargement.
+Depuis la racine du dépôt, avec Playwright et Chromium installés :
+- `node tests/annuler-glisser.mjs` : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
+- `node tests/peinture.mjs` : surfaces nettes, litres, combinaison de pots, plafond, couleurs, ajout aux courses, conservation après rechargement.
+- `node tests/revetement-sol.mjs` : surface, marge, paquets, meubles fixes, carrelage, ajout aux courses.
+- `node tests/peinture-photo.mjs` : essai de peinture sur une photo de synthèse (mur couvert sans déborder sur le plafond, le canapé ou le sol, dégradé de lumière conservé, intensité, annuler / rétablir, Ctrl+Z, avant / après, enregistrement).
+- `node tests/check-list-chantier.mjs` : ordre des étapes, travaux de sol et plinthes, progression, étapes ajoutées ou retirées, lien avec le plan de déménagement, conservation après rechargement.
+- `node tests/rendu-3d.mjs [dossier]` : vue 3D réaliste (textures, choix du sol et des murs), soirée, retour au mode simple conservé après rechargement, prompt adapté ; captures enregistrées dans le dossier indiqué.
+- `node tests/tableaux-etageres.mjs` : composition par défaut sur le lit, hauteurs, grille, étagères, alertes, glisser et annuler, export, courses, 3D, rechargement.
+- `node tests/eclairage.mjs` : plan d'éclairage (objectif en lumens, emplacements, prises, envoi vers la 3D et les courses).
 
 ## Sécurité
 - Règle de sécurité du navigateur (CSP) : seuls les scripts, polices et images du site lui-même sont autorisés.
