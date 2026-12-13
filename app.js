@@ -1971,43 +1971,81 @@ function paintTap(e,c,cam,B){if(!BRUSH||!B.wallMats)return;const T=THREE,rc=c.ge
 let PT=null;
 async function ptOpen(id){const p=PH.get(id);if(!p)return;let img;try{img=await blobImg(p.blob)}catch(e){return toast('Photo illisible.')}
   const k=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight)),W=Math.round(img.naturalWidth*k),H=Math.round(img.naturalHeight*k),cv=$('#ptCv');cv.width=W;cv.height=H;
-  const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);const src=x.getImageData(0,0,W,H),lab=new Float32Array(W*H*3);
+  const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);const src=x.getImageData(0,0,W,H),n=W*H,lab=new Float32Array(n*3);
   for(let i=0,j=0;i<src.data.length;i+=4,j+=3){const v=rgbLab(src.data[i],src.data[i+1],src.data[i+2]);lab[j]=v[0];lab[j+1]=v[1];lab[j+2]=v[2]}
-  PT={id,W,H,src,lab,zone:new Uint16Array(W*H),zones:[],tol:12,orig:false};if(!BRUSH)BRUSH=brushList()[0]||'#a3b1a0';$('#pt').hidden=false;document.body.style.overflow='hidden';ptPanel();ptDraw()}
+  PT={id,W,H,src,lab,grad:ptGrad(lab,W,H),zone:new Uint16Array(n),zones:[],tol:12,mix:100,sel:0,orig:false,cmp:null,hist:[],fut:[],out:null};if(!BRUSH)BRUSH=brushList()[0]||'#a3b1a0';$('#pt').hidden=false;document.body.style.overflow='hidden';ptPanel();ptRender()}
 function ptClose(){$('#pt').hidden=true;document.body.style.overflow='';PT=null}
-function ptFill(z){const{W,H,lab,zone}=PT,n=W*H;for(let i=0;i<n;i++)if(zone[i]===z.id)zone[i]=0;
-  const[sx,sy]=z.seed;let sL=0,sa=0,sb=0,m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=Math.min(W-1,Math.max(0,sx+dx)),Y=Math.min(H-1,Math.max(0,sy+dy)),j=(Y*W+X)*3;sL+=lab[j];sa+=lab[j+1];sb+=lab[j+2];m++}sL/=m;sa/=m;sb/=m;
-  const tol=z.tol,tS=tol*1.1,tN=tol*.4,st=new Int32Array(n),seen=new Uint8Array(n);let sp=0;const s0=sy*W+sx;if(zone[s0])return;st[sp++]=s0;seen[s0]=1;
+/* Contours de la photo (Sobel sur la luminosité lissée) : la sélection s'arrête aux arêtes nettes (mur / plafond, angle, plinthe)
+   même quand les deux surfaces ont presque la même couleur. */
+function ptGrad(lab,W,H){const n=W*H,b=new Float32Array(n),g=new Float32Array(n);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,m=0;for(let dy=-1;dy<=1;dy++){const Y=y+dy;if(Y<0||Y>=H)continue;for(let dx=-1;dx<=1;dx++){const X=x+dx;if(X<0||X>=W)continue;s+=lab[(Y*W+X)*3];m++}}b[y*W+x]=s/m}
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const p=y*W+x,a=b[p-W-1],c=b[p-W+1],d=b[p+W-1],f=b[p+W+1],gx=c+2*b[p+1]+f-a-2*b[p-1]-d,gy=d+2*b[p+W]+f-a-2*b[p-W]-c;g[p]=Math.hypot(gx,gy)}return g}
+function ptFill(z){const{W,H,lab,grad,zone}=PT,n=W*H;for(let i=0;i<n;i++)if(zone[i]===z.id)zone[i]=0;z.n=0;
+  const[sx,sy]=z.seed;let sL=0,sa=0,sb=0,m=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=Math.min(W-1,Math.max(0,sx+dx)),Y=Math.min(H-1,Math.max(0,sy+dy)),j=(Y*W+X)*3;sL+=lab[j];sa+=lab[j+1];sb+=lab[j+2];m++}sL/=m;sa/=m;sb/=m;z.mL=sL;
+  const tol=z.tol,tS=tol*1.1,tN=tol*.4,tE=tol,st=new Int32Array(n),seen=new Uint8Array(n);let sp=0;const s0=sy*W+sx;if(zone[s0])return;st[sp++]=s0;seen[s0]=1;
   const dS=j=>Math.hypot((lab[j]-sL)*.35,lab[j+1]-sa,lab[j+2]-sb),dN=(j,k)=>Math.hypot(lab[j]-lab[k],lab[j+1]-lab[k+1],lab[j+2]-lab[k+2]);
-  while(sp){const p=st[--sp];zone[p]=z.id;const X=p%W,Y=(p-X)/W,j=p*3;for(const q of[X>0?p-1:-1,X<W-1?p+1:-1,Y>0?p-W:-1,Y<H-1?p+W:-1]){if(q<0||seen[q]||zone[q])continue;const k=q*3;if(dS(k)<=tS&&dN(j,k)<=tN){seen[q]=1;st[sp++]=q}}}
-  for(let it=0;it<2;it++){const add=[];for(let p=W;p<n-W;p++){if(zone[p])continue;const X=p%W;if(!X||X===W-1)continue;let c=0;if(zone[p-1]===z.id)c++;if(zone[p+1]===z.id)c++;if(zone[p-W]===z.id)c++;if(zone[p+W]===z.id)c++;if(c>=3)add.push(p)}add.forEach(p=>zone[p]=z.id)}
+  while(sp){const p=st[--sp];zone[p]=z.id;const X=p%W,Y=(p-X)/W,j=p*3;for(const q of[X>0?p-1:-1,X<W-1?p+1:-1,Y>0?p-W:-1,Y<H-1?p+W:-1]){if(q<0||seen[q]||zone[q])continue;const k=q*3;if(dS(k)<=tS&&dN(j,k)<=tN&&grad[q]<=tE){seen[q]=1;st[sp++]=q}}}
+  // bouche les petits trous (grain, reflets) puis lisse le bord
+  for(let it=0;it<3;it++){const add=[];for(let p=W;p<n-W;p++){if(zone[p])continue;const X=p%W;if(!X||X===W-1)continue;let c=0;if(zone[p-1]===z.id)c++;if(zone[p+1]===z.id)c++;if(zone[p-W]===z.id)c++;if(zone[p+W]===z.id)c++;if(c>=3)add.push(p)}add.forEach(p=>zone[p]=z.id)}
+  // déborde d'un ou deux pixels sur le fondu de l'arête (pixels mi-mur mi-meuble), sinon un liseré clair reste autour des meubles
+  for(let it=0;it<2;it++){const add=[];for(let p=W;p<n-W;p++){if(zone[p])continue;const X=p%W;if(!X||X===W-1)continue;if((zone[p-1]===z.id||zone[p+1]===z.id||zone[p-W]===z.id||zone[p+W]===z.id)&&dS(p*3)<=tS*2.2)add.push(p)}add.forEach(p=>zone[p]=z.id)}
   let cnt=0,ml=0;for(let i=0;i<n;i++)if(zone[i]===z.id){cnt++;ml+=lab[i*3]}z.n=cnt;z.mL=cnt?ml/cnt:sL}
-function ptDraw(){const{W,H,src,lab,zone,zones}=PT,x=$('#ptCv').getContext('2d');if(PT.orig||!zones.length){x.putImageData(src,0,0);return}
-  const out=new ImageData(new Uint8ClampedArray(src.data),W,H),d=out.data,Z=new Map(zones.map(z=>[z.id,{z,t:hexLab(z.col)}]));
-  for(let p=0;p<W*H;p++){const id=zone[p];if(!id)continue;const e=Z.get(id);if(!e)continue;const j=p*3,i=p*4,L=Math.max(0,Math.min(100,e.t[0]+(lab[j]-e.z.mL)*.9)),c=labRgb(L,e.t[1],e.t[2]);
-    const X=p%W,edge=(X>0&&zone[p-1]!==id)||(X<W-1&&zone[p+1]!==id)||(p>=W&&zone[p-W]!==id)||(p<W*(H-1)&&zone[p+W]!==id),k=edge?.55:1;
+// Remplit les zones dans l'ordre à partir de la i-ème : la carte des zones ne dépend que de la liste (annuler / rétablir fiables).
+function ptRefill(i=0){const{zone}=PT,ids=new Set(PT.zones.slice(i).map(z=>z.id));for(let p=0;p<zone.length;p++)if(ids.has(zone[p])||(zone[p]&&!PT.zones.some(z=>z.id===zone[p])))zone[p]=0;PT.zones.slice(i).forEach(ptFill)}
+/* Annuler / rétablir : on garde la liste des zones (graine, tolérance, teinte, intensité), pas les pixels. */
+const ptSnap=()=>({zones:PT.zones.map(z=>({id:z.id,seed:z.seed,tol:z.tol,col:z.col,mix:z.mix})),sel:PT.sel});
+const ptGeo=zs=>zs.map(z=>`${z.id}:${z.seed}:${z.tol}`).join('|');
+function ptPush(){PT.hist.push(ptSnap());if(PT.hist.length>60)PT.hist.shift();PT.fut=[]}
+function ptRestore(s){const geo=ptGeo(PT.zones)!==ptGeo(s.zones),old=new Map(PT.zones.map(z=>[z.id,z]));PT.zones=s.zones.map(z=>({...z,n:(old.get(z.id)||{}).n,mL:(old.get(z.id)||{}).mL}));PT.sel=s.sel;if(geo)ptRefill(0);PT.orig=false}
+function ptUndo(back){const A=back?PT.hist:PT.fut,B=back?PT.fut:PT.hist;if(!A.length)return;B.push(ptSnap());ptRestore(A.pop());ptRender();ptPanel()}
+const ptCur=()=>PT.zones.find(z=>z.id===PT.sel)||null;
+/* Peinture : la teinte choisie remplace la couleur, la luminosité d'origine (ombres, reflets, texture) est reportée
+   autour de la clarté de la teinte ; l'intensité mélange avec la photo (100 % = couvrant, plus bas = glacis). */
+function ptRender(){const{W,H,src,lab,zone,zones}=PT,out=new ImageData(new Uint8ClampedArray(src.data),W,H),d=out.data,Z=new Map(zones.map(z=>[z.id,{z,t:hexLab(z.col),m:(z.mix??100)/100}]));
+  if(zones.length)for(let p=0;p<W*H;p++){const id=zone[p];if(!id)continue;const e=Z.get(id);if(!e||!e.m)continue;const j=p*3,i=p*4,L=Math.max(0,Math.min(100,e.t[0]+(lab[j]-e.z.mL)*.9)),c=labRgb(L,e.t[1],e.t[2]);
+    const X=p%W,edge=(X>0&&zone[p-1]!==id)||(X<W-1&&zone[p+1]!==id)||(p>=W&&zone[p-W]!==id)||(p<W*(H-1)&&zone[p+W]!==id),k=(edge?.55:1)*e.m;
     d[i]=d[i]*(1-k)+c[0]*k;d[i+1]=d[i+1]*(1-k)+c[1]*k;d[i+2]=d[i+2]*(1-k)+c[2]*k}
-  x.putImageData(out,0,0)}
-function ptPanel(){const L0=brushList(),last=PT.zones.at(-1);$('#ptTxt').textContent=PT.zones.length?`${PT.zones.length} zone${PT.zones.length>1?'s':''} peinte${PT.zones.length>1?'s':''}. Touche une zone déjà peinte pour changer sa teinte.`:'Touche un mur sur la photo : la zone de même couleur est repeinte.';
+  PT.out=out;ptDraw()}
+function ptDraw(){const{W,H,src,out}=PT,x=$('#ptCv').getContext('2d');if(PT.orig||!out){x.putImageData(src,0,0);return}x.putImageData(out,0,0);
+  if(PT.cmp==null)return;const sx=Math.round(PT.cmp*W),s=Math.max(2,W/300);x.putImageData(src,0,0,0,0,sx,H);
+  x.save();x.fillStyle='#fff';x.fillRect(sx-s/2,0,s,H);x.beginPath();x.arc(sx,H/2,s*9,0,7);x.fill();x.fillStyle='#1f2a2e';x.font=`600 ${Math.round(s*7)}px Inter,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText('‹ ›',sx,H/2);
+  x.font=`600 ${Math.round(s*8)}px Inter,sans-serif`;x.textBaseline='top';x.lineWidth=s*2;x.strokeStyle='rgba(0,0,0,.6)';x.fillStyle='#fff';[['Avant',sx/2],['Après',(sx+W)/2]].forEach(([t,X])=>{if(X>s*20&&X<W-s*20){x.strokeText(t,X,s*6);x.fillText(t,X,s*6)}});x.restore()}
+let ptRaf=0;const ptLater=fn=>{cancelAnimationFrame(ptRaf);ptRaf=requestAnimationFrame(fn)};
+function ptPanel(){const L0=brushList(),z=ptCur(),N=PT.zones.length;$('#ptTxt').textContent=PT.cmp!=null?'Fais glisser la ligne pour comparer avant et après.':N?`${N} zone${N>1?'s':''} peinte${N>1?'s':''}. Touche une zone peinte pour la sélectionner, puis choisis sa nouvelle teinte.`:'Touche un mur sur la photo : la zone de même couleur est repeinte, ombres et texture gardées.';
   $('#ptPanel').innerHTML=`<div class="chips" style="align-items:center">${L0.map(h=>`<button class="sw${h===BRUSH?' on':''}" style="background:${h}" data-ptbrush="${h}" aria-label="Teinte ${esc(cname(h))}" aria-pressed="${h===BRUSH}"></button>`).join('')}<input type="color" id="ptCol" value="${BRUSH}" aria-label="Autre teinte"></div>
-  <p class="small" style="margin:6px 0">Teinte : <strong>${esc(cname(BRUSH))}</strong> ${BRUSH.toUpperCase()}</p>
-  <label class="f">Tolérance de la sélection${last?' (zone en cours)':''}<input type="range" id="ptTol" min="4" max="30" step="1" value="${last?last.tol:PT.tol}"></label>
-  <div class="bar" style="margin-top:0"><button data-ptundo ${PT.zones.length?'':'disabled'}>Annuler la dernière zone</button><button data-ptorig aria-pressed="${PT.orig}" ${PT.zones.length?'':'disabled'}>${PT.orig?'Voir l\'essai':'Voir l\'original'}</button><button class="pri" data-ptsave ${PT.zones.length?'':'disabled'}>Enregistrer dans mes rendus</button></div>
-  <p class="note">Si la peinture déborde sur le plafond ou un meuble, baisse la tolérance ; si des taches restent, monte-la ou touche-les.</p>`}
-function ptPoint(e){const cv=$('#ptCv'),rc=cv.getBoundingClientRect(),k=Math.min(rc.width/PT.W,rc.height/PT.H),ox=(rc.width-PT.W*k)/2,oy=(rc.height-PT.H*k)/2,X=Math.floor((e.clientX-rc.left-ox)/k),Y=Math.floor((e.clientY-rc.top-oy)/k);return X>=0&&Y>=0&&X<PT.W&&Y<PT.H?[X,Y]:null}
-$('#ptWrap').addEventListener('click',e=>{if(!PT)return;const pt=ptPoint(e);if(!pt)return;PT.orig=false;const id=PT.zone[pt[1]*PT.W+pt[0]];
-  if(id){const z=PT.zones.find(q=>q.id===id);if(z)z.col=BRUSH}else{const z={id:(PT.zones.reduce((m,q)=>Math.max(m,q.id),0)+1),seed:pt,tol:PT.tol,col:BRUSH};ptFill(z);if(z.n<30){toast('Zone trop petite : monte la tolérance ou touche une surface plus unie.');PT.zone.forEach((v,i)=>{if(v===z.id)PT.zone[i]=0})}else PT.zones.push(z)}
-  ptDraw();ptPanel()});
-document.addEventListener('input',e=>{if(!PT)return;if(e.target.id==='ptTol'){PT.tol=+e.target.value;const z=PT.zones.at(-1);if(z){z.tol=PT.tol;clearTimeout(PT.tt);PT.tt=setTimeout(()=>{ptFill(z);ptDraw()},120)}}});
-document.addEventListener('change',e=>{if(e.target.id==='ptCol'&&PT){BRUSH=e.target.value.toLowerCase();ptPanel()}if(e.target.id==='brushCol'){BRUSH=e.target.value.toLowerCase();renderPaint()}});
+  <p class="small" style="margin:6px 0">Teinte : <strong>${esc(cname(BRUSH))}</strong> ${BRUSH.toUpperCase()} · LRV ${lrv(BRUSH)} %${z?` · zone sélectionnée : <span class="wchip"><i style="background:${z.col}"></i>${esc(cname(z.col))}</span>`:''}</p>
+  <label class="f">Intensité${z?' (zone sélectionnée)':''} : <span id="ptMixV">${z?z.mix:PT.mix} %</span><input type="range" id="ptMix" min="10" max="100" step="5" value="${z?z.mix:PT.mix}"></label>
+  <label class="f">Tolérance${z?' (zone sélectionnée)':''}<input type="range" id="ptTol" min="4" max="30" step="1" value="${z?z.tol:PT.tol}"></label>
+  <div class="bar" style="margin-top:0"><button data-ptundo ${PT.hist.length?'':'disabled'} aria-label="Annuler">↶ Annuler</button><button data-ptredo ${PT.fut.length?'':'disabled'} aria-label="Rétablir">↷ Rétablir</button>${z?'<button data-ptdel>Effacer la zone</button>':''}<button data-ptcmp aria-pressed="${PT.cmp!=null}" ${N?'':'disabled'}>${PT.cmp!=null?'Fin de la comparaison':'Avant / après'}</button><button data-ptorig aria-pressed="${PT.orig}" ${N?'':'disabled'}>${PT.orig?'Voir l\'essai':'Voir l\'original'}</button></div>
+  <div class="bar" style="margin-top:0"><button class="pri" data-ptsave ${N?'':'disabled'}>Enregistrer dans mes rendus</button></div>
+  <p class="note">Peinture qui déborde sur le plafond ou un meuble : baisse la tolérance. Taches restées : monte-la ou touche-les. Intensité basse : effet glacis, la couleur d'origine transparaît.</p>`}
+function ptPoint(e){const cv=$('#ptCv'),rc=cv.getBoundingClientRect(),k=Math.min(rc.width/PT.W,rc.height/PT.H),ox=(rc.width-PT.W*k)/2,oy=(rc.height-PT.H*k)/2,X=Math.floor((e.clientX-rc.left-ox)/k),Y=Math.floor((e.clientY-rc.top-oy)/k);return{X,Y,in:X>=0&&Y>=0&&X<PT.W&&Y<PT.H}}
+function ptTap(X,Y){PT.orig=false;const id=PT.zone[Y*PT.W+X];
+  if(id){const z=PT.zones.find(q=>q.id===id);if(!z)return;if(PT.sel===id&&z.col!==BRUSH){ptPush();z.col=BRUSH}else if(PT.sel!==id){ptPush();PT.sel=id;BRUSH=z.col}}
+  else{const z={id:(PT.zones.reduce((m,q)=>Math.max(m,q.id),0)+1),seed:[X,Y],tol:PT.tol,col:BRUSH,mix:PT.mix};ptFill(z);
+    if(z.n<30){toast('Zone trop petite : monte la tolérance ou touche une surface plus unie.');PT.zone.forEach((v,i)=>{if(v===z.id)PT.zone[i]=0})}else{ptPush();PT.zones.push(z);PT.sel=z.id}}
+  ptRender();ptPanel()}
+let ptDrag=null;
+$('#ptWrap').addEventListener('pointerdown',e=>{if(!PT)return;const P=ptPoint(e);ptDrag={x:e.clientX,y:e.clientY,cmp:PT.cmp!=null};if(PT.cmp!=null){PT.cmp=Math.max(0,Math.min(1,P.X/PT.W));ptDraw();$('#ptWrap').setPointerCapture(e.pointerId)}e.preventDefault()});
+$('#ptWrap').addEventListener('pointermove',e=>{if(!PT||!ptDrag||!ptDrag.cmp)return;const P=ptPoint(e);PT.cmp=Math.max(0,Math.min(1,P.X/PT.W));ptLater(ptDraw)});
+$('#ptWrap').addEventListener('pointerup',e=>{const d=ptDrag;ptDrag=null;if(!PT||!d||d.cmp)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>12)return;const P=ptPoint(e);if(P.in)ptTap(P.X,P.Y)});
+$('#ptWrap').addEventListener('pointercancel',()=>{ptDrag=null});
+// Curseurs : une seule étape d'annulation par geste, rendu limité à une image par trame.
+document.addEventListener('input',e=>{if(!PT)return;const t=e.target.id;if(t!=='ptTol'&&t!=='ptMix')return;const z=ptCur();if(z&&!PT.slid){ptPush();PT.slid=true}
+  if(t==='ptMix'){const v=+e.target.value;$('#ptMixV').textContent=v+' %';if(z){z.mix=v;ptLater(ptRender)}else PT.mix=v}
+  else{const v=+e.target.value;if(z){z.tol=v;clearTimeout(PT.tt);PT.tt=setTimeout(()=>{if(!PT)return;ptRefill(PT.zones.indexOf(z));ptRender()},120)}else PT.tol=v}});
+document.addEventListener('change',e=>{if(PT&&(e.target.id==='ptTol'||e.target.id==='ptMix')){PT.slid=false;ptPanel()}if(e.target.id==='ptCol'&&PT){BRUSH=e.target.value.toLowerCase();const z=ptCur();if(z&&z.col!==BRUSH){ptPush();z.col=BRUSH;ptRender()}ptPanel()}if(e.target.id==='brushCol'){BRUSH=e.target.value.toLowerCase();renderPaint()}});
 $('#pt').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!PT)return;e.stopPropagation();const d=b.dataset;
   if('ptclose' in d)return ptClose();
-  if(d.ptbrush){BRUSH=d.ptbrush;ptPanel();return}
-  if('ptundo' in d){const z=PT.zones.pop();if(z)PT.zone.forEach((v,i)=>{if(v===z.id)PT.zone[i]=0});ptDraw();ptPanel();return}
+  if(d.ptbrush){BRUSH=d.ptbrush;const z=ptCur();if(z&&z.col!==BRUSH){ptPush();z.col=BRUSH;PT.orig=false;ptRender()}ptPanel();return}
+  if('ptundo' in d||'ptredo' in d){ptUndo('ptundo' in d);return}
+  if('ptdel' in d){const i=PT.zones.findIndex(z=>z.id===PT.sel);if(i<0)return;ptPush();PT.zones.splice(i,1);PT.sel=0;ptRefill(i);ptRender();ptPanel();return}
+  if('ptcmp' in d){PT.cmp=PT.cmp==null?.5:null;PT.orig=false;ptDraw();ptPanel();return}
   if('ptorig' in d){PT.orig=!PT.orig;ptDraw();ptPanel();return}
-  if('ptsave' in d){PT.orig=false;ptDraw();const blob=await new Promise(res=>$('#ptCv').toBlob(res,'image/jpeg',.9)),src=PH.get(PT.id),r=S.rooms.find(x=>x.id===(src&&src.room))||room();if(!blob)return toast('Enregistrement impossible.');
+  if('ptsave' in d){PT.orig=false;PT.cmp=null;ptDraw();const blob=await new Promise(res=>$('#ptCv').toBlob(res,'image/jpeg',.9)),src=PH.get(PT.id),r=S.rooms.find(x=>x.id===(src&&src.room))||room();if(!blob)return toast('Enregistrement impossible.');
     const p={id:uid(),room:r.id,inv:null,blob,date:Date.now(),kind:'render',before:PT.id,scen:r.scen,mode:'photo',fav:false};await phPut(p);addPhotoMem(p);renderGal();ptClose();toast('Essai enregistré dans l\'onglet Rendu : compare-le en avant / après.');return}});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&PT)ptClose()});
+addEventListener('keydown',e=>{if(!PT)return;if(e.key==='Escape'){ptClose();return}const t=e.target;if(!(e.ctrlKey||e.metaKey)||e.altKey||(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)&&t.type!=='range'))return;const k=e.key.toLowerCase();
+  if(k==='z'||k==='y'){e.preventDefault();e.stopImmediatePropagation();ptUndo(k==='z'&&!e.shiftKey)}},true);
 
 /* ---------- Clics : planches et peinture ---------- */
 function boardClick(b,d,r,P){
