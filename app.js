@@ -126,24 +126,21 @@ function planSVG(r,opt={}){
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${vw} ${vh}"${size} font-family="Inter,Arial,sans-serif"><defs><pattern id="g" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#e6e1d6" stroke-width="1"/></pattern></defs><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="#fbfaf6"/><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#g)"/>`;
   s+=`<polygon points="${p.map(q=>q.join(',')).join(' ')}" fill="#f1e7d6" stroke="#1f2a2e" stroke-width="12" stroke-linejoin="miter"/>`;
   const g=gap(r);if(g>1){const e=verts(r).at(-1);s+=`<line x1="${e[0]}" y1="${e[1]}" x2="0" y2="0" stroke="#b4441f" stroke-width="4" stroke-dasharray="10 8"/>`}
-  // ouvertures
-  r.ops.forEach(o=>{const w=W[o.wall];if(!w)return;const a=+o.offset||0,b=a+(+o.width||0),P=t=>[w.A[0]+w.ux*t,w.A[1]+w.uy*t],[ax,ay]=P(a),[bx,by]=P(b),n=[w.nx,w.ny];
-    if(o.type==='radiateur'){const q=[[ax+n[0]*4,ay+n[1]*4],[bx+n[0]*4,by+n[1]*4],[bx+n[0]*14,by+n[1]*14],[ax+n[0]*14,ay+n[1]*14]];s+=`<polygon points="${q.map(z=>z.join(',')).join(' ')}" fill="#e9a27a" stroke="#9c4a26" stroke-width="1.5"/>`;return}
-    if(o.type==='prise'){s+=`<circle cx="${(ax+bx)/2+n[0]*12}" cy="${(ay+by)/2+n[1]*12}" r="6" fill="#fff" stroke="#9c4a26" stroke-width="2"/>`;return}
-    s+=`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#fbfaf6" stroke-width="14"/>`;
-    if(o.type!=='porte'){[-4,4].forEach(k=>s+=`<line x1="${ax+n[0]*k}" y1="${ay+n[1]*k}" x2="${bx+n[0]*k}" y2="${by+n[1]*k}" stroke="#2f5bea" stroke-width="2.5"/>`)}
-    if(o.type!=='fenetre'){const ow=+o.width||0,ex=ax+n[0]*ow,ey=ay+n[1]*ow,sw=w.sg>0?1:0;s+=`<line x1="${ax}" y1="${ay}" x2="${ex}" y2="${ey}" stroke="#1f2a2e" stroke-width="2"/><path d="M${bx} ${by}A${ow} ${ow} 0 0 ${sw} ${ex} ${ey}" fill="none" stroke="#1f2a2e" stroke-width="1.2" stroke-dasharray="6 5"/>`}
-  });
+  // ouvertures (dessinées selon leur sens : studio.js)
+  s+=opsSVG(r,W);
   // cotes
   W.forEach((w,i)=>{const mx=(w.A[0]+w.B[0])/2-w.nx*fs*2.1,my=(w.A[1]+w.B[1])/2-w.ny*fs*2.1;let ang=Math.atan2(w.uy,w.ux)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
     s+=`<text x="${mx}" y="${my}" font-size="${fs}" text-anchor="middle" dominant-baseline="middle" fill="#1f2a2e" transform="rotate(${ang} ${mx} ${my})"><tspan font-weight="700">${L(i)}</tspan> · ${fmt(w.len)} cm</text>`});
   p.forEach((q,i)=>{const a=W[i],b=W[(i-1+W.length)%W.length];const ox=-(a.nx+b.nx),oy=-(a.ny+b.ny),l=Math.hypot(ox,oy)||1;const cx=q[0]+ox/l*fs*1.3,cy=q[1]+oy/l*fs*1.3;s+=`<circle cx="${cx}" cy="${cy}" r="${fs*.62}" fill="#1f2a2e"/><text x="${cx}" y="${cy}" font-size="${fs*.7}" fill="#fbfaf6" text-anchor="middle" dominant-baseline="central">${i+1}</text>`});
+  // zones jour / nuit et cloisons (studio.js), sous les meubles
+  s+=studioUnder(r,IT,fs,opt);
   // meubles
   const iss=evaluate(r,IT),eI=new Set(iss.filter(i=>i.lv==='e').flatMap(i=>i.ids)),wI=new Set(iss.filter(i=>i.lv==='w').flatMap(i=>i.ids));
   if(showCirc&&!opt.px&&!opt.items)s+=circSVG(r,IT);
   IT.forEach(it=>{const dep=ouvDep(it);if(!it.ouv||!OUV[it.ouv])return;const bad=iss.some(i=>i.lv==='e'&&i.ids[0]===it.id&&/ouvrir/.test(i.t));if(dep)s+=`<polygon points="${frontPoly(it,dep).map(q=>q.join(',')).join(' ')}" fill="${bad?'#b4441f':'#2f5bea'}" fill-opacity=".1" stroke="${bad?'#b4441f':'#2f5bea'}" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>`});
   IT.forEach(it=>{const out=eI.has(it.id)&&!opt.px,wr=wI.has(it.id)&&!opt.px,sel=S.sel===it.id&&!opt.px&&!opt.items,kept=!!it.inv&&invStatus(it.inv)==='garder',st=sel?'#2f5bea':out?'#b4441f':wr?'#c98a12':it.test?'#2f5bea':it.prop?'#c98a12':'#1f2a2e';
     s+=`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><rect x="${-it.w/2}" y="${-it.d/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${it.prop?'#fbe3b5':kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test||it.prop?' stroke-dasharray="10 6"':''}/>${it.ouv&&OUV[it.ouv]?`<line x1="${-it.w/2+4}" y1="${it.d/2-4}" x2="${it.w/2-4}" y2="${it.d/2-4}" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/>`:''}<text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="-2">${it.prop&&!opt.px?'? ':''}${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
+  s+=studioOver(r,IT,fs,opt);
   if(opt.badges)Object.entries(opt.badges).forEach(([id,n])=>{const it=IT.find(i=>i.id===id);if(it)s+=`<circle cx="${+it.x||0}" cy="${+it.y||0}" r="${fs*.85}" fill="#2f5bea" stroke="#fff" stroke-width="2"/><text x="${+it.x||0}" y="${+it.y||0}" font-size="${fs*.9}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">${n}</text>`});
   if(r.north!==''&&r.north!=null&&W[0]){const na=Math.atan2(-W[0].ny,-W[0].nx)-(+r.north)*Math.PI/180,cx=x0+vw-fs*1.7,cy=y0+fs*1.7,ux=Math.cos(na),uy=Math.sin(na);s+=`<circle cx="${cx}" cy="${cy}" r="${fs*1.4}" fill="#fbfaf6" stroke="#1f2a2e" stroke-width="1.5"/><line x1="${cx-ux*fs*.9}" y1="${cy-uy*fs*.9}" x2="${cx+ux*fs*.35}" y2="${cy+uy*fs*.35}" stroke="#b4441f" stroke-width="${fs*.2}" stroke-linecap="round"/><text x="${cx+ux*fs*.85}" y="${cy+uy*fs*.85}" font-size="${fs*.7}" font-weight="700" fill="#b4441f" text-anchor="middle" dominant-baseline="central">N</text>`}
   return s+'</svg>';
@@ -3345,6 +3342,402 @@ $('#planBox').addEventListener('pointerdown',e=>{if(!TECH.place||S.view!=='2d'||
   const T=techOf(r);T.pts.push(p);TECH.place='';TECH.show=true;techSave();toast(`${TK[t][0]} posé${/^(Prise|Applique|Arrivée|Évacuation|Chute|Bouche)/.test(TK[t][0])?'e':''} : ajuste sa cote dans la liste`,()=>{T.pts=T.pts.filter(x=>x!==p);techSave()})},true);
 Object.assign(window.__deco,{drawPlan:()=>drawPlan(),techAuto:()=>techAuto(room()),techChecks:()=>techChecks(room()),techBoard,techText:()=>techText(room()),techAllText,techCodes:()=>techCodes(room())});
 /* ---------- Démarrage ---------- */
+/* ---------- Studio : cloisons modifiables, sens d'ouverture, zones jour / nuit, meubles 2 en 1 ----------
+   Chargé après app.js. Les fonctions d'app.js (contrôle d'agencement, circulation, 3D, prompt…) sont enrichies
+   par enveloppement, comme les autres modules : rien n'est calculé ailleurs que sur le téléphone. */
+
+/* ===== Données ===== */
+// Types de séparation. ep : épaisseur (cm), ht : hauteur (0 = toute hauteur), see : cache la vue, walk : on ne passe pas au travers, mob : s'ouvre / se replie.
+const PG={
+  cloison:{n:'Cloison pleine',a:'la cloison',ep:7,ht:0,see:1,walk:1,d:'plaque de plâtre sur ossature, 7 cm (72/48), toute hauteur'},
+  verriere:{n:'Verrière atelier',a:'la verrière',ep:6,ht:0,see:0,walk:1,d:'allège pleine de 100 cm puis vitrage à petits carreaux, cadre noir'},
+  demi:{n:'Demi-cloison',a:'la demi-cloison',ep:10,ht:110,see:1,walk:1,d:'muret de 110 cm, sert aussi de tête de lit ou de dos de canapé'},
+  claustra:{n:'Claustra ajouré',a:'le claustra',ep:4,ht:0,see:1,walk:1,d:'lames de bois verticales, laisse passer la lumière'},
+  mobile:{n:'Panneaux coulissants',a:'les panneaux coulissants',ep:4,ht:0,see:1,walk:1,mob:1,d:'panneaux sur rail au plafond, ouverts le jour, fermés la nuit'},
+  rideau:{n:'Rideau séparateur',a:'le rideau',ep:3,ht:0,see:1,walk:0,mob:1,d:'rail au plafond, se tire la nuit'}};
+const PDOOR={battante:'Porte battante',coulissante:'Porte coulissante en applique',galandage:'Porte à galandage (dans la cloison)',libre:'Passage sans porte'};
+// Sens d'ouverture des portes et fenêtres du contour.
+const OPM={porte:{battante:'Battante (1 vantail)',double:'Double (2 vantaux)',coulissante:'Coulissante en applique',galandage:'À galandage'},
+  fenetre:{double:'2 vantaux à la française',battante:'1 vantail à la française',oscillo:'Oscillo-battante',coulissante:'Coulissante',fixe:'Fixe'},
+  'porte-fenetre':{double:'2 vantaux à la française',battante:'1 vantail',coulissante:'Coulissante (baie)'}};
+// Zones de vie.
+const ZK={nuit:['Nuit','#4f63b8'],jour:['Jour (séjour)','#d99a2b'],cuisine:['Cuisine / repas','#3a9a5b'],travail:['Travail','#8a5bb5'],entree:['Entrée','#7d858c']};
+// Meubles 2 en 1 : [nom, fermé [l,p,h], ouvert [l,p,h], libellé fermé, libellé ouvert, ouvert le jour, ouvert la nuit, couchage, rendu 3D, litres de rangement par m² au sol]
+const MULTI={
+  'lit-escamotable':['Lit escamotable 140',[156,45,210],[156,215,210],'replié (armoire)','déplié (lit)',false,true,true,'wall',0],
+  'lit-escamotable-canape':['Lit escamotable avec canapé',[156,100,210],[156,220,210],'canapé','lit déplié',false,true,true,'wallsofa',0],
+  'canape-lit':['Canapé convertible',[200,95,85],[200,215,45],'canapé','lit ouvert',false,true,true,'sofa',0],
+  'lit-gigogne':['Banquette lit gigogne',[200,95,75],[200,190,45],'banquette','2 couchages',false,true,true,'daybed',0],
+  'lit-coffre':['Lit coffre à relevage',[160,200,40],[160,200,140],'fermé','sommier relevé',false,false,true,'coffre',170],
+  'banquette-coffre':['Banquette coffre',[120,45,45],[120,45,95],'fermée','abattant relevé',false,false,false,'bench',250],
+  'bureau-escamotable':['Bureau escamotable mural',[100,20,110],[100,60,110],'replié','bureau ouvert',true,false,false,'desk',0],
+  'table-murale':['Table murale rabattable',[80,10,75],[80,65,75],'rabattue','table ouverte',true,false,false,'table',0],
+  'table-extensible':['Console extensible',[90,45,76],[90,180,76],'console','table pour 6',false,false,false,'table',0]};
+Object.assign(ENUMS,{ouvre:['','battante','double','coulissante','galandage','oscillo','fixe','libre'],gond:['a','b'],sens:['int','ext'],cote:['g','d'],genre:Object.keys(PG),zk:Object.keys(ZK),multi:['',...Object.keys(MULTI)]});
+['x1','y1','x2','y2','ep','ht','pw','po','w2','d2','h2'].forEach(k=>NUMK.add(k));BOOLK.add('ouvert');
+if(!RTYPES.includes('Studio'))RTYPES.splice(RTYPES.indexOf('Autre'),0,'Studio');
+if(!LUX.Studio)LUX.Studio=[150,300];
+
+const SM={mode:'meubles',psel:null,zsel:null};// mode d'édition du plan (non enregistré)
+let PART_OV=null;// cloisons d'une variante calculée (mode jour / nuit)
+const num=(v,d=0)=>Number.isFinite(+v)&&v!==''&&v!=null?+v:d;
+function partsOf(r,items){if(PART_OV&&PART_OV.items===items)return PART_OV.parts;const sc=items&&r.scens&&r.scens.find(x=>x.items===items);return(sc?sc.parts:r.parts)||[]}
+function zonesOf(r){return Array.isArray(r.zones)?r.zones:[]}
+
+/* ===== Nettoyage et scénarios : cloisons et zones appartiennent au scénario, comme les meubles ===== */
+function cleanPart(p){if(!obj(p)||!p.id)return null;['x1','y1','x2','y2'].forEach(k=>p[k]=Math.round(num(p[k])));if(!PG[p.genre])p.genre='cloison';
+  p.ep=Math.max(1,Math.min(40,num(p.ep,PG[p.genre].ep)));p.ht=Math.max(0,Math.min(400,num(p.ht,PG[p.genre].ht)));p.pw=Math.max(0,num(p.pw));p.po=Math.max(0,num(p.po));
+  if(!PDOOR[p.ouvre])p.ouvre='battante';if(p.gond!=='b')p.gond='a';if(p.cote!=='d')p.cote='g';p.ouvert=p.ouvert===true;return p}
+function cleanZone(z){if(!obj(z)||!z.id)return null;if(!ZK[z.zk])z.zk='jour';['x','y'].forEach(k=>z[k]=Math.round(num(z[k])));['w','d'].forEach(k=>z[k]=Math.max(20,Math.round(num(z[k],100))));return z}
+function cleanMulti(it){if(!it.multi)return;if(!MULTI[it.multi]){delete it.multi;return}['w2','d2','h2'].forEach(k=>{if(!(num(it[k])>0))it[k]=k==='w2'?+it.w:k==='d2'?+it.d:+it.h});it.ouvert=it.ouvert===true}
+{const _mig=migrateRoom;migrateRoom=function(r){const prevP=r.parts,prevZ=r.zones;_mig(r);const sc=r.scens.find(x=>x.id===r.scen);
+  if(!Array.isArray(sc.parts))sc.parts=JSON.parse(JSON.stringify(Array.isArray(prevP)?prevP:[]));
+  if(!Array.isArray(sc.zones))sc.zones=JSON.parse(JSON.stringify(Array.isArray(prevZ)?prevZ:[]));
+  for(const[k,f]of[['parts',cleanPart],['zones',cleanZone]]){const a=sc[k];for(let i=a.length-1;i>=0;i--){if(!f(a[i]))a.splice(i,1)}}
+  r.parts=sc.parts;r.zones=sc.zones;r.items.forEach(cleanMulti)}}
+
+/* ===== Géométrie ===== */
+function partGeo(p){const dx=p.x2-p.x1,dy=p.y2-p.y1,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;return{len:Math.hypot(dx,dy),ux,uy,nx:-uy,ny:ux}}
+const partAt=(p,g,u,k=0)=>[p.x1+g.ux*u+g.nx*k,p.y1+g.uy*u+g.ny*k];
+// Morceaux pleins le long de la cloison (u en cm depuis le départ) et passage éventuel.
+function partSpans(p){const g=partGeo(p),L0=g.len,pg=PG[p.genre];
+  if(pg.mob&&p.ouvert){const st=Math.min(L0,Math.max(20,L0*(p.genre==='rideau'?.15:.3)));return p.gond==='b'?[[L0-st,L0]]:[[0,st]]}
+  if(!pg.mob&&p.pw>0){const a=Math.max(0,Math.min(L0,p.po)),b=Math.max(0,Math.min(L0,p.po+p.pw));return[[0,a],[b,L0]].filter(([u,v])=>v-u>.5)}
+  return[[0,L0]]}
+function partGap(p){const g=partGeo(p),sp=partSpans(p);if(sp.length===1&&sp[0][1]-sp[0][0]>=g.len-.5)return null;if(sp.length===2)return[sp[0][1],sp[1][0]];return sp[0][0]<=.5?[sp[0][1],g.len]:[0,sp[0][0]]}
+function partRects(p){const g=partGeo(p),h=(+p.ep||7)/2;return partSpans(p).map(([u0,u1])=>[partAt(p,g,u0,-h),partAt(p,g,u1,-h),partAt(p,g,u1,h),partAt(p,g,u0,h)])}
+function partDoorZone(p){if(PG[p.genre].mob||!(p.pw>0))return null;const g=partGeo(p),s=p.cote==='d'?-1:1,h=(+p.ep||7)/2,a=p.po,b=p.po+p.pw,Rq=(u0,u1,k0,k1)=>[partAt(p,g,u0,s*k0),partAt(p,g,u1,s*k0),partAt(p,g,u1,s*k1),partAt(p,g,u0,s*k1)];
+  if(p.ouvre==='battante')return Rq(a,b,h+1,h+p.pw);if(p.ouvre==='coulissante')return p.gond==='b'?Rq(b,b+p.pw,h+1,h+6):Rq(a-p.pw,a,h+1,h+6);return null}
+function partName(p,parts){const same=parts.filter(q=>q.genre===p.genre);return PG[p.genre].a+(same.length>1?' '+(same.indexOf(p)+1):'')}
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+// Meuble 2 en 1 dans son autre état (même dos, contre le mur : seul l'avant avance ou recule).
+function altItem(it){if(!MULTI[it.multi])return it;const a=(+it.rot||0)*Math.PI/180,dd=((+it.d2||+it.d)-(+it.d))/2;return{...it,w:+it.w2||+it.w,d:+it.d2||+it.d,h:+it.h2||+it.h,w2:it.w,d2:it.d,h2:it.h,ouvert:!it.ouvert,x:Math.round((+it.x)-Math.sin(a)*dd),y:Math.round((+it.y)+Math.cos(a)*dd)}}
+function setOpen(it,open){if(!MULTI[it.multi]||!!it.ouvert===!!open)return false;Object.assign(it,altItem(it));return true}
+const stIsBed=it=>MULTI[it.multi]?MULTI[it.multi][7]:/\blit\b/i.test(it.name||'')&&!/canap|banquette/i.test(it.name||'');
+const bedPoly=it=>corners(MULTI[it.multi]&&!it.ouvert?altItem(it):it);
+const zPoly=z=>[[z.x,z.y],[z.x+z.w,z.y],[z.x+z.w,z.y+z.d],[z.x,z.y+z.d]];
+function stSegX(a,b,c,d){const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0}
+function segHitsPoly(a,b,P){if(inPoly(a[0],a[1],P)||inPoly(b[0],b[1],P))return true;for(let i=0;i<P.length;i++)if(stSegX(a,b,P[i],P[(i+1)%P.length]))return true;return false}
+function bbox(r){const p=poly(r),xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);return{X0:Math.min(...xs),Y0:Math.min(...ys),X1:Math.max(...xs),Y1:Math.max(...ys)}}
+function entrance(r){const W=wallInfo(r),o=r.ops.find(o=>o.type==='porte'&&W[o.wall])||r.ops.find(o=>o.type==='porte-fenetre'&&W[o.wall]);if(!o)return null;const w=W[o.wall],m=(+o.offset||0)+(+o.width||0)/2;return{o,x:w.A[0]+w.ux*m,y:w.A[1]+w.uy*m,ix:w.A[0]+w.ux*m+w.nx*50,iy:w.A[1]+w.uy*m+w.ny*50}}
+
+/* ===== Portes et fenêtres : sens d'ouverture ===== */
+function opMode(o){const M=OPM[o.type];if(!M)return'';if(M[o.ouvre])return o.ouvre;return o.type==='porte'?'battante':o.type==='fenetre'?((+o.width||0)>=90?'double':'battante'):((+o.width||0)>=100?'double':'battante')}
+function leafSVG(H,C,dir,len,col='#1f2a2e'){const E=[H[0]+dir[0]*len,H[1]+dir[1]*len],a0=Math.atan2(C[1]-H[1],C[0]-H[0]),a1=Math.atan2(E[1]-H[1],E[0]-H[0]);let da=a1-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+  return`<line x1="${H[0]}" y1="${H[1]}" x2="${E[0]}" y2="${E[1]}" stroke="${col}" stroke-width="2"/><path d="M${C[0]} ${C[1]}A${len} ${len} 0 0 ${da>0?1:0} ${E[0]} ${E[1]}" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="6 5"/>`}
+function arrowSVG(P,Q,col){const dx=Q[0]-P[0],dy=Q[1]-P[1],l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,k=Math.min(10,l/3);return`<path d="M${P[0]} ${P[1]}L${Q[0]} ${Q[1]}M${Q[0]-ux*k-uy*k*.6} ${Q[1]-uy*k+ux*k*.6}L${Q[0]} ${Q[1]}L${Q[0]-ux*k+uy*k*.6} ${Q[1]-uy*k-ux*k*.6}" fill="none" stroke="${col}" stroke-width="1.6"/>`}
+// Ouvertures dessinées sur le plan, selon leur sens (remplace le dessin d'origine : porte battante côté coin de départ, vers l'intérieur).
+function opsSVG(r,W){let s='';r.ops.forEach(o=>{const w=W[o.wall];if(!w)return;const a=+o.offset||0,wd=+o.width||0,b=a+wd,P=t=>[w.A[0]+w.ux*t,w.A[1]+w.uy*t],[ax,ay]=P(a),[bx,by]=P(b),n=[w.nx,w.ny];
+    if(o.type==='radiateur'){const q=[[ax+n[0]*4,ay+n[1]*4],[bx+n[0]*4,by+n[1]*4],[bx+n[0]*14,by+n[1]*14],[ax+n[0]*14,ay+n[1]*14]];s+=`<polygon points="${q.map(z=>z.join(',')).join(' ')}" fill="#e9a27a" stroke="#9c4a26" stroke-width="1.5"/>`;return}
+    if(o.type==='prise'){s+=`<circle cx="${(ax+bx)/2+n[0]*12}" cy="${(ay+by)/2+n[1]*12}" r="6" fill="#fff" stroke="#9c4a26" stroke-width="2"/>`;return}
+    s+=`<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#fbfaf6" stroke-width="14"/>`;
+    if(o.type!=='porte'){[-4,4].forEach(k=>s+=`<line x1="${ax+n[0]*k}" y1="${ay+n[1]*k}" x2="${bx+n[0]*k}" y2="${by+n[1]*k}" stroke="#2f5bea" stroke-width="2.5"/>`)}
+    const m=opMode(o),sg=o.sens==='ext'?-1:1,d=[n[0]*sg,n[1]*sg],A=[ax,ay],B=[bx,by],col=o.type==='fenetre'?'#2f5bea':'#1f2a2e',hb=o.gond==='b';
+    if(m==='battante'||m==='oscillo')s+=hb?leafSVG(B,A,d,wd,col):leafSVG(A,B,d,wd,col);
+    else if(m==='double'){const M=P(a+wd/2);s+=leafSVG(A,M,d,wd/2,col)+leafSVG(B,M,d,wd/2,col)}
+    else if(m==='coulissante'){if(o.type==='porte'){const u0=hb?b:a-wd,u1=hb?b+wd:a,k=8*sg,p0=P(u0),p1=P(u1);s+=`<line x1="${p0[0]+n[0]*k}" y1="${p0[1]+n[1]*k}" x2="${p1[0]+n[0]*k}" y2="${p1[1]+n[1]*k}" stroke="#1f2a2e" stroke-width="4"/>`+arrowSVG([(ax+bx)/2+n[0]*k*2,(ay+by)/2+n[1]*k*2],hb?[bx+n[0]*k*2,by+n[1]*k*2]:[ax+n[0]*k*2,ay+n[1]*k*2],'#1f2a2e')}
+      else{const p0=P(a+wd*.5),p1=P(a+wd*.55);s+=`<line x1="${ax}" y1="${ay}" x2="${p1[0]}" y2="${p1[1]}" stroke="#1f2a2e" stroke-width="2.5"/><line x1="${p0[0]}" y1="${p0[1]}" x2="${bx}" y2="${by}" stroke="#1f2a2e" stroke-width="2.5" transform="translate(${n[0]*3} ${n[1]*3})"/>`+arrowSVG([(ax+bx)/2+n[0]*12,(ay+by)/2+n[1]*12],[(hb?bx:ax)*.5+(ax+bx)/4+n[0]*12,(hb?by:ay)*.5+(ay+by)/4+n[1]*12],'#1f2a2e')}}
+    else if(m==='galandage'){const p0=P(hb?b:a-wd),p1=P(hb?b+wd:a);s+=`<line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="#fbfaf6" stroke-width="3" stroke-dasharray="8 5"/>`}
+  });return s}
+// Dégagements : les portes ouvertes vers l'extérieur ou à galandage ne prennent plus de place dans la pièce ; une porte coulissante en applique a besoin du mur à côté.
+zones=function(r){const W=wallInfo(r),z=[];r.ops.forEach(o=>{const w=W[o.wall];if(!w)return;const a=+o.offset||0,wd=+o.width||0,b=a+wd,t=o.type,Pt=(u,k)=>[w.A[0]+w.ux*u+w.nx*k,w.A[1]+w.uy*u+w.ny*k],R=(u0,u1,k0,k1)=>[Pt(u0,k0),Pt(u1,k0),Pt(u1,k1),Pt(u0,k1)];
+  if(t==='radiateur'){z.push({o,poly:R(a,b,1,15)});return}if(t==='prise')return;
+  const m=opMode(o),inn=o.sens!=='ext';
+  if(t==='fenetre'){const leaf=inn&&(m==='battante'||m==='oscillo')?wd:inn&&m==='double'?wd/2:0;z.push({o,poly:R(a,b,1,Math.max(40,leaf))});return}
+  if(m==='galandage'||!inn&&m!=='coulissante')return;
+  if(m==='coulissante'){if(t==='porte')z.push({o,poly:o.gond==='b'?R(b,b+wd,1,8):R(a-wd,a,1,8)});return}
+  // battant : quart de cercle balayé depuis les gonds (convexe, pour le test de chevauchement)
+  const sector=(h,toward,rad)=>{const H=Pt(h,1),dir=toward>h?1:-1,pts=[H];for(let k=0;k<=6;k++){const th=k/6*Math.PI/2,u=Math.cos(th)*rad*dir,v=Math.sin(th)*rad;pts.push([H[0]+w.ux*u+w.nx*v,H[1]+w.uy*u+w.ny*v])}return pts};
+  if(m==='double'){z.push({o,poly:sector(a,b,wd/2)},{o,poly:sector(b,a,wd/2)});return}
+  z.push({o,poly:o.gond==='b'?sector(b,a,wd):sector(a,b,wd)})});return z};
+function opDirTxt(o,r){const m=opMode(o);if(!m)return'';const n=r.walls.length,c1=o.wall+1,c2=(o.wall+1)%n+1,hc=o.gond==='b'?c2:c1;
+  return`${OPM[o.type][m].toLowerCase()}${m==='battante'||m==='oscillo'?`, gonds côté coin ${hc}`:m==='coulissante'&&o.type==='porte'||m==='galandage'?`, s'efface côté coin ${hc}`:''}${m!=='fixe'&&m!=='galandage'&&!(m==='coulissante'&&o.type!=='porte')?`, ${o.sens==='ext'?"s'ouvre vers l'extérieur":"s'ouvre vers l'intérieur"}`:''}`}
+function opDirUI(o,r){const M=OPM[o.type];if(!M)return'';const m=opMode(o),n=r.walls.length,c1=(o.wall||0)+1,c2=((o.wall||0)+1)%n+1,id=esc(o.id),sel=(k,v,lab)=>`<option value="${v}"${k===v?' selected':''}>${lab}</option>`;
+  return`<div class="row3"><label class="f">Ouverture<select data-b="op.${id}.ouvre">${Object.entries(M).map(([k,t])=>sel(m,k,t)).join('')}</select></label>${m!=='double'&&m!=='fixe'&&!(m==='coulissante'&&o.type!=='porte')?`<label class="f">${m==='battante'||m==='oscillo'?'Gonds (charnières)':"S'efface vers"}<select data-b="op.${id}.gond">${sel(o.gond||'a','a',`côté coin ${c1}`)}${sel(o.gond||'a','b',`côté coin ${c2}`)}</select></label>`:''}${m!=='fixe'&&m!=='galandage'&&!(m==='coulissante'&&o.type!=='porte')?`<label class="f">Sens<select data-b="op.${id}.sens">${sel(o.sens||'int','int','vers l\'intérieur')}${sel(o.sens||'int','ext','vers l\'extérieur')}</select></label>`:''}</div>`}
+{const _ro=renderOps;renderOps=function(){_ro();const r=room();r.ops.forEach(o=>{const b=document.querySelector(`#openCard [data-delop="${CSS.escape(o.id)}"]`),box=b&&b.closest('.item');if(box&&OPM[o.type])box.insertAdjacentHTML('beforeend',opDirUI(o,r))})}}
+
+/* ===== Plan 2D : zones, cloisons, état des meubles 2 en 1 ===== */
+function partSVG(p,parts,opt,fs,live){const g=partGeo(p),pg=PG[p.genre],ep=+p.ep||7,sel=!opt.px&&SM.mode==='cloisons'&&SM.psel===p.id,pe=!opt.px&&SM.mode==='cloisons'?'':' pointer-events="none"';let s=`<g data-part="${esc(p.id)}"${pe} style="cursor:${pe?'default':'grab'}">`;
+  const seg=(u0,u1,k=0)=>{const A=partAt(p,g,u0,k),B=partAt(p,g,u1,k);return`x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}"`};
+  // zone de prise en main, plus large que le trait
+  if(!opt.px)s+=`<line ${seg(0,g.len)} stroke="#000" stroke-opacity="0" stroke-width="${Math.max(30,ep+20)}"/>`;
+  partSpans(p).forEach(([u0,u1])=>{const L0=seg(u0,u1);
+    if(p.genre==='cloison')s+=`<line ${L0} stroke="#1f2a2e" stroke-width="${ep}"/>`;
+    else if(p.genre==='verriere')s+=`<line ${L0} stroke="#1f2a2e" stroke-width="${ep}"/><line ${L0} stroke="#cfe6f7" stroke-width="${Math.max(1,ep-3)}"/>`;
+    else if(p.genre==='demi')s+=`<line ${L0} stroke="#5b6670" stroke-width="${ep}"/><line ${L0} stroke="#fbfaf6" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+    else if(p.genre==='claustra')s+=`<line ${L0} stroke="#8a6a45" stroke-width="${ep+2}" stroke-dasharray="4 4"/>`;
+    else if(p.genre==='mobile')s+=`<line ${L0} stroke="#1f2a2e" stroke-width="${ep}"/><line ${L0} stroke="#cfe6f7" stroke-width="${Math.max(1,ep-2)}" stroke-dasharray="${p.ouvert?'3 2':'40 3'}"/>`;
+    else s+=`<path d="M${partAt(p,g,u0)[0]} ${partAt(p,g,u0)[1]}${Array.from({length:Math.max(1,Math.round((u1-u0)/12))},(_,i,a)=>{const u=u0+(u1-u0)*(i+1)/a.length,M=partAt(p,g,u-(u1-u0)/a.length/2,ep*1.4),E=partAt(p,g,u);return`Q${M[0]} ${M[1]} ${E[0]} ${E[1]}`}).join('')}" fill="none" stroke="#a0577a" stroke-width="2"/>`});
+  if(pg.mob){const sp=partSpans(p)[0];if(p.ouvert)s+=`<line ${seg(sp[0]===0?sp[1]:0,sp[0]===0?g.len:sp[0])} stroke="#1f2a2e" stroke-width="1" stroke-dasharray="3 6"/>`}
+  else if(p.pw>0){const a=p.po,b=p.po+p.pw,sg=p.cote==='d'?-1:1,dir=[g.nx*sg,g.ny*sg],A=partAt(p,g,a),B=partAt(p,g,b),hb=p.gond==='b';
+    if(p.ouvre==='battante')s+=hb?leafSVG(B,A,dir,p.pw):leafSVG(A,B,dir,p.pw);
+    else if(p.ouvre==='coulissante'){const k=(ep/2+3)*sg,u0=hb?b:a-p.pw,u1=hb?b+p.pw:a;s+=`<line ${seg(u0,u1,k)} stroke="#1f2a2e" stroke-width="3"/>`+arrowSVG(partAt(p,g,(a+b)/2,k*2.5),partAt(p,g,hb?b:a,k*2.5),'#1f2a2e')}
+    else if(p.ouvre==='galandage')s+=`<line ${seg(hb?b:a-p.pw,hb?b+p.pw:a)} stroke="#fbfaf6" stroke-width="2" stroke-dasharray="6 4"/>`}
+  if(!opt.px||opt.labels!==false){const m=partAt(p,g,g.len/2,(ep/2+fs*.75)*(p.cote==='d'?1:-1));let ang=Math.atan2(g.uy,g.ux)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+    s+=`<text x="${m[0]}" y="${m[1]}" font-size="${fs*.62}" text-anchor="middle" dominant-baseline="middle" fill="${sel?'#2f5bea':'#1f2a2e'}" transform="rotate(${ang} ${m[0]} ${m[1]})" pointer-events="none">${esc(cap(partName(p,parts)))} · ${fmt(g.len)} cm${p.pw>0&&!pg.mob?` · passage ${fmt(p.pw)}`:''}${pg.mob?` · ${p.ouvert?'ouverts':'fermés'}`:''}</text>`}
+  if(sel)s+=`<line ${seg(0,g.len)} stroke="#2f5bea" stroke-width="2" stroke-dasharray="6 4" pointer-events="none"/>`+[1,2].map(k=>`<circle data-ph="${esc(p.id)}:${k}" cx="${k===1?p.x1:p.x2}" cy="${k===1?p.y1:p.y2}" r="${fs*.7}" fill="#fff" stroke="#2f5bea" stroke-width="3" style="cursor:move"/>`).join('');
+  return s+'</g>'}
+function zoneSVG(z,opt,fs,k=0){const[nm,col]=ZK[z.zk],sel=!opt.px&&SM.mode==='zones'&&SM.zsel===z.id,live=!opt.px&&SM.mode==='zones',m2=z.w*z.d/1e4;
+  let s=`<g data-zone="${esc(z.id)}"${live?' style="cursor:grab"':' pointer-events="none"'}><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.d}" fill="${col}" fill-opacity="${live?.16:.1}" stroke="${col}" stroke-width="${sel?4:2}" stroke-dasharray="${sel?'':'10 6'}"/>`;
+  s+=`<text x="${z.x+8}" y="${z.y+fs*(1.5+.9*k)}" font-size="${fs*.72}" font-weight="700" fill="${col}" pointer-events="none">${esc(nm)} · ${m2.toLocaleString('fr-FR',{maximumFractionDigits:1})} m²</text>`;
+  if(sel)s+=[['tl',z.x,z.y],['br',z.x+z.w,z.y+z.d]].map(([k,x,y])=>`<rect data-zh="${esc(z.id)}:${k}" x="${x-fs*.6}" y="${y-fs*.6}" width="${fs*1.2}" height="${fs*1.2}" fill="#fff" stroke="${col}" stroke-width="3" style="cursor:nwse-resize"/>`).join('');
+  return s+'</g>'}
+// Étiquettes décalées quand deux zones commencent au même endroit.
+function zonesSVG(Z,opt,fs){const used=[];return Z.map(z=>{let k=0;while(used.some(u=>Math.abs(u[0]-z.x)<fs*8&&Math.abs(u[1]-(z.y+fs*.9*k))<fs*.8))k++;used.push([z.x,z.y+fs*.9*k]);return zoneSVG(z,opt,fs,k)}).join('')}
+// Appelé par planSVG sous les meubles : zones puis cloisons.
+function studioUnder(r,IT,fs,opt){const parts=partsOf(r,IT),Z=opt.items&&opt.items!==r.items?[]:zonesOf(r);return`<g id="stZones">${zonesSVG(Z,opt,fs)}</g><g id="stParts">${parts.map(p=>partSVG(p,parts,opt,fs)).join('')}</g>`}
+// Au-dessus des meubles : contour de l'autre état des meubles 2 en 1.
+function studioOver(r,IT,fs,opt){let s='';IT.forEach(it=>{const M=MULTI[it.multi];if(!M)return;const al=altItem(it),c=corners(al),hit=S.sel===it.id&&!opt.px;
+  s+=`<polygon points="${c.map(q=>q.join(',')).join(' ')}" fill="${it.ouvert?'none':'#2f5bea'}" fill-opacity=".05" stroke="#2f5bea" stroke-width="${hit?2.5:1.5}" stroke-dasharray="3 5" pointer-events="none"/>`;
+  if(!opt.px||!it.ouvert){const a=(+it.rot||0)*Math.PI/180,k=(it.ouvert?-1:1)*((+it.d)/2+fs*.55),tx=+it.x-Math.sin(a)*k,ty=+it.y+Math.cos(a)*k;
+    if(!it.ouvert)s+=`<text x="${(c[0][0]+c[2][0])/2}" y="${(c[0][1]+c[2][1])/2+((+al.d)>(+it.d)?0:fs)}" font-size="${fs*.55}" text-anchor="middle" fill="#2f5bea" pointer-events="none">${esc(M[4])} : ${fmt(al.w)}×${fmt(al.d)}</text>`;
+    else if(!opt.px)s+=`<text x="${tx}" y="${ty}" font-size="${fs*.5}" text-anchor="middle" fill="#2f5bea" pointer-events="none" dominant-baseline="middle">${esc(M[3])}</text>`}});return s}
+
+/* ===== Contrôles : cloisons, fenêtres qui s'ouvrent, circulation au travers des passages ===== */
+{const _cg=circGrid;circGrid=function(r,items,skip){const G=_cg(r,items,skip);if(!G)return G;const parts=partsOf(r,items).filter(p=>PG[p.genre].walk);if(!parts.length)return G;
+  const{x0,y0,nx,ny,st,R,free}=G,tol=st/2+.01,segs=[];
+  parts.forEach(p=>{const g=partGeo(p),gap=partGap(p);partSpans(p).forEach(([u0,u1])=>segs.push({A:partAt(p,g,u0),B:partAt(p,g,u1),h:(+p.ep||7)/2,g,p,gap}))});
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;if(!free[k])continue;const x=x0+i*st,y=y0+j*st;
+    for(const s of segs){let thr=R-tol;if(s.gap){const u=(x-s.p.x1)*s.g.ux+(y-s.p.y1)*s.g.uy;if(u>s.gap[0]-1&&u<s.gap[1]+1)thr=Math.min(thr,(s.gap[1]-s.gap[0])/2-2)}
+      if(dSeg(x,y,s.A[0],s.A[1],s.B[0],s.B[1])-s.h<thr){free[k]=0;break}}}
+  return G}}
+{const _ci=circulation;let pk='';circulation=function(r,items=r.items){const k=JSON.stringify(partsOf(r,items));if(k!==pk){pk=k;circMemo={k:'',v:null}}return _ci(r,items)}}
+function partIssues(r,items){const out=[],parts=partsOf(r,items),Pl=poly(r),W=wallInfo(r),min=+S.profile.passage||60,Z=zones(r);
+  parts.forEach(p=>{const pg=PG[p.genre],nm=partName(p,parts),R0=partRects(p),g=partGeo(p);
+    if(g.len<10)return;
+    if([[p.x1,p.y1],[p.x2,p.y2]].some(([x,y])=>!inPoly(x,y,Pl)&&ptPolyDist(x,y,Pl)>3))out.push({lv:'w',ids:[],t:`${cap(nm)} dépasse des murs de la pièce : vérifie ses cotes.`});
+    items.forEach(it=>{const c=corners(it);if(R0.some(q=>overlap(c,q))){out.push({lv:pg.walk?'e':'w',ids:[it.id],t:`${nmOf(it.name)} traverse ${nm}.`});return}
+      if(!pg.walk)return;const d=Math.min(...R0.map(q=>pdist(c,q)));if(d>5&&d<min-.5)out.push({lv:'w',ids:[it.id],t:`Passage de ${fmt(d)} cm entre ${nmOf(it.name)} et ${nm} (${min} cm conseillés).`})});
+    const dz=partDoorZone(p);if(dz)items.forEach(it=>{if(overlap(corners(it),dz))out.push({lv:'e',ids:[it.id],t:`${nmOf(it.name)} empêche d'ouvrir la porte de ${nm}${p.ouvre==='coulissante'?' (le panneau coulisse le long de la cloison)':''}.`})});
+    // extrémité qui arrive au milieu d'une fenêtre ou d'une porte du contour
+    [[p.x1,p.y1],[p.x2,p.y2]].forEach(([x,y])=>r.ops.forEach(o=>{if(o.type==='radiateur'||o.type==='prise')return;const w=W[o.wall];if(!w)return;const a=+o.offset||0,b=a+(+o.width||0),A=[w.A[0]+w.ux*a,w.A[1]+w.uy*a],B=[w.A[0]+w.ux*b,w.A[1]+w.uy*b];
+      if(dSeg(x,y,A[0],A[1],B[0],B[1])<(+p.ep||7)/2+4){const u=(x-w.A[0])*w.ux+(y-w.A[1])*w.uy;out.push({lv:o.type==='fenetre'?'w':'e',ids:[],t:`${cap(nm)} arrive ${o.type==='fenetre'?'au milieu de la fenêtre':`dans la ${OPS[o.type][0].toLowerCase()}`} du mur ${L(o.wall)} (à ${fmt(u-a)} cm de son bord) : décale-la jusqu'au trumeau, à ${fmt(a)} cm ou ${fmt(b)} cm du coin ${o.wall+1}.`})}}));
+    if(pg.walk)Z.forEach(z=>{const t=z.o.type;if((t==='porte'||t==='porte-fenetre')&&R0.some(q=>overlap(q,z.poly)))out.push({lv:'e',ids:[],t:`${cap(nm)} empêche d'ouvrir la ${OPS[t][0].toLowerCase()} du mur ${L(z.o.wall)}.`})});
+    if(p.pw>0&&!pg.mob&&p.pw<63)out.push({lv:'w',ids:[],t:`Le passage de ${nm} ne fait que ${fmt(p.pw)} cm : une porte de 73 cm minimum (83 cm pour un fauteuil roulant) est plus confortable.`})});
+  // le passage des cloisons est-il atteignable depuis l'entrée ?
+  const C=items.length||parts.length?circulation(r,items).C:null;
+  if(C&&C.src)parts.forEach(p=>{const gp=partGap(p);if(!gp||!PG[p.genre].walk)return;const g=partGeo(p),m=(gp[0]+gp[1])/2,k=(+p.ep||7)/2+C.G.R,sq=(P0)=>[[P0[0]-5,P0[1]-5],[P0[0]+5,P0[1]-5],[P0[0]+5,P0[1]+5],[P0[0]-5,P0[1]+5]],lim=C.G.R+C.G.st*1.5,a=circNear(C.G,C.reach,sq(partAt(p,g,m,k)),lim),b=circNear(C.G,C.reach,sq(partAt(p,g,m,-k)),lim);
+    if(!a&&!b)out.push({lv:'e',ids:[],t:`On n'atteint pas le passage de ${partName(p,parts)} depuis l'entrée avec ${min} cm de large.`});
+    else if((!a||!b)&&inPoly(...partAt(p,g,m,a?-k:k),Pl))out.push({lv:'e',ids:[],t:`Le passage de ${partName(p,parts)} fait moins de ${min} cm utiles, ou un meuble le bouche de l'autre côté.`})});
+  // fenêtres : un meuble plus haut que l'allège devant les vantaux empêche de les ouvrir
+  const drop=new Set();Z.forEach(z=>{const o=z.o;if(o.type!=='fenetre')return;const m=opMode(o),wd=+o.width||0,leaf=o.sens!=='ext'&&(m==='battante'||m==='oscillo')?wd:o.sens!=='ext'&&m==='double'?wd/2:0;if(!leaf)return;
+    const w=W[o.wall],a=+o.offset||0,Pt=(u,k)=>[w.A[0]+w.ux*u+w.nx*k,w.A[1]+w.uy*u+w.ny*k],lp=[Pt(a,1),Pt(a+wd,1),Pt(a+wd,leaf),Pt(a,leaf)];
+    items.forEach(it=>{if(+it.h>(+o.sill||0)-2&&overlap(corners(it),lp)){out.push({lv:'e',ids:[it.id],t:`${nmOf(it.name)} (${fmt(it.h)} cm de haut) empêche d'ouvrir la fenêtre du mur ${L(o.wall)} : ses vantaux de ${fmt(leaf)} cm passent au-dessus de l'allège (${fmt(o.sill)} cm).`});drop.add(`${it.id}|${o.wall}`)}})});
+  return{out,drop}}
+{const _ev=evaluate;evaluate=function(r,items=r.items){const base=_ev(r,items),{out,drop}=partIssues(r,items);
+  const kept=drop.size?base.filter(x=>!(x.lv==='w'&&x.ids.length===1&&/masque la fenêtre du mur ([A-Z])/.test(x.t)&&drop.has(`${x.ids[0]}|${x.t.match(/masque la fenêtre du mur ([A-Z])/)[1].charCodeAt(0)-65}`))):base;
+  // pas de « passage trop étroit » entre deux meubles séparés par une cloison
+  const walls=partsOf(r,items).filter(p=>PG[p.genre].walk).flatMap(partRects),byId=id=>items.find(o=>o.id===id),sep=x=>{if(!walls.length||x.lv!=='w'||x.ids.length!==2||!/^Passage de /.test(x.t))return false;const a=byId(x.ids[0]),b=byId(x.ids[1]);if(!a||!b)return false;const ca=corners(a),cb=corners(b),d=pdist(ca,cb);return walls.some(q=>pdist(ca,q)+pdist(cb,q)<=d+1)};
+  const kept2=kept.filter(x=>!sep(x)),seen=new Set(kept2.map(x=>x.t));return kept2.concat(out.filter(x=>!seen.has(x.t)&&seen.add(x.t)))}}
+
+/* ===== Mode jour / nuit : états des meubles 2 en 1 et des séparations mobiles ===== */
+function moment(r,items=r.items,parts=r.parts||[]){const st=[];items.forEach(it=>{const M=MULTI[it.multi];if(M&&M[5]!==M[6])st.push(!!it.ouvert===M[6]?'nuit':'jour')});parts.forEach(p=>{if(PG[p.genre].mob)st.push(p.ouvert?'jour':'nuit')});
+  if(!st.length)return'';return st.every(x=>x==='nuit')?'nuit':st.every(x=>x==='jour')?'jour':'mixte'}
+function applyMoment(items,parts,m){let n=0;items.forEach(it=>{const M=MULTI[it.multi];if(M&&setOpen(it,m==='nuit'?M[6]:M[5]))n++});parts.forEach(p=>{if(PG[p.genre].mob&&p.ouvert!==(m==='jour')){p.ouvert=m==='jour';n++}});return n}
+function momentVariant(r,m){const items=JSON.parse(JSON.stringify(r.items.filter(i=>!i.test))),parts=JSON.parse(JSON.stringify(r.parts||[]));applyMoment(items,parts,m);return{items,parts}}
+function twoStateIssues(r){const cur=new Set(evaluate(r).map(x=>x.t)),res=[];if(!moment(r))return res;
+  ['jour','nuit'].forEach(m=>{const v=momentVariant(r,m);if(JSON.stringify(v.items)===JSON.stringify(r.items.filter(i=>!i.test))&&JSON.stringify(v.parts)===JSON.stringify(r.parts||[]))return;
+    PART_OV=v;let iss;try{iss=evaluate(r,v.items)}finally{PART_OV=null}res.push({m,iss:iss.filter(x=>!cur.has(x.t))})});return res}
+{const _rc=renderChecks;renderChecks=function(){_rc();const r=room(),el=$('#checks');if(!el||!moment(r))return;const T=twoStateIssues(r),M={jour:'En mode jour (meubles repliés, séparations ouvertes)',nuit:'En mode nuit (lits dépliés, séparations fermées)'};
+  el.insertAdjacentHTML('beforeend',`<h3 style="margin:16px 0 4px">Meubles 2 en 1 : les deux états</h3>`+(T.length?T.map(x=>x.iss.length?`<p class="small" style="margin:6px 0 2px"><b>${M[x.m]}</b> : ${x.iss.length} problème${x.iss.length>1?'s':''} en plus.</p>`+x.iss.map(i=>`<button class="iss ${i.lv}" ${i.ids.length?`data-selitem="${esc(i.ids[0])}"`:''}><b><span>${i.lv==='e'?'Bloque':'Gêne'}</span></b><span>${esc(i.t)}</span></button>`).join(''):`<div class="msg k">${M[x.m]} : rien de plus ne bloque, tout s'ouvre et on circule.</div>`).join(''):'<div class="msg k">Les meubles sont déjà dans les deux états vérifiés.</div>'))}}
+
+/* ===== Zones jour / nuit : proposition et analyse ===== */
+function zoneAuto(r){const B=bbox(r),items=r.items.filter(i=>!i.test),horiz=B.X1-B.X0>=B.Y1-B.Y0,lo=horiz?B.X0:B.Y0,hi=horiz?B.X1:B.Y1,ax=horiz?0:1,E=entrance(r),out=[];
+  const beds=items.filter(stIsBed),bp=beds.length?beds.map(bedPoly).flat():null;let split,nightHi;
+  const cut=(r.parts||[]).filter(p=>PG[p.genre].walk||PG[p.genre].mob).map(p=>{const g=partGeo(p);return{p,perp:Math.abs(horiz?g.ux:g.uy)<.25,c:horiz?(p.x1+p.x2)/2:(p.y1+p.y2)/2,len:g.len}}).filter(x=>x.perp&&x.len>(horiz?B.Y1-B.Y0:B.X1-B.X0)*.4);
+  if(bp){const bc=bp.reduce((s,q)=>s+q[ax],0)/bp.length;nightHi=bc>(lo+hi)/2;const cands=cut.filter(x=>nightHi?x.c<bc:x.c>bc).sort((a,b)=>Math.abs(a.c-bc)-Math.abs(b.c-bc));
+    split=cands.length?cands[0].c:nightHi?Math.min(...bp.map(q=>q[ax]))-60:Math.max(...bp.map(q=>q[ax]))+60}
+  else{const ec=E?(horiz?E.x:E.y):lo;nightHi=ec<(lo+hi)/2;split=cut.length?cut[0].c:nightHi?hi-(hi-lo)*.4:lo+(hi-lo)*.4}
+  split=Math.round(Math.max(lo+60,Math.min(hi-60,split))/5)*5;
+  const mk=(zk,a,b)=>horiz?{id:uid(),zk,x:Math.round(a),y:Math.round(B.Y0),w:Math.round(b-a),d:Math.round(B.Y1-B.Y0)}:{id:uid(),zk,x:Math.round(B.X0),y:Math.round(a),w:Math.round(B.X1-B.X0),d:Math.round(b-a)};
+  out.push(nightHi?mk('jour',lo,split):mk('jour',split,hi),nightHi?mk('nuit',split,hi):mk('nuit',lo,split));
+  const grp=(re,zk,m)=>{const L0=items.filter(it=>re.test(it.name||'')&&!stIsBed(it));if(!L0.length)return;const c=L0.flatMap(it=>corners(it)),xs=c.map(q=>q[0]),ys=c.map(q=>q[1]);
+    const x0=Math.max(B.X0,Math.min(...xs)-m),y0=Math.max(B.Y0,Math.min(...ys)-m),x1=Math.min(B.X1,Math.max(...xs)+m),y1=Math.min(B.Y1,Math.max(...ys)+m);out.push({id:uid(),zk,x:Math.round(x0),y:Math.round(y0),w:Math.round(x1-x0),d:Math.round(y1-y0)})};
+  grp(/cuisine|kitchenette|plaque|évier|evier|frigo|réfrig|plan de travail|\bfour\b|\btable\b/i,'cuisine',70);grp(/bureau/i,'travail',60);
+  return out}
+function zoneReport(r){const Z=zonesOf(r),items=r.items.filter(i=>!i.test),ar=Math.abs(area(poly(r))),msgs=[],W=wallInfo(r),E=entrance(r),parts=r.parts||[];if(!Z.length)return{rows:[],msgs};
+  const rows=Z.map(z=>({z,m2:z.w*z.d/1e4,pct:Math.round(z.w*z.d/ar*100)}));const N=Z.filter(z=>z.zk==='nuit'),J=Z.filter(z=>z.zk!=='nuit'),beds=items.filter(stIsBed);
+  const inZ=(x,y,L0)=>L0.some(z=>x>=z.x-1&&x<=z.x+z.w+1&&y>=z.y-1&&y<=z.y+z.d+1);
+  beds.forEach(b=>{const c=bedPoly(b),cx=c.reduce((s,q)=>s+q[0],0)/4,cy=c.reduce((s,q)=>s+q[1],0)/4;if(N.length&&!inZ(cx,cy,N))msgs.push({lv:'w',ids:[b.id],t:`${nmOf(b.name)} n'est pas dans la zone nuit.`})});
+  if(!N.length&&beds.length)msgs.push({lv:'w',ids:[],t:'Aucune zone nuit : touche « Proposer les zones » ou ajoute-la à la main.'});
+  if(E&&N.length){const near=N.some(z=>ptPolyDist(E.x,E.y,zPoly(z))<70);if(near)msgs.push({lv:'w',ids:[],t:`La porte d'entrée (mur ${L(E.o.wall)}) donne directement sur la zone nuit : place le coin nuit au fond, loin de l'entrée.`});
+    beds.forEach(b=>{const c=bedPoly(b),bc=[c.reduce((s,q)=>s+q[0],0)/4,c.reduce((s,q)=>s+q[1],0)/4],eye=[E.ix,E.iy];
+      const wall=parts.some(p=>PG[p.genre].see&&partRects(p).some(q=>segHitsPoly(eye,bc,q))),furn=items.some(o=>o.id!==b.id&&+o.h>=120&&segHitsPoly(eye,bc,corners(o)));
+      if(!wall&&!furn)msgs.push({lv:'w',ids:[b.id],t:`On voit ${nmOf(b.name).toLowerCase()} depuis la porte d'entrée : un claustra, une bibliothèque ouverte (120 cm et plus) ou un rideau ferait écran sans couper la lumière.`})})}
+  // faut-il traverser la zone nuit pour rejoindre le séjour ou la cuisine ?
+  if(N.length&&J.length&&E){const v=circulation(r,r.items),C=v&&v.C;if(C&&C.src){const G=C.G,free=G.free.slice(),{x0,y0,nx,ny,st}=G;
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=x0+i*st,y=y0+j*st;if(inZ(x,y,N)&&Math.hypot(x-E.x,y-E.y)>90)free[j*nx+i]=0}
+    const reach2=free[C.src.seed]?circFlood({...G,free},C.src.seed):null,lim=G.R+G.st*1.5;
+    J.forEach(z=>{if(N.some(n=>overlap(zPoly(n),zPoly(z))&&z.w*z.d<=n.w*n.d))return;const P=zPoly(z);if(circNear(G,C.reach,P,lim)&&reach2&&!circNear(G,reach2,P,lim))msgs.push({lv:'w',ids:[],t:`Pour aller de l'entrée à la zone ${ZK[z.zk][0].toLowerCase()}, on traverse la zone nuit : inverse les deux zones ou crée un couloir le long d'un mur.`})})}}
+  // lumière du jour
+  const winNear=z=>r.ops.some(o=>{if(o.type!=='fenetre'&&o.type!=='porte-fenetre')return false;const w=W[o.wall];if(!w)return false;const a=+o.offset||0,b=a+(+o.width||0);return pdist(zPoly(z),[[w.A[0]+w.ux*a,w.A[1]+w.uy*a],[w.A[0]+w.ux*b,w.A[1]+w.uy*b],[w.A[0]+w.ux*b+w.nx*.5,w.A[1]+w.uy*b+w.ny*.5]])<30});
+  const glass=z=>parts.some(p=>(p.genre==='verriere'||p.genre==='mobile'&&p.ouvert||!PG[p.genre].walk||p.genre==='claustra')&&partRects(p).some(q=>pdist(zPoly(z),q)<20));
+  const closed=z=>parts.some(p=>p.genre==='cloison'||p.genre==='mobile'&&!p.ouvert);
+  Z.forEach(z=>{if(winNear(z))return;if(z.zk==='nuit')msgs.push({lv:'w',ids:[],t:`La zone nuit n'a pas de fenêtre${glass(z)?', mais une verrière ou un claustra lui prend du jour':''}. ${closed(z)&&!glass(z)?'Fermée par une cloison pleine, elle resterait sombre et mal aérée : une pièce où l\'on dort doit en principe avoir un ouvrant sur l\'extérieur. Préfère une verrière ou un claustra.':'Garde au moins une séparation vitrée ou ajourée.'}`});
+    else if(z.zk==='jour')msgs.push({lv:'w',ids:[],t:'La zone jour n\'a pas de fenêtre : c\'est là qu\'on passe la journée, donne-lui le côté fenêtre.'})});
+  // superpositions et proximité cuisine / lit
+  N.forEach(n=>Z.filter(z=>z.zk==='jour').forEach(j=>{const ox=Math.max(0,Math.min(n.x+n.w,j.x+j.w)-Math.max(n.x,j.x)),oy=Math.max(0,Math.min(n.y+n.d,j.y+j.d)-Math.max(n.y,j.y));if(ox*oy>5000)msgs.push({lv:'w',ids:[],t:`Les zones nuit et jour se chevauchent sur ${(ox*oy/1e4).toLocaleString('fr-FR',{maximumFractionDigits:1})} m².`})}));
+  const K=Z.filter(z=>z.zk==='cuisine');beds.forEach(b=>K.forEach(k=>{const d=pdist(bedPoly(b),zPoly(k));if(d<120)msgs.push({lv:'w',ids:[b.id],t:`${nmOf(b.name)} est à ${fmt(d)} cm de la cuisine : odeurs et bruit la nuit. Éloigne-le ou sépare par une verrière.`})}));
+  return{rows,msgs}}
+
+/* ===== 3D : séparations et meubles 2 en 1 ===== */
+{const _bs=buildScene;buildScene=function(r){const B=_bs(r);try{parts3D(B,r)}catch(e){console.warn(e)}return B}}
+function parts3D(B,r){const T=THREE,H=(+r.height||250)/100,real=B.real,M=c=>real?new T.MeshStandardMaterial({color:c,roughness:.9}):new T.MeshLambertMaterial({color:c}),wallM=M(wallColor(r,0)),black=M('#2b2a28'),wood=real?new T.MeshStandardMaterial({map:woodTex('clair'),roughness:.62}):M('#c49a63'),fab=real?new T.MeshStandardMaterial({color:S.profile.palette[1]||'#d8c8ac',map:fabricTex(),roughness:1,transparent:true,opacity:.92}):M(S.profile.palette[1]||'#d8c8ac');
+  (r.parts||[]).forEach(p=>{const g=partGeo(p),ep=(+p.ep||7)/100,rot=-Math.atan2(g.uy,g.ux),ht=p.ht>0?Math.min(H,p.ht/100):H;
+    const box=(u0,u1,z0,z1,d,m,k=0)=>{if(u1-u0<=.001||z1-z0<=.001)return;const c=partAt(p,g,(u0+u1)*50,k*100),me=new T.Mesh(new T.BoxGeometry(u1-u0,z1-z0,d),m);me.position.set(c[0]/100,(z0+z1)/2,c[1]/100);me.rotation.y=rot;me.castShadow=m!==B.glass;me.receiveShadow=true;B.sc.add(me)};
+    const spans=partSpans(p).map(([a,b])=>[a/100,b/100]),gp=partGap(p);
+    spans.forEach(([u0,u1])=>{const L0=u1-u0;
+      if(p.genre==='cloison'||p.genre==='demi')box(u0,u1,0,ht,ep,wallM);
+      else if(p.genre==='verriere'){box(u0,u1,0,Math.min(1,ht),ep,wallM);box(u0,u1,1,ht,.012,B.glass);const n=Math.max(1,Math.round(L0/.6));for(let i=0;i<=n;i++){const u=u0+L0*i/n;box(u-.02,u+.02,1,ht,.045,black)}box(u0,u1,1,1.04,.05,black);box(u0,u1,ht-.04,ht,.05,black);box(u0,u1,(1+ht)/2-.015,(1+ht)/2+.015,.04,black)}
+      else if(p.genre==='claustra'){const n=Math.min(200,Math.floor(L0/.1));for(let i=0;i<=n;i++){const u=u0+Math.min(L0,i*.1);box(u-.02,u+.02,0,ht,ep,wood)}}
+      else if(p.genre==='mobile'){const top=Math.min(ht,2.3);box(u0,u1,.02,top,.012,B.glass);const n=Math.max(1,Math.round(L0/(p.ouvert?.25:.8)));for(let i=0;i<=n;i++){const u=u0+L0*i/n;box(u-.02,u+.02,.02,top,.04,black)}box(u0,u1,top-.03,top,.04,black);box(u0,u1,0,.03,.04,black)}
+      else box(u0,u1,0,Math.min(ht,H-.03),p.ouvert?.12:.025,fab)});
+    // linteau au-dessus d'un passage de cloison toute hauteur
+    if(gp&&!PG[p.genre].mob&&(p.genre==='cloison'||p.genre==='claustra'||p.genre==='verriere')&&ht>2.1)box(gp[0]/100,gp[1]/100,2.04,ht,p.genre==='verriere'?.05:ep,p.genre==='verriere'?black:p.genre==='claustra'?wood:wallM);
+    if(gp&&!PG[p.genre].mob&&p.pw>0&&p.ouvre!=='libre'&&p.ouvre!=='galandage'){const s=p.cote==='d'?-1:1,lw=gp[1]/100-gp[0]/100,leaf=real?new T.MeshStandardMaterial({color:'#f6f4ef',roughness:.5}):M('#f6f4ef');
+      if(p.ouvre==='coulissante'){const u0=p.gond==='b'?gp[1]/100:gp[0]/100-lw;box(u0,u0+lw,0,2.04,.04,leaf,s*(ep/2+.03))}
+      else{const h0=p.gond==='b'?gp[1]:gp[0],c=partAt(p,g,h0),ang=rot+(p.gond==='b'?Math.PI:0)+s*(p.gond==='b'?-1:1)*Math.PI*.35,me=new T.Mesh(new T.BoxGeometry(lw,2.04,.04),leaf);me.geometry.translate(lw/2,1.02,0);me.position.set(c[0]/100,0,c[1]/100);me.rotation.y=ang;me.castShadow=true;B.sc.add(me)}}})}
+{const _ri=realItem;realItem=function(it,i){const M=MULTI[it.multi];if(!M)return _ri(it,i);const k=M[8];
+  if(k==='sofa')return _ri({...it,name:it.ouvert?'Lit':'Canapé'},i);
+  if(k==='daybed')return _ri({...it,name:it.ouvert?'Lit':'Banquette'},i);
+  if(k==='coffre'&&!it.ouvert)return _ri({...it,name:'Lit'},i);
+  return multi3D(it,i)}}
+function multi3D(it,i){const T=THREE,g0=new T.Group(),g=new T.Group(),w=it.w/100,d=it.d/100,h=(+it.h||50)/100,lk=itemLook(it,i),m=lookMat(lk),P=S.profile.palette,k=MULTI[it.multi][8],cd=(it.ouvert?+it.d2:+it.d)/100;
+  const fab=c=>new T.MeshStandardMaterial({color:c,map:fabricTex(),roughness:1}),add=(bw,bh,bd,x,y,z,mat)=>{if(bw<=0||bh<=0||bd<=0)return null;const me=new T.Mesh(boxUV(new T.BoxGeometry(bw,bh,bd),x+i*1.7,y),mat);me.position.set(x,y,z);me.castShadow=me.receiveShadow=true;g.add(me);return me};
+  const bed=(z0,z1,y)=>{const L0=z1-z0;add(w-.08,.18,L0,0,y-.09,(z0+z1)/2,m);add(w-.12,.18,L0-.04,0,y+.09,(z0+z1)/2,fab('#f2efe8'));add(w-.08,.05,L0*.62,0,y+.2,z1-L0*.31,fab(P[2]||P[1]||'#c9b79c'));const n=w<1.2?1:2,pw=Math.min(.62,(w-.2)/n-.04);for(let q=0;q<n;q++)add(pw,.1,.34,(q-(n-1)/2)*(pw+.05),y+.23,z0+.25,fab('#f7f4ee'))};
+  const back=-d/2;
+  if(k==='wall'||k==='wallsofa'){const cab=.45;add(w,h,.04,0,h/2,back+.02,m);add(.04,h,cab,-w/2+.02,h/2,back+cab/2,m);add(.04,h,cab,w/2-.02,h/2,back+cab/2,m);add(w,.04,cab,0,h-.02,back+cab/2,m);
+    if(!it.ouvert){add(w-.08,h-.08,.03,0,h/2,back+cab-.015,new T.MeshStandardMaterial({color:'#efece6',roughness:.6}));if(k==='wallsofa'){const sm=fab(P[1]||'#a3b1a0');add(w-.1,.42,d-cab,0,.21,back+cab+(d-cab)/2,sm);add(w-.1,.4,.18,0,.62,back+cab+.09,sm)}}
+    else bed(back+cab*.3,d/2,.45)}
+  else if(k==='coffre'){add(w,.32,d,0,.16,0,m);const mt=new T.Group(),mm=new T.Mesh(new T.BoxGeometry(w-.06,.2,d-.1),fab('#f2efe8'));mm.position.set(0,.1,(d-.1)/2);mt.add(mm);mt.position.set(0,.34,back+.05);mt.rotation.x=-.6;g.add(mt);add(w-.12,.02,d-.14,0,.05,0,new T.MeshStandardMaterial({color:'#3a3632',roughness:1}));add(w+.04,.85,.06,0,.425,back+.03,m)}
+  else if(k==='bench'){add(w,.4,d,0,.2,0,m);if(!it.ouvert)add(w-.04,.07,d-.04,0,.435,0,fab(P[1]||'#d8c8ac'));else{const lid=add(w,d-.02,.03,0,.4+(d-.02)/2,back+.015,m);add(w-.06,.02,d-.06,0,.1,0,new T.MeshStandardMaterial({color:'#3a3632',roughness:1}))}}
+  else if(k==='desk'||k==='table'){const cab=Math.min(cd,k==='desk'?.22:.1);if(k==='desk')add(w,h,cab,0,h/2+.2,back+cab/2,m);
+    if(it.ouvert||k==='table'&&cd>=.3){const top=.75,dd=d-(k==='desk'?cab:0);add(w,.03,dd,0,top,d/2-dd/2,m);if(dd>.25)[[-1],[1]].forEach(([s])=>add(.04,top,.04,s*(w/2-.05),top/2,d/2-.05,m))}
+    else if(k==='table'){add(w,.03,cd,0,.75,back+cd/2,m)}}
+  else add(w,h,d,0,h/2,0,m);
+  const sh=new T.Mesh(new T.PlaneGeometry(w*1.45+.12,d*1.45+.12),new T.MeshBasicMaterial({color:0,map:blobTex(),transparent:true,opacity:.5,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=.003;sh.renderOrder=1;g.add(sh);
+  g0.add(g);g0.position.set(it.x/100,0,it.y/100);g0.rotation.y=-(it.rot||0)*Math.PI/180;return g0}
+
+/* ===== Prompt Gemini ===== */
+{const _bp=buildPrompt;buildPrompt=function(){let t=_bp();const r=room(),L1=[],parts=r.parts||[],Z=zonesOf(r);
+  const od=r.ops.filter(o=>OPM[o.type]).map(o=>`${OPS[o.type][0].toLowerCase()} du mur ${L(o.wall)} : ${opDirTxt(o,r)}`);if(od.length)L1.push(`Sens d'ouverture : ${od.join(' ; ')}.`);
+  if(parts.length)L1.push(`Séparations intérieures (à respecter, positions en cm depuis le coin 1) : ${parts.map(p=>{const g=partGeo(p);return`${PG[p.genre].n.toLowerCase()} de ${fmt(g.len)} cm${p.ht>0&&p.ht<(+r.height||250)?` × ${fmt(p.ht)} cm de haut`:''} du point (${fmt(p.x1)} ; ${fmt(p.y1)}) au point (${fmt(p.x2)} ; ${fmt(p.y2)}), ${PG[p.genre].d}${PG[p.genre].mob?`, représentés ${p.ouvert?'ouverts':'fermés'}`:p.pw>0?`, avec ${PDOOR[p.ouvre].toLowerCase()} de ${fmt(p.pw)} cm à ${fmt(p.po)} cm du départ`:''}`}).join(' ; ')}.`);
+  if(Z.length)L1.push(`Zones de vie du studio : ${Z.map(z=>`${ZK[z.zk][0].toLowerCase()} ${(z.w*z.d/1e4).toLocaleString('fr-FR',{maximumFractionDigits:1})} m² (de x ${fmt(z.x)} à ${fmt(z.x+z.w)}, y ${fmt(z.y)} à ${fmt(z.y+z.d)})`).join(' ; ')}. Garde un coin nuit à l'abri des regards depuis l'entrée et un séjour lumineux.`);
+  const mu=r.items.filter(it=>MULTI[it.multi]&&!it.test);if(mu.length)L1.push(`Meubles 2 en 1 : ${mu.map(it=>{const M=MULTI[it.multi],a=altItem(it),c=it.ouvert?a:it,o=it.ouvert?it:a;return`${it.name} (${M[3]} ${fmt(c.w)} × ${fmt(c.d)} cm, ${M[4]} ${fmt(o.w)} × ${fmt(o.d)} cm), représenté ${it.ouvert?M[4]:M[3]}`}).join(' ; ')}. Dessine-les dans cet état.`);
+  if(!L1.length)return t;const i=t.indexOf('\n\nMES GOÛTS');return i<0?t+'\n'+L1.join('\n'):t.slice(0,i)+'\n'+L1.join('\n')+t.slice(i)}}
+
+/* ===== Interface : barre du plan, carte Studio, meubles 2 en 1 dans la liste ===== */
+function studioBar(){const el=$('#studioBar');if(!el)return;const show=S.tab==='piece'&&S.view==='2d';el.hidden=!show;$('#planBox').classList.toggle('stEdit',show&&SM.mode!=='meubles');if(!show)return;const r=room(),mo=moment(r),parts=r.parts||[],p=parts.find(x=>x.id===SM.psel),z=zonesOf(r).find(x=>x.id===SM.zsel);
+  let h=`<div class="seg" role="group" aria-label="Ce que l'on déplace sur le plan">${[['meubles','Meubles'],['cloisons','Cloisons'],['zones','Zones']].map(([k,t])=>`<button data-stmode="${k}"${SM.mode===k?' class="on"':''}>${t}</button>`).join('')}</div>`;
+  if(mo)h+=`<div class="seg" role="group" aria-label="Jour ou nuit"><button data-stmom="jour"${mo==='jour'?' class="on"':''}>☀ Jour</button><button data-stmom="nuit"${mo==='nuit'?' class="on"':''}>☾ Nuit</button></div>`;
+  if(SM.mode==='cloisons')h+=`<select data-staddpart aria-label="Ajouter une séparation" style="min-height:40px;max-width:190px"><option value="">＋ Ajouter…</option>${Object.entries(PG).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('')}</select>`+(p?`<button data-stprot>Pivoter 90°</button>${PG[p.genre].mob?`<button data-stptog>${p.ouvert?'Fermer':'Ouvrir'}</button>`:`<button data-stpdoor>${p.pw>0?'Sans passage':'＋ Passage / porte'}</button>`}<button class="danger" data-stpdel>Supprimer</button>`:'<span class="small" style="align-self:center">Touche une séparation pour la sélectionner, glisse-la ou tire ses extrémités (calage 5 cm, accroche aux murs).</span>');
+  if(SM.mode==='zones')h+=`<button data-stzauto>Proposer les zones</button><select data-staddzone aria-label="Ajouter une zone" style="min-height:40px"><option value="">＋ Zone…</option>${Object.entries(ZK).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select>`+(z?`<button class="danger" data-stzdel>Supprimer ${esc(ZK[z.zk][0].toLowerCase())}</button>`:'');
+  el.innerHTML=h}
+function studioCard(){const el=$('#studioCard');if(!el)return;const r=room(),parts=r.parts||[],Z=zonesOf(r),mu=r.items.filter(it=>MULTI[it.multi]&&!it.test),R=zoneReport(r),mo=moment(r),nb=r.walls.length;
+  const nf=(f,v,lab,ph='')=>`<label class="f">${lab}<input type="number" inputmode="decimal" data-${f} value="${esc(v)}"${ph?` placeholder="${ph}"`:''}></label>`;
+  const partRow=(p,i)=>{const g=partGeo(p),id=esc(p.id),pg=PG[p.genre],ang=((Math.round(Math.atan2(g.uy,g.ux)*180/Math.PI)%360)+360)%360;
+    return`<div class="item"><div class="top"><select data-pt="${id}.genre" aria-label="Type">${Object.entries(PG).map(([k,v])=>`<option value="${k}"${k===p.genre?' selected':''}>${v.n}</option>`).join('')}</select><button class="ghost" data-stpsel="${id}">Sur le plan</button><button class="ghost danger" data-stpdel="${id}">Suppr.</button></div>
+    <p class="small" style="margin:4px 0">${esc(pg.d)}.</p>
+    <div class="row3">${nf(`pt="${id}.x1"`,p.x1,'Départ x (cm)')}${nf(`pt="${id}.y1"`,p.y1,'Départ y (cm)')}${nf(`pt="${id}.len"`,Math.round(g.len),'Longueur (cm)')}<label class="f">Direction<select data-pt="${id}.ang">${[[0,'→ le long du mur A'],[90,'↓ vers le mur opposé'],[180,'←'],[270,'↑']].map(([v,t])=>`<option value="${v}"${ang===v?' selected':''}>${t}</option>`).join('')}${[0,90,180,270].includes(ang)?'':`<option value="${ang}" selected>${ang}° (en biais)</option>`}</select></label>${nf(`pt="${id}.ep"`,p.ep,'Épaisseur (cm)')}${nf(`pt="${id}.ht"`,p.ht||'','Hauteur (cm)','toute hauteur')}</div>
+    ${pg.mob?`<div class="row3"><label class="f">Se replie côté<select data-pt="${id}.gond"><option value="a"${p.gond!=='b'?' selected':''}>départ</option><option value="b"${p.gond==='b'?' selected':''}>arrivée</option></select></label><label class="f">État<select data-pt="${id}.ouvert"><option value="0"${!p.ouvert?' selected':''}>fermés (nuit)</option><option value="1"${p.ouvert?' selected':''}>ouverts (jour)</option></select></label></div>`:
+    `<div class="row3"><label class="f">Passage<select data-pt="${id}.ouvre">${p.pw>0?'':'<option value="" selected>aucun</option>'}${Object.entries(PDOOR).map(([k,v])=>`<option value="${k}"${p.pw>0&&k===p.ouvre?' selected':''}>${v}</option>`).join('')}</select></label>${p.pw>0?`${nf(`pt="${id}.pw"`,p.pw,'Largeur (cm)')}${nf(`pt="${id}.po"`,p.po,'Depuis le départ (cm)')}${p.ouvre!=='libre'?`<label class="f">${p.ouvre==='battante'?'Gonds':"S'efface vers"}<select data-pt="${id}.gond"><option value="a"${p.gond!=='b'?' selected':''}>côté départ</option><option value="b"${p.gond==='b'?' selected':''}>côté arrivée</option></select></label>`:''}${p.ouvre==='battante'||p.ouvre==='coulissante'?`<label class="f">${p.ouvre==='battante'?"S'ouvre":'Panneau'}<select data-pt="${id}.cote"><option value="g"${p.cote!=='d'?' selected':''}>à gauche en partant</option><option value="d"${p.cote==='d'?' selected':''}>à droite en partant</option></select></label>`:''}`:''}</div>`}</div>`};
+  const ar=Math.abs(area(poly(r)))/1e4;
+  el.innerHTML=`<h3>Studio : cloisons, zones jour / nuit et meubles 2 en 1</h3><p class="lead">Sépare l'espace sans le refermer, vérifie que chaque meuble s'ouvre dans ses deux états et que le coin nuit reste au calme. Les positions se comptent en cm depuis le coin 1 (x le long du mur A, y le long du mur ${L(nb-1)}). Tout se déplace aussi au doigt sur le plan (boutons Cloisons / Zones).</p>
+  <h3 style="margin-top:14px">Cloisons et séparations</h3>${parts.map(partRow).join('')||'<p class="small">Aucune séparation : un studio reste plus lumineux avec une verrière, un claustra ou des panneaux coulissants qu\'avec une cloison pleine.</p>'}
+  <div class="chips">${Object.entries(PG).map(([k,v])=>`<button class="chip" data-staddpart="${k}">＋ ${v.n}</button>`).join('')}</div>
+  <h3 style="margin-top:14px">Zones jour / nuit</h3>${R.rows.length?`<div class="scroll"><table><thead><tr><th>Zone</th><th>Surface</th><th>Part</th><th></th></tr></thead><tbody>${R.rows.map(({z,m2,pct})=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${ZK[z.zk][1]};margin-right:6px"></span>${esc(ZK[z.zk][0])}</td><td>${m2.toLocaleString('fr-FR',{maximumFractionDigits:1})} m²</td><td>${pct} %</td><td><button class="ghost" data-stzsel="${esc(z.id)}">Sur le plan</button><button class="ghost danger" data-stzdel="${esc(z.id)}">Suppr.</button></td></tr>`).join('')}</tbody></table></div>
+    <p class="small">Pièce : ${ar.toLocaleString('fr-FR',{maximumFractionDigits:1})} m². Les zones peuvent se recouvrir (ex. cuisine dans le séjour).</p>${R.msgs.length?R.msgs.map(i=>`<button class="iss ${i.lv}" ${i.ids.length?`data-selitem="${esc(i.ids[0])}"`:''}><b><span>${i.lv==='e'?'Bloque':'Conseil'}</span></b><span>${esc(i.t)}</span></button>`).join(''):'<div class="msg k">Coin nuit au calme et à l\'abri des regards, séjour au jour, on circule sans traverser la zone nuit.</div>'}`:'<p class="small">Aucune zone. L\'app peut les proposer d\'après le lit, les séparations et la porte d\'entrée.</p>'}
+  <div class="bar"><button data-stzauto>Proposer les zones</button>${Object.entries(ZK).map(([k,v])=>`<button class="chip" data-staddzone="${k}">＋ ${v[0]}</button>`).join('')}</div>
+  <h3 style="margin-top:14px">Meubles 2 en 1</h3>${mo?`<div class="bar"><span class="small" style="align-self:center">État affiché : <b>${mo==='jour'?'jour':mo==='nuit'?'nuit':'mélangé'}</b></span><button data-stmom="jour">☀ Tout en mode jour</button><button data-stmom="nuit">☾ Tout en mode nuit</button></div>`:''}
+  ${mu.map(it=>{const M=MULTI[it.multi],a=altItem(it),c=it.ouvert?a:it,o=it.ouvert?it:a,vol=M[9]?Math.round(M[9]*c.w*c.d/1e4):0;return`<div class="msg">${esc(it.name)} · ${esc(M[3])} ${fmt(c.w)} × ${fmt(c.d)} cm, ${esc(M[4])} ${fmt(o.w)} × ${fmt(o.d)} cm${vol?` · ${fmt(vol)} L de rangement`:''} · <b>${it.ouvert?esc(M[4]):esc(M[3])}</b> <button class="ghost" data-mtog="${esc(it.id)}">${it.ouvert?'Replier':'Déplier'}</button></div>`}).join('')}
+  ${mu.length?`<p class="small">Sur le plan, le contour bleu en pointillés montre l'autre état. Le contrôle d'agencement vérifie les deux (portes, passages, fenêtres). ${(()=>{const v=mu.reduce((s,it)=>{const M=MULTI[it.multi],c=it.ouvert?altItem(it):it;return s+(M[9]?M[9]*c.w*c.d/1e4:0)},0),bedM2=mu.filter(it=>MULTI[it.multi][7]&&MULTI[it.multi][5]!==MULTI[it.multi][6]).reduce((s,it)=>{const o=it.ouvert?it:altItem(it),c=it.ouvert?altItem(it):it;return s+(o.w*o.d-c.w*c.d)/1e4},0);return`${bedM2>0?`Le jour, les lits repliés libèrent ${bedM2.toLocaleString('fr-FR',{maximumFractionDigits:1})} m² au sol.`:''}${v?` Rangement intégré : ${fmt(v)} L.`:''}`})()}</p>`:''}
+  <p class="small" style="margin:8px 0 4px">Ajouter (placé dos au mur, à un endroit où il se déplie) :</p><div class="chips">${Object.entries(MULTI).map(([k,M])=>`<button class="chip" data-maddm="${k}">＋ ${esc(M[0])}</button>`).join('')}</div>
+  <div class="bar" style="margin-top:12px"><button data-stdemo>Créer un studio d'exemple (25 m²)</button></div>`}
+{const _dp=drawPlan;drawPlan=function(){_dp();studioBar()};const _al=all;all=function(){_al();studioCard();studioBar()};
+ const _s2=show2D;show2D=function(){_s2();studioBar()};const _s3=show3D;show3D=async function(){const b=$('#studioBar');if(b)b.hidden=true;return _s3.apply(this,arguments)}}
+{const _ri=renderItems;renderItems=function(){_ri();const r=room();r.items.forEach(it=>{const b=document.querySelector(`#itemCard [data-delitem="${CSS.escape(it.id)}"]`),box=b&&b.closest('.item');if(!box)return;const M=MULTI[it.multi],id=esc(it.id);
+  box.insertAdjacentHTML('beforeend',`<div class="row3"><label class="f">Meuble 2 en 1<select data-mt="${id}.multi"><option value="">Non</option>${Object.entries(MULTI).map(([k,v])=>`<option value="${k}"${it.multi===k?' selected':''}>${esc(v[0])}</option>`).join('')}</select></label>${M?`<label class="f">${esc(it.ouvert?M[3]:M[4])} : largeur<input type="number" inputmode="decimal" data-mt="${id}.w2" value="${esc(it.w2)}"></label><label class="f">profondeur<input type="number" inputmode="decimal" data-mt="${id}.d2" value="${esc(it.d2)}"></label><label class="f">hauteur<input type="number" inputmode="decimal" data-mt="${id}.h2" value="${esc(it.h2)}"></label><button data-mtog="${id}" style="align-self:end">${it.ouvert?'Replier':'Déplier'}</button>`:''}</div>${M?`<p class="small" style="margin:0">Ci-dessus : dimensions ${esc(it.ouvert?M[4]:M[3])} (état affiché).</p>`:''}`)})}}
+{const _sb=renderSelBar;renderSelBar=function(){if(SM.mode!=='meubles'){$('#selBar').innerHTML='';return}_sb();const it=room().items.find(i=>i.id===S.sel);if(it&&MULTI[it.multi]){const b=$('#selBar [data-unsel]');if(b)b.insertAdjacentHTML('beforebegin',`<button class="pri" data-mtog="${esc(it.id)}">${it.ouvert?'Replier':'Déplier'}</button>`)}}}
+function refreshAll(){save();drawPlan();renderItems();studioCard();if(S.view==='3d'&&S.tab==='piece')show3D()}
+// Place un meuble 2 en 1 dos au mur : parmi les emplacements proposés, celui qui pose le moins de problèmes dans ses deux états (circulation comprise).
+function placeMulti(r,key){const M=MULTI[key],B=bbox(r);const it={id:uid(),inv:null,name:M[0],w:M[2][0],d:M[2][1],h:M[2][2],w2:M[1][0],d2:M[1][1],h2:M[1][2],multi:key,ouvert:true,x:Math.round((B.X0+B.X1)/2),y:Math.round((B.Y0+B.Y1)/2),rot:0};
+  const C=candidates(r,{...it,ouv:'abattant',clr:1},r.items).top,V=['jour','nuit'].map(m=>({m,...momentVariant(r,m)}));let best=null;
+  const score=(v,extra)=>{const items=extra?[...v.items,extra]:v.items;PART_OV={items,parts:v.parts};try{const L0=evaluate(r,items);return L0.filter(x=>x.lv==='e').length*100+L0.length}finally{PART_OV=null}};
+  const b0=V.reduce((s,v)=>s+score(v),0);
+  C.forEach(c=>{const o={...it,x:c.x,y:c.y,rot:c.rot},sc=V.reduce((s,v)=>{const want=v.m==='nuit'?M[6]:M[5],x=!!o.ouvert===!!want?o:altItem(o);return s+score(v,x)},0)-b0;if(!best||sc<best.sc)best={sc,c}});
+  if(best)Object.assign(it,{x:best.c.x,y:best.c.y,rot:best.c.rot});setOpen(it,M[5]);return it}
+function demoStudio(){const id=uid(),door=uid(),r={id,name:'Studio (exemple)',type:'Studio',height:250,diag:'',walls:rect(600,420).map((w,i)=>({...w,label:['mur fenêtres','','mur entrée',''][i]})),
+  ops:[{id:uid(),type:'porte-fenetre',wall:0,offset:60,width:140,height:215,sill:0,ouvre:'double'},{id:uid(),type:'fenetre',wall:0,offset:420,width:100,height:135,sill:90,ouvre:'double'},{id:uid(),type:'radiateur',wall:0,offset:320,width:80,height:60,sill:15},{id:door,type:'porte',wall:2,offset:360,width:83,height:204,sill:0,ouvre:'battante',gond:'a',sens:'int'},{id:uid(),type:'prise',wall:1,offset:200,width:8,height:8,sill:30}],
+  items:[],photo:null,extra:''};
+  r.items.push({id:uid(),name:'Kitchenette',w:200,d:62,h:90,x:32,y:319,rot:270},{id:uid(),name:'Table',w:70,d:70,h:75,x:110,y:125,rot:0});
+  r.scens=[{id:uid(),name:'Scénario 1',items:r.items,parts:[{id:uid(),genre:'verriere',x1:300,y1:0,x2:300,y2:320,ep:6,ht:0,pw:0,po:0,ouvre:'battante',gond:'a',cote:'g',ouvert:false}],zones:[]}];r.scen=r.scens[0].id;
+  S.rooms.push(r);S.cur=id;S.sel=null;migrateRoom(r);
+  const bed={id:uid(),inv:null,name:'Lit escamotable 140',w:156,d:215,h:210,w2:156,d2:45,h2:210,multi:'lit-escamotable',ouvert:true,x:492,y:210,rot:90};r.items.push(bed);
+  const sofa={id:uid(),inv:null,name:'Canapé',w:200,d:90,h:80,x:252,y:101,rot:90};r.items.push(sofa);
+  r.items.push({id:uid(),inv:null,name:'Bureau escamotable mural',w:100,d:60,h:110,w2:100,d2:20,h2:110,multi:'bureau-escamotable',ouvert:true,x:545,y:389,rot:180});setOpen(bed,false);
+  r.zones.push(...zoneAuto(r));return r}
+const STK=['stmode','stmom','staddpart','stprot','stptog','stpdoor','stpdel','stpsel','stzauto','staddzone','stzdel','stzsel','stdemo','mtog','maddm'];
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(!STK.some(k=>k in d))return;
+  const r=room(),parts=r.parts,Z=r.zones;
+  if(d.stmode){SM.mode=d.stmode;if(SM.mode!=='meubles')S.sel=null;if(S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D()}drawPlan();return}
+  if(d.stmom){const n=applyMoment(r.items,parts,d.stmom);if(!n)return toast(`Déjà en mode ${d.stmom}.`);refreshAll();toast(d.stmom==='nuit'?'Mode nuit : lits dépliés, séparations fermées. Le contrôle vérifie cet état.':'Mode jour : meubles repliés, séparations ouvertes.');return}
+  if(d.staddpart){addPart(r,d.staddpart);return}
+  if(d.stpsel){SM.mode='cloisons';SM.psel=d.stpsel;drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(d.stzsel){SM.mode='zones';SM.zsel=d.stzsel;drawPlan();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  const p=parts.find(x=>x.id===(d.stpdel||SM.psel));
+  if('stpdel' in d&&p){const i=parts.indexOf(p);parts.splice(i,1);SM.psel=null;refreshAll();toast('Séparation supprimée',()=>{parts.splice(i,0,p);refreshAll()});return}
+  if('stprot' in d&&p){const cx=(p.x1+p.x2)/2,cy=(p.y1+p.y2)/2,rx=(x,y)=>[Math.round(cx-(y-cy)),Math.round(cy+(x-cx))];[p.x1,p.y1]=rx(p.x1,p.y1);[p.x2,p.y2]=rx(p.x2,p.y2);refreshAll();return}
+  if('stptog' in d&&p){p.ouvert=!p.ouvert;refreshAll();return}
+  if('stpdoor' in d&&p){if(p.pw>0)p.pw=0;else{const g=partGeo(p);p.pw=Math.min(83,Math.max(40,Math.round(g.len-20)));p.po=Math.max(0,Math.round((g.len-p.pw)/2/5)*5);p.ouvre=p.ouvre||'battante'}refreshAll();return}
+  if('stzauto' in d){const old=Z.splice(0,Z.length,...zoneAuto(r));SM.zsel=null;refreshAll();toast('Zones proposées d\'après le lit, les séparations et l\'entrée. Ajuste-les au doigt (bouton Zones).',()=>{Z.splice(0,Z.length,...old);refreshAll()});return}
+  if(d.staddzone){addZone(r,d.staddzone);return}
+  if('stzdel' in d){const id=d.stzdel||SM.zsel,i=Z.findIndex(z=>z.id===id);if(i<0)return;const z=Z.splice(i,1)[0];SM.zsel=null;refreshAll();toast('Zone supprimée',()=>{Z.splice(i,0,z);refreshAll()});return}
+  if(d.mtog){const it=r.items.find(x=>x.id===d.mtog);if(it&&setOpen(it,!it.ouvert)){refreshAll();renderSelBar()}return}
+  if(d.maddm){const it=placeMulti(r,d.maddm);r.items.push(it);S.sel=it.id;SM.mode='meubles';refreshAll();toast(`${it.name} placé dos au mur, ${it.ouvert?MULTI[it.multi][4]:MULTI[it.multi][3]}. Le contrôle vérifie aussi l'autre état.`);return}
+  if('stdemo' in d){const old=S.cur;const r2=demoStudio();save();all();go('piece');toast('Studio d\'exemple créé : verrière, lit escamotable, bureau mural et zones.',()=>{S.rooms=S.rooms.filter(x=>x!==r2);S.cur=old;save();all()});return}},true);
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches)return;
+  if(t.matches('select[data-staddpart],select[data-staddzone]')){const v=t.value;t.value='';if(!v)return;if(t.matches('[data-staddpart]'))addPart(room(),v);else addZone(room(),v);return}
+  if(t.matches('[data-pt]')){const[id,f]=t.dataset.pt.split('.'),r=room(),p=(r.parts||[]).find(x=>x.id===id);if(!p)return;setPart(p,f,t.value);refreshAll();return}
+  if(t.matches('[data-mt]')){const[id,f]=t.dataset.mt.split('.'),r=room(),it=r.items.find(x=>x.id===id);if(!it)return;
+    if(f==='multi'){if(!t.value){if(it.ouvert)setOpen(it,false);['multi','w2','d2','h2','ouvert'].forEach(k=>delete it[k])}else{const M=MULTI[t.value];if(it.ouvert)setOpen(it,false);it.multi=t.value;it.ouvert=false;it.w2=+it.w;it.d2=Math.max(+it.d,Math.round(+it.d-M[1][1]+M[2][1]));it.h2=M[2][2]===M[1][2]?+it.h:M[2][2]}}
+    else{const v=+t.value;if(v>0)it[f]=v}refreshAll();return}},true);
+document.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('input[data-pt]')){const[id,f]=t.dataset.pt.split('.'),p=(room().parts||[]).find(x=>x.id===id);if(p&&t.value!==''){setPart(p,f,t.value);save();drawPlan()}}});
+function setPart(p,f,v){const g=partGeo(p);
+  if(f==='genre'&&PG[v]){const was=p.genre;p.genre=v;if((+p.ep||0)===PG[was].ep)p.ep=PG[v].ep;if((+p.ht||0)===PG[was].ht)p.ht=PG[v].ht;if(PG[v].mob)p.pw=0;return}
+  if(f==='len'||f==='ang'){const len=f==='len'?Math.max(10,+v||0):g.len,a=f==='ang'?(+v||0)*Math.PI/180:Math.atan2(g.uy,g.ux);p.x2=Math.round(p.x1+Math.cos(a)*len);p.y2=Math.round(p.y1+Math.sin(a)*len);return}
+  if(f==='x1'||f==='y1'){const nv=Math.round(+v||0),dx=f==='x1'?nv-p.x1:0,dy=f==='y1'?nv-p.y1:0;p.x1+=dx;p.y1+=dy;p.x2+=dx;p.y2+=dy;return}
+  if(f==='ouvre'){if(!v){p.pw=0;return}p.ouvre=v;if(!(p.pw>0)){p.pw=Math.min(83,Math.max(40,Math.round(g.len-20)));p.po=Math.max(0,Math.round((g.len-p.pw)/2/5)*5)}return}
+  if(f==='ouvert'){p.ouvert=v==='1';return}
+  if(f==='gond'||f==='cote'){p[f]=v;return}
+  if(['ep','ht','pw','po'].includes(f))p[f]=Math.max(0,+v||0)}
+function addZone(r,zk){const B=bbox(r),z={id:uid(),zk,x:Math.round(B.X0+20),y:Math.round(B.Y0+20),w:Math.round(Math.min(200,(B.X1-B.X0)/2)),d:Math.round(Math.min(200,(B.Y1-B.Y0)/2))};r.zones.push(z);SM.mode='zones';SM.zsel=z.id;refreshAll()}
+function addPart(r,genre){const B=bbox(r),W=B.X1-B.X0,H=B.Y1-B.Y0,x=Math.round((B.X0+W*.6)/5)*5,p=cleanPart({id:uid(),genre,x1:x,y1:Math.round(B.Y0),x2:x,y2:Math.round(B.Y0+H*(genre==='demi'?.45:.7)),pw:0,po:0});r.parts.push(p);SM.mode='cloisons';SM.psel=p.id;refreshAll();if(S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view==='2d'));show2D()}
+  toast(`${PG[genre].n} ajoutée depuis le mur A : glisse-la ou tire ses extrémités, ou saisis ses cotes dans la carte Studio.`)}
+
+/* ===== Glisser au doigt : cloisons (corps et extrémités) et zones (corps et coins) ===== */
+let SD=null;
+function snapEnd(r,x,y,ox,oy){x=Math.round(x/5)*5;y=Math.round(y/5)*5;if(Math.abs(x-ox)<10)x=ox;if(Math.abs(y-oy)<10)y=oy;
+  let best=null;wallInfo(r).forEach(w=>{const t=Math.max(0,Math.min(w.len,(x-w.A[0])*w.ux+(y-w.A[1])*w.uy)),px=w.A[0]+w.ux*t,py=w.A[1]+w.uy*t,d=Math.hypot(x-px,y-py);if(d<15&&(!best||d<best.d))best={d,px,py}});
+  if(best){x=Math.round(best.px);y=Math.round(best.py)}const B=bbox(r);return[Math.max(B.X0,Math.min(B.X1,x)),Math.max(B.Y0,Math.min(B.Y1,y))]}
+function redrawStudioLayer(){const r=room(),svg=$('#planBox svg');if(!svg)return;const vb=svg.viewBox.baseVal,fs=Math.max(9,Math.max(vb.width,vb.height)/30),a=svg.querySelector('#stZones'),b=svg.querySelector('#stParts'),parts=r.parts||[];
+  if(a)a.innerHTML=zonesSVG(zonesOf(r),{},fs);if(b)b.innerHTML=parts.map(p=>partSVG(p,parts,{},fs)).join('')}
+$('#planBox').addEventListener('pointerdown',e=>{if(SM.mode==='meubles'||SD||(e.pointerType==='mouse'&&e.button!==0))return;const svg=$('#planBox svg');if(!svg)return;const r=room(),t=e.target.closest('[data-ph],[data-part],[data-zh],[data-zone]'),pt=svgPt(svg,e);
+  if(!t){if(SM.psel||SM.zsel){SM.psel=null;SM.zsel=null;redrawStudioLayer();studioBar()}return}
+  if(t.dataset.ph||t.dataset.part){const[id,k]=(t.dataset.ph||t.dataset.part).split(':'),p=r.parts.find(x=>x.id===id);if(!p)return;SM.psel=id;SD={kind:k?'end':'part',k,p,o:{...p},pt,pid:e.pointerId,cx:e.clientX,cy:e.clientY,moved:false}}
+  else{const[id,k]=(t.dataset.zh||t.dataset.zone).split(':'),z=r.zones.find(x=>x.id===id);if(!z)return;SM.zsel=id;SD={kind:k?'zc':'zone',k,z,o:{...z},pt,pid:e.pointerId,cx:e.clientX,cy:e.clientY,moved:false}}
+  try{svg.setPointerCapture(e.pointerId)}catch(_){}redrawStudioLayer();studioBar();e.preventDefault()},true);
+$('#planBox').addEventListener('pointermove',e=>{if(!SD||e.pointerId!==SD.pid)return;if(!SD.moved){if(Math.hypot(e.clientX-SD.cx,e.clientY-SD.cy)<6)return;SD.moved=true}
+  const r=room(),pt=svgPt($('#planBox svg'),e),dx=Math.round((pt.x-SD.pt.x)/5)*5,dy=Math.round((pt.y-SD.pt.y)/5)*5,o=SD.o,B=bbox(r);
+  if(SD.kind==='end'){const p=SD.p,[x,y]=SD.k==='1'?snapEnd(r,o.x1+dx,o.y1+dy,o.x2,o.y2):snapEnd(r,o.x2+dx,o.y2+dy,o.x1,o.y1);if(SD.k==='1'){p.x1=x;p.y1=y}else{p.x2=x;p.y2=y}}
+  else if(SD.kind==='part'){const p=SD.p,cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),ddx=cl(dx,B.X0-Math.min(o.x1,o.x2),B.X1-Math.max(o.x1,o.x2)),ddy=cl(dy,B.Y0-Math.min(o.y1,o.y2),B.Y1-Math.max(o.y1,o.y2));Object.assign(p,{x1:o.x1+ddx,y1:o.y1+ddy,x2:o.x2+ddx,y2:o.y2+ddy})}
+  else if(SD.kind==='zone'){const z=SD.z;z.x=Math.max(B.X0,Math.min(B.X1-z.w,o.x+dx));z.y=Math.max(B.Y0,Math.min(B.Y1-z.d,o.y+dy))}
+  else{const z=SD.z;if(SD.k==='br'){z.w=Math.max(40,Math.min(B.X1-o.x,o.w+dx));z.d=Math.max(40,Math.min(B.Y1-o.y,o.d+dy))}else{const nx=Math.max(B.X0,Math.min(o.x+o.w-40,o.x+dx)),ny=Math.max(B.Y0,Math.min(o.y+o.d-40,o.y+dy));z.w=o.x+o.w-nx;z.d=o.y+o.d-ny;z.x=nx;z.y=ny}}
+  redrawStudioLayer();e.preventDefault()},true);
+const stEnd=e=>{if(!SD||(e&&e.pointerId!==SD.pid))return;const{moved,kind,p,z,o}=SD;SD=null;if(e&&e.type==='pointercancel'&&moved)Object.assign(kind==='end'||kind==='part'?p:z,o);if(moved){save();studioCard()}drawPlan()};
+$('#planBox').addEventListener('pointerup',stEnd,true);$('#planBox').addEventListener('pointercancel',stEnd,true);
+
+window.__deco.evalTxt=()=>evaluate(room()).map(x=>x.t);window.__deco.evalAll=()=>evaluate(room());window.__deco.buildPrompt=()=>buildPrompt();window.__deco.drawPlan=()=>drawPlan();
+window.__deco.studio={partsOf,partSpans,partRects,partIssues,zoneAuto,zoneReport,altItem,setOpen,applyMoment,moment,twoStateIssues,opMode,zones:r=>zones(r),demoStudio,SM};
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
   await loadHist();if(!HIST.length)pushHist('Première version');await loadBK();
