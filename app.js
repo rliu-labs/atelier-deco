@@ -647,7 +647,7 @@ function renderData(){setTimeout(renderHist);
 function cname(h){const v=h.replace('#',''),rgb=[0,2,4].map(i=>parseInt(v.slice(i,i+2),16));let b=null;for(const[n,c]of CNAMES){const q=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),d=q.reduce((s,x,i)=>s+(x-rgb[i])**2,0);if(!b||d<b[1])b=[n,d]}return b[0]}
 // Description de la vue 3D jointe, selon le mode de rendu choisi.
 function mock3D(){const r=room();return is3DReal()?`une maquette 3D de ma pièce aux bonnes dimensions (sol : ${FLOORS[floorOf(r)].toLowerCase()}, murs en ${WALLF[wallFinOf(r)].toLowerCase()}) : les meubles gardés ont leur finition réelle, les meubles prévus sont des volumes simplifiés aux couleurs de ma palette`:'une maquette 3D simplifiée de ma pièce : les boîtes beiges sont mes meubles à garder, les grises des meubles prévus'}
-function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(poly(r)))/1e4,rectish=r.walls.length===4&&r.walls.every(w=>Math.abs(w.turn)===90);
+function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(poly(r)))/1e4,rectish=r.walls.length===4&&r.walls.every(w=>Math.abs(Math.abs(w.turn)-90)<1.5);
   const walls=W.map((w,i)=>`mur ${L(i)} ${fmt(w.len)} cm${r.walls[i].label?` (${r.walls[i].label})`:''}`).join(', ');
   const ops=r.ops.map(o=>{const t=OPS[o.type][0];return o.type==='prise'?`prise sur le mur ${L(o.wall)} à ${fmt(o.offset)} cm du coin ${o.wall+1}`:`${t.toLowerCase()} sur le mur ${L(o.wall)}, à ${fmt(o.offset)} cm du coin ${o.wall+1}, ${fmt(o.width)} cm de large × ${fmt(o.height)} cm de haut${+o.sill?`, à ${fmt(o.sill)} cm du sol`:''}`});
   const keep=[],other=[];r.items.forEach(it=>{if(it.test)return;const nw=nearWall(r,it),inv=S.inv.find(v=>v.id===it.inv),pos=nw?(nw.d<=12?`contre le mur ${L(nw.i)}`:`à ${fmt(nw.d)} cm du mur ${L(nw.i)}`):'';const t=`${it.name} ${fmt(it.w)} × ${fmt(it.d)} cm, ${fmt(it.h)} cm de haut${inv&&inv.finish?` (${inv.finish})`:''}, ${pos}`;(it.inv&&invStatus(it.inv)==='garder'?keep:other).push(t)});
@@ -3341,6 +3341,393 @@ $('#planBox').addEventListener('pointerdown',e=>{if(!TECH.place||S.view!=='2d'||
   else{if(q.d>80)return toast('Touche plus près d\'un mur.');p={id:uid(),t,wall:q.wall,offset:q.offset,h:TK[t][3]??0,app,ex:false,sol:false,note:''}}
   const T=techOf(r);T.pts.push(p);TECH.place='';TECH.show=true;techSave();toast(`${TK[t][0]} posé${/^(Prise|Applique|Arrivée|Évacuation|Chute|Bouche)/.test(TK[t][0])?'e':''} : ajuste sa cote dans la liste`,()=>{T.pts=T.pts.filter(x=>x!==p);techSave()})},true);
 Object.assign(window.__deco,{drawPlan:()=>drawPlan(),techAuto:()=>techAuto(room()),techChecks:()=>techChecks(room()),techBoard,techText:()=>techText(room()),techAllText,techCodes:()=>techCodes(room())});
+/* ---------- Planning de travaux (tout le logement) ----------
+   Pour chaque pièce, les lots de travaux (dépose, plomberie, électricité, plaques, carrelage,
+   peinture, sol, cuisine, finitions, meubles), avec leur corps de métier, une durée tirée des
+   cotes du plan, le séchage à respecter et les dépendances (on ne referme pas un mur avant
+   l'électricien, on ne pose pas le parquet avant la dernière couche de peinture…).
+   Ordonnancement : chaque corps de métier est une équipe qui ne fait qu'une chose à la fois,
+   Richard aussi (« moi ») ; les artisans travaillent du lundi au vendredi, Richard selon le
+   rythme choisi ; le séchage court en jours calendaires. Durées en demi-journées.
+   Tout est gardé dans S.trav : début, rythme, délais de livraison, lots choisis par pièce,
+   durées et intervenants modifiés, étapes faites, étapes ajoutées à la main. */
+const TV_TR={demol:['Démolition, dépose','#8d6e63'],plomb:['Plombier','#1e88e5'],elec:['Électricien','#e0a100'],plaq:['Plaquiste','#78909c'],carre:['Carreleur','#00897b'],
+  menu:['Menuisier','#a1887f'],peint:['Peintre','#7e57c2'],sol:['Poseur de sol','#6d4c41'],cuis:['Cuisiniste','#ef6c00'],nett:['Nettoyage','#607d8b'],meub:['Meubles et déco','#43a047'],autre:['Autre','#9e9e9e']};
+const TV_MOI=1.8;// un bricoleur met environ 1,8 fois le temps d'un artisan
+const TV_SOLN={stratifie:'parquet flottant',vinyle:'vinyle clipsable',moquette:'moquette',renov:'rénovation du parquet',peinture:'peinture de sol'};
+// Lots dans l'ordre d'un chantier. dep : lots qui doivent être finis avant (si absents de la pièce, on remonte à leurs propres prérequis).
+const TV_LOTS=[
+  {k:'depose',t:'Dépose et démolition',tr:'demol',dep:[],dur:c=>.5+c.A*.06,d:'Anciens revêtements, sanitaires, cloisons à abattre. Prévois l\'évacuation des gravats (sacs, benne ou déchetterie).'},
+  {k:'plomb1',t:'Plomberie : réseaux encastrés (1er passage)',tr:'plomb',dep:['depose'],dur:c=>c.wet?1.5:1,def:c=>false,d:'Arrivées d\'eau et évacuations posées avant de refermer murs et sol.'},
+  {k:'elec1',t:'Électricité : saignées, gaines, boîtiers (1er passage)',tr:'elec',dep:['depose'],dur:c=>.5+c.A*.06,d:'Gaines et boîtes encastrées avant les plaques et l\'enduit. Nombre de prises et circuits selon la NF C 15-100.'},
+  {k:'cloison',t:'Cloisons et doublages',tr:'plaq',dep:['plomb1','elec1'],dur:c=>1+c.P*.08,d:'Rails, montants, isolant, plaques de plâtre (hydrofuges en pièce d\'eau).'},
+  {k:'bandes',t:'Bandes et enduits des plaques',tr:'plaq',dep:['cloison'],dur:c=>.5+c.P*.04,lag:1,d:'Bandes, deux passes d\'enduit, ponçage. Séchage d\'une passe à l\'autre.'},
+  {k:'ragreage',t:'Ragréage du sol',tr:'carre',dep:['bandes','plomb1','elec1','depose'],dur:c=>.5,lag:2,d:'Sol remis de niveau (3 mm maximum sous la règle de 2 m). Ne pas marcher dessus 24 h, attendre 48 h avant de poser.'},
+  {k:'spec',t:'Étanchéité sous carrelage (SPEC)',tr:'carre',dep:['ragreage','bandes','plomb1'],dur:()=>.5,lag:1,d:'Système de protection à l\'eau sous carrelage autour de la douche ou de la baignoire.'},
+  {k:'faience',t:'Faïence murale',tr:'carre',dep:['spec','bandes','plomb1'],dur:c=>c.wet?2:1,d:'Crédence de cuisine ou murs de la salle d\'eau, joints compris.'},
+  {k:'carrsol',t:'Carrelage au sol',tr:'carre',dep:['faience','ragreage','spec'],dur:c=>.5+c.A/8,lag:1,d:'Calepinage, double encollage, joints le lendemain. Pas de passage pendant 24 h.'},
+  {k:'menuis',t:'Menuiseries intérieures (portes, placards)',tr:'menu',dep:['bandes'],dur:()=>1,d:'Blocs-portes, façades de placard, avant la peinture.'},
+  {k:'peintprep',t:'Peinture : préparation et impression',tr:'peint',dep:['bandes','menuis','faience','carrsol','elec1'],dur:c=>.5+c.Pt/40,lag:1,d:'Rebouchage, ponçage, lessivage, sous-couche d\'impression.'},
+  {k:'peintfin',t:'Peinture : deux couches de finition',tr:'peint',dep:['peintprep'],dur:c=>.5+c.Pt/30,lag:1,d:'Plafond d\'abord, puis murs. Attendre 24 h avant de plaquer un meuble contre un mur.'},
+  {k:'sol',t:c=>`Sol : ${TV_SOLN[c.works.sol]||'parquet flottant ou vinyle'}`,tr:'sol',dep:['peintfin','ragreage'],dur:c=>.5+c.A/(c.works.sol==='renov'?12:20),lag:c=>c.works.sol==='renov'?2:c.works.sol==='peinture'?1:0,d:'Lames livrées 48 h avant dans la pièce pour s\'acclimater. Après la peinture pour ne pas la tacher.'},
+  {k:'cuisine',t:'Pose de la cuisine',tr:'cuis',dep:['sol','carrsol','faience','peintfin','plomb1','elec1'],dur:()=>2,lead:'cuis',d:'Meubles, plan de travail, électroménager. Raccordements faits ensuite par le plombier et l\'électricien.'},
+  {k:'plomb2',t:'Plomberie : appareils (WC, lavabo, douche, robinets)',tr:'plomb',dep:['faience','carrsol','cuisine','peintfin','sol'],dur:c=>c.wet?1:.5,d:'Pose et raccordement des appareils, joints silicone, essais d\'étanchéité.'},
+  {k:'elec2',t:'Électricité : prises, interrupteurs, luminaires',tr:'elec',dep:['peintfin','cuisine','faience','sol'],dur:c=>.5+c.wired*.15,d:'Appareillage posé sur les murs peints, essais, luminaires raccordés.'},
+  {k:'plinthes',t:'Plinthes et joints de finition',tr:'menu',dep:['sol','peintfin','carrsol'],dur:c=>.25+c.Pm/30,d:'Plinthes fixées au mur (jamais au sol flottant), mastic acrylique, retouches.'},
+  {k:'nett',t:'Nettoyage de fin de chantier',tr:'nett',dep:['*'],dur:c=>.25+c.A*.02,d:'Aspirateur de chantier, lessivage des sols, vitres. Aérer 48 h après la peinture.'},
+  {k:'meubles',t:'Livraison, montage et placement des meubles',tr:'meub',dep:['nett'],dur:c=>c.mount,lead:'meub',d:'Montage près de leur place, puis placement selon le plan (PDF à l\'échelle).'},
+  {k:'deco',t:'Déco : rideaux, tapis, cadres, plantes',tr:'meub',dep:['meubles','nett'],dur:()=>.5,d:''}];
+const TV_LOT=Object.fromEntries(TV_LOTS.map((l,i)=>[l.k,{...l,i}]));
+const TV_SELF=new Set(['peint','sol','nett','meub']);// par défaut faits par Richard ; le reste par un artisan
+const TV_CAL={ouvres:'Jours ouvrés (lun. à ven.)',we:'Week-ends seulement',tous:'Tous les jours (congés)'};
+const isoDay=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmtJ=j=>`${(Math.round(j*2)/2).toLocaleString('fr-FR')} j`;
+function tvState(){if(!obj(S.trav))S.trav={};const t=S.trav;
+  if(typeof t.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(t.start))t.start='';
+  if(!Object.prototype.hasOwnProperty.call(TV_CAL,t.cal))t.cal='we';
+  if(!obj(t.lead))t.lead={};['cuis','meub'].forEach((k,i)=>{const v=+t.lead[k];t.lead[k]=Number.isFinite(v)&&v>=0?Math.min(26,v):[5,3][i]});
+  if(!obj(t.rooms))t.rooms={};if(!obj(t.ov))t.ov={};if(!obj(t.done))t.done={};
+  t.custom=arr(t.custom).filter(x=>obj(x)&&x.id&&typeof x.t==='string'&&x.t.trim()).slice(0,60).map(x=>({id:x.id,t:x.t.slice(0,160),tr:Object.prototype.hasOwnProperty.call(TV_TR,x.tr)?x.tr:'autre',room:typeof x.room==='string'?x.room:'',j:Number.isFinite(+x.j)&&+x.j>0?Math.min(60,+x.j):1,who:x.who==='moi'?'moi':'pro',after:typeof x.after==='string'?x.after:''}));
+  return t}
+const tvWet=r=>/bain|eau|wc|toilette|douche/i.test(`${r.type} ${r.name}`),tvKit=r=>/cuisine|kitchenette/i.test(`${r.type} ${r.name}`);
+// Quantités d'une pièce utilisées par les durées
+function tvCtx(r){const W=chWorks(r),A=roomM2(r),P=r.walls.reduce((s,w)=>s+(+w.len||0),0)/100,walls=paintArea(r),ceil=W.ceil?A:0;
+  const furn=(r.shop||[]).filter(x=>obj(x)&&+x.w>0&&+x.d>0),mh=furn.reduce((s,x)=>s+mountH(+x.w,+x.d,+x.h||0)*Math.max(1,Math.round(+x.qty||1)),0),items=r.items.filter(i=>!i.test).length;
+  return{r,A,P,Pm:chSkirt(r),Pt:(W.paint?walls:0)+ceil||walls,works:W,wet:tvWet(r),kit:tvKit(r),wired:W.wired.length,items,mount:Math.max(.5,Math.round((.25+mh/6+items*.05)*2)/2)}}
+// Lots proposés par défaut, d'après la check-list de chantier de la pièce
+function tvDefault(k,c){const W=c.works;switch(k){
+  case'peintprep':case'peintfin':return W.paint;case'sol':return['stratifie','vinyle','moquette','renov','peinture'].includes(W.sol);
+  case'carrsol':return W.sol==='carrelage';case'ragreage':return W.sol==='carrelage';case'plinthes':return!!W.pl;case'elec2':return W.wired.length>0;
+  case'meubles':return c.items>0||(c.r.shop||[]).some(x=>+x.w>0&&+x.d>0);default:return false}}
+// Rénovation complète : tous les lots utiles selon le type de pièce
+function tvFull(k,c){const wet=c.wet,kit=c.kit;switch(k){
+  case'depose':case'elec1':case'elec2':case'peintprep':case'peintfin':case'nett':case'deco':return true;
+  case'plomb1':case'plomb2':case'faience':return wet||kit;case'spec':return wet;case'ragreage':return true;
+  case'carrsol':return wet;case'sol':return!wet;case'cuisine':return kit;case'plinthes':return!wet;case'meubles':return c.items>0;default:return false}}
+function tvLots(r,c){const t=tvState(),R=obj(t.rooms[r.id])?t.rooms[r.id]:{},on=new Set();
+  TV_LOTS.forEach(l=>{if(l.k==='nett'||l.k==='deco')return;const v=obj(R.lots)?R.lots[l.k]:undefined;if(v===true||(v!==false&&tvDefault(l.k,c)))on.add(l.k)});
+  ['nett','deco'].forEach(k=>{const v=obj(R.lots)?R.lots[k]:undefined;if(v===true||(v!==false&&on.size>0&&!(k==='nett'&&on.size===1&&on.has('meubles'))))on.add(k)});
+  return on}
+function tvPreds(k,on,seen=new Set()){const out=new Set(),l=TV_LOT[k];if(!l)return out;
+  const deps=l.dep.includes('*')?TV_LOTS.filter(x=>x.i<l.i&&!['meubles','deco'].includes(x.k)).map(x=>x.k):l.dep;
+  deps.forEach(d=>{if(seen.has(d))return;seen.add(d);if(on.has(d))out.add(d);else tvPreds(d,on,seen).forEach(x=>out.add(x))});return out}
+// Liste des tâches de tout le logement
+function tvTasks(){const t=tvState(),out=[];
+  S.rooms.forEach((r,ri)=>{const c=tvCtx(r),on=tvLots(r,c);
+    TV_LOTS.forEach(l=>{if(!on.has(l.k))return;const key=`${r.id}:${l.k}`,ov=obj(t.ov[key])?t.ov[key]:{},base=Math.max(.5,Math.round(l.dur(c)*2)/2),who=ov.who==='moi'||ov.who==='pro'?ov.who:TV_SELF.has(l.tr)?'moi':'pro';
+      const j=Number.isFinite(+ov.j)&&+ov.j>0?Math.min(60,+ov.j):who==='moi'?Math.max(.5,Math.ceil(base*TV_MOI*2)/2):base;
+      out.push({key,r,ri,lot:l.k,li:l.i,t:typeof l.t==='function'?l.t(c):l.t,tr:l.tr,who,j,base,custom:false,lag:typeof l.lag==='function'?l.lag(c):(l.lag||0),lead:l.lead||'',d:l.d,
+        deps:[...tvPreds(l.k,on)].map(d=>`${r.id}:${d}`)})})});
+  t.custom.forEach(x=>{const r=S.rooms.find(q=>q.id===x.room)||null,af=out.find(o=>o.key===x.after);
+    out.push({key:`c:${x.id}`,id:x.id,r,ri:r?S.rooms.indexOf(r):S.rooms.length,lot:'',li:af?af.li+.5:TV_LOTS.length,t:x.t,tr:x.tr,who:x.who,j:x.j,base:x.j,custom:true,lag:0,lead:'',d:'',deps:af?[af.key]:[]})});
+  return out}
+// Calendrier : demi-journées depuis le début du chantier
+function tvBase(){const t=tvState(),d=t.start?new Date(t.start+'T00:00:00'):new Date();d.setHours(0,0,0,0);return d}
+function tvDate(base,day){const d=new Date(base);d.setDate(d.getDate()+day);return d}
+function tvWorks(who,dow){const t=tvState();if(who!=='moi')return dow>=1&&dow<=5;return t.cal==='tous'?true:t.cal==='ouvres'?dow>=1&&dow<=5:dow===0||dow===6}
+function tvSchedule(tasks){const t=tvState(),base=tvBase(),dow0=base.getDay(),wk=(who,s)=>tvWorks(who,(dow0+Math.floor(s/2))%7);
+  const free={},byKey=new Map(tasks.map(x=>[x.key,x])),left=new Set(tasks.map(x=>x.key));
+  tasks.forEach(x=>{x.deps=x.deps.filter(d=>byKey.has(d))});
+  let guard=0;while(left.size&&guard++<5000){
+    const ready=tasks.filter(x=>left.has(x.key)&&x.deps.every(d=>!left.has(d)));
+    if(!ready.length){tasks.filter(x=>left.has(x.key)).forEach(x=>{x.deps=[];});continue}
+    ready.sort((a,b)=>a.li-b.li||a.ri-b.ri);const x=ready[0];left.delete(x.key);
+    const res=x.who==='moi'?'moi':x.tr;let e=0;x.why=null;
+    x.deps.forEach(d=>{const p=byKey.get(d),v=p.end+p.lag*2;if(v>e){e=v;x.why=p}});
+    if(x.lead){const v=(t.lead[x.lead]||0)*14;if(v>e){e=v;x.why={lead:x.lead}}}
+    if((free[res]?.end||0)>e){e=free[res].end;x.why=free[res]}
+    let s=e,n=Math.max(1,Math.round(x.j*2)),lim=0;while(!wk(x.who,s)&&lim++<60)s++;x.start=s;
+    while(n>0&&lim++<4000){if(wk(x.who,s))n--;s++}x.end=s;free[res]=x}
+  // Chemin critique : on remonte depuis la tâche qui finit le plus tard, par la contrainte qui a fixé chaque début
+  const last=tasks.reduce((m,x)=>!m||x.end>m.end?x:m,null);tasks.forEach(x=>x.crit=false);
+  for(let x=last,g=0;x&&x.key&&g<500;x=x.why,g++)x.crit=true;
+  return{base,days:last?Math.ceil(last.end/2):0}}
+function tvTrades(tasks,base){const m=new Map();tasks.filter(x=>x.who==='pro').forEach(x=>{if(!m.has(x.tr))m.set(x.tr,{tr:x.tr,s:x.start,e:x.end,j:0,rooms:new Set(),n:0});const g=m.get(x.tr);g.s=Math.min(g.s,x.start);g.e=Math.max(g.e,x.end);g.j+=x.j;g.n++;if(x.r)g.rooms.add(x.r.name)});
+  return[...m.values()].sort((a,b)=>a.s-b.s)}
+const tvDay=(base,s)=>tvDate(base,Math.floor(s/2)).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+const tvEndDay=(base,e)=>tvDay(base,Math.max(0,e-1));
+function tvGantt(tasks,base,days){if(!tasks.length)return'';const dw=days>70?9:days>35?13:18,LW=190,RH=24,top=34,W=LW+days*dw+12,H=top+tasks.length*RH+8,today=Math.floor((Date.now()-base)/864e5);
+  let g='';for(let d=0;d<days;d++){const dt=tvDate(base,d),dw0=dt.getDay();if(dw0===0||dw0===6)g+=`<rect x="${LW+d*dw}" y="${top-4}" width="${dw}" height="${H-top}" fill="currentColor" opacity=".07"/>`;
+    if(dw0===1||d===0)g+=`<line x1="${LW+d*dw}" y1="${top-8}" x2="${LW+d*dw}" y2="${H}" stroke="currentColor" opacity=".18"/><text x="${LW+d*dw+2}" y="${top-14}" font-size="10" fill="currentColor" opacity=".75">${esc(dt.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))}</text>`}
+  if(today>=0&&today<days)g+=`<line x1="${LW+(today+.5)*dw}" y1="${top-8}" x2="${LW+(today+.5)*dw}" y2="${H}" stroke="#d32f2f" stroke-width="1.5"/><text x="${LW+(today+.5)*dw+3}" y="${top-2}" font-size="9" fill="#d32f2f">aujourd'hui</text>`;
+  const T=tvState();
+  tasks.forEach((x,i)=>{const y=top+i*RH,col=TV_TR[x.tr][1],done=!!T.done[x.key],x0=LW+x.start/2*dw,w=Math.max(3,(x.end-x.start)/2*dw),lab=`${x.r?x.r.name+' · ':''}${x.t}`;
+    g+=`<text x="4" y="${y+15}" font-size="11" fill="currentColor"${done?' opacity=".5"':''}>${esc(lab.length>30?lab.slice(0,29)+'…':lab)}<title>${esc(lab)}</title></text>`;
+    g+=`<rect x="${x0}" y="${y+4}" width="${w}" height="${RH-9}" rx="3" fill="${col}" fill-opacity="${done?.3:x.who==='moi'?.55:.9}"${x.crit?' stroke="#d32f2f" stroke-width="2"':''}${x.who==='moi'?' stroke-dasharray="4 2"':''}><title>${esc(lab)} · ${esc(TV_TR[x.tr][0])}${x.who==='moi'?' (moi)':''} · ${fmtJ(x.j)} · ${esc(tvDay(base,x.start))} → ${esc(tvEndDay(base,x.end))}</title></rect>`;
+    if(x.lag)g+=`<rect x="${LW+x.end/2*dw}" y="${y+RH/2-1}" width="${x.lag*dw}" height="2" fill="${col}" opacity=".6"><title>Séchage : ${x.lag} j</title></rect>`;
+    if(done)g+=`<text x="${x0+3}" y="${y+15}" font-size="11" fill="currentColor">✓</text>`});
+  return`<div class="scroll" style="overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-top:10px"><svg id="tvGantt" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;color:var(--ink);font-family:Inter,sans-serif" role="img" aria-label="Diagramme de Gantt du chantier">${g}</svg></div>`}
+let TV_OPEN=null;
+function renderTravaux(){const el=$('#travauxCard');if(!el||!S)return;const t=tvState(),tasks=tvTasks(),{base,days}=tvSchedule(tasks),tr=tvTrades(tasks,base);
+  const end=days?tvDate(base,days-1):null,done=tasks.filter(x=>t.done[x.key]).length,moi=tasks.filter(x=>x.who==='moi').reduce((s,x)=>s+x.j,0),pro=tasks.filter(x=>x.who==='pro').reduce((s,x)=>s+x.j,0);
+  const nxt=[...tasks].sort((a,b)=>a.start-b.start).find(x=>!t.done[x.key]),crit=tasks.filter(x=>x.crit).sort((a,b)=>a.start-b.start);
+  const lotRows=S.rooms.map(r=>{const c=tvCtx(r),on=tvLots(r,c),mine=tasks.filter(x=>x.r===r).sort((a,b)=>a.start-b.start);
+    return`<details data-tvroom="${esc(r.id)}"${TV_OPEN===r.id?' open':''} style="border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 8px"><summary style="cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center;gap:8px">${esc(r.name)}<span class="small" style="font-weight:500">${fmtM2(c.A)} · ${mine.length} étape${mine.length>1?'s':''}${mine.length?` · ${fmtJ(mine.reduce((s,x)=>s+x.j,0))}`:''}</span></summary>
+      <p class="small" style="margin:4px 0 6px">Lots de travaux dans cette pièce${c.wet?' (pièce d\'eau)':c.kit?' (cuisine)':''} :</p><div class="chips">${TV_LOTS.map(l=>`<button class="chip${on.has(l.k)?' on':''}" data-tvlot="${esc(r.id)}:${l.k}" aria-pressed="${on.has(l.k)}" style="min-height:36px;padding:6px 10px;font-size:13px">${esc(typeof l.t==='function'?l.t(c):l.t)}</button>`).join('')}</div>
+      ${mine.length?`<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Étape</th><th style="width:84px">Durée (j)</th><th style="width:110px">Qui</th><th style="width:44px">Fait</th></tr></thead><tbody>${mine.map(x=>`<tr${x.crit?' style="box-shadow:inset 3px 0 0 #d32f2f"':''}><td><span class="small" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${TV_TR[x.tr][1]};margin-right:6px"></span>${esc(x.t)}<div class="small">${esc(TV_TR[x.tr][0])} · ${esc(tvDay(base,x.start))} → ${esc(tvEndDay(base,x.end))}${x.lag?` · séchage ${x.lag} j`:''}${x.custom?' · ajoutée':''}</div></td>
+        <td><input type="number" inputmode="decimal" min="0.5" step="0.5" value="${x.j}" data-tvj="${esc(x.key)}" aria-label="Durée en jours : ${esc(x.t)}"></td>
+        <td><select data-tvwho="${esc(x.key)}" aria-label="Qui fait : ${esc(x.t)}"><option value="pro"${x.who==='pro'?' selected':''}>Artisan</option><option value="moi"${x.who==='moi'?' selected':''}>Moi</option></select></td>
+        <td><input type="checkbox" data-tvdone="${esc(x.key)}" ${t.done[x.key]?'checked':''} style="width:24px;min-height:24px" aria-label="Fait : ${esc(x.t)}">${x.custom?`<button class="ghost" data-tvdel="${esc(x.id)}" aria-label="Supprimer ${esc(x.t)}" style="min-height:30px;padding:2px 4px">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small">Aucun travail prévu ici : touche les lots ci-dessus.</p>'}</details>`}).join('');
+  el.innerHTML=`<h2>Planning de travaux · tout le logement</h2><p class="lead">L'ordre des étapes, le corps de métier, la durée et le séchage de chaque lot, pièce par pièce. Un artisan ne fait qu'une chose à la fois (et toi aussi) : l'app enchaîne les pièces et te dit quand réserver chaque artisan. Durées tirées des cotes du plan : ordres de grandeur à remplacer par ceux des devis.</p>
+  <div class="bar" style="margin:0 0 10px"><button data-tvpreset="check">Reprendre les check-lists</button><button data-tvpreset="full">Rénovation complète</button><button class="ghost" data-tvpreset="none">Tout vider</button></div>
+  <div class="row" style="align-items:end"><label class="f" style="margin:0">Début des travaux<input type="date" data-tvstart value="${esc(t.start)}"></label><label class="f" style="margin:0">Quand tu travailles<select data-tvcal>${Object.entries(TV_CAL).map(([k,v])=>`<option value="${k}"${t.cal===k?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
+  <label class="f" style="margin:0">Délai cuisine (sem.)<input type="number" inputmode="numeric" min="0" max="26" value="${t.lead.cuis}" data-tvlead="cuis"></label><label class="f" style="margin:0">Délai meubles (sem.)<input type="number" inputmode="numeric" min="0" max="26" value="${t.lead.meub}" data-tvlead="meub"></label></div>
+  ${tasks.length?`<div class="stat"><div><div class="small">Durée totale</div><div class="big">${days} jour${days>1?'s':''}</div></div><div><div class="small">Fin prévue</div><div class="big" style="font-size:18px">${esc(end.toLocaleDateString('fr-FR',{day:'numeric',month:'long'}))}</div></div><div><div class="small">Toi / artisans</div><div class="big" style="font-size:18px">${fmtJ(moi)} / ${fmtJ(pro)}</div></div></div>
+  <div class="meter" role="img" aria-label="${done} étapes faites sur ${tasks.length}"><i style="width:${tasks.length?done/tasks.length*100:0}%;background:var(--ok)"></i></div><p class="small" style="margin:6px 0 0">${done}/${tasks.length} étapes faites.${nxt?` Prochaine : <strong>${esc(nxt.r?nxt.r.name+' · ':'')}${esc(nxt.t)}</strong> (${esc(TV_TR[nxt.tr][0])}${nxt.who==='moi'?', toi':''}), ${esc(tvDay(base,nxt.start).replace(/\.$/,''))}.`:' Chantier terminé !'}</p>
+  ${tvGantt([...tasks].sort((a,b)=>a.start-b.start||a.li-b.li),base,Math.max(days,7))}
+  <p class="note">Barres pleines : artisan ; en pointillés : toi ; bordure rouge : chemin critique (les étapes qui fixent la date de fin) ; trait fin après une barre : séchage. Colonnes grisées : week-ends.</p>
+  ${crit.length?`<p class="small" style="margin:8px 0 0"><strong>Chemin critique</strong> : ${crit.length} étape${crit.length>1?'s':''} (bordure rouge, liseré rouge dans les tableaux)${crit.length>6?`, de « ${esc(crit[0].t)} » à « ${esc(crit.at(-1).t)} »`:` : ${crit.map(x=>esc(x.t)).join(' → ')}`}. Raccourcir l'une d'elles, ou la confier à un artisan, avance la fin ; les autres ont de la marge.</p>`:''}
+  ${tr.length?`<h3 style="margin:16px 0 6px">Artisans à réserver</h3><div class="scroll"><table><thead><tr><th>Corps de métier</th><th>Intervention</th><th>Jours</th></tr></thead><tbody>${tr.map(g=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${TV_TR[g.tr][1]};margin-right:6px"></span>${esc(TV_TR[g.tr][0])}<div class="small">${esc([...g.rooms].join(', '))}</div></td><td class="small">${esc(tvDay(base,g.s))} → ${esc(tvEndDay(base,g.e))}${g.e-g.s>Math.ceil(g.j*2)+1?'<br>en plusieurs passages':''}</td><td>${fmtJ(g.j)}</td></tr>`).join('')}</tbody></table></div><p class="note">Demande les devis tôt : beaucoup d'artisans sont réservés 4 à 8 semaines à l'avance. Envoie-leur le PDF à l'échelle de chaque pièce et ces dates.</p>`:''}`:'<p class="small" style="margin:10px 0">Aucun lot de travaux pour l\'instant. Choisis « Rénovation complète », reprends tes check-lists de chantier, ou ouvre une pièce ci-dessous pour cocher ses lots.</p>'}
+  <h3 style="margin:16px 0 8px">Pièces et lots</h3>${lotRows}
+  <div class="item" style="margin-top:10px"><strong>Ajouter une étape</strong><div class="row" style="margin-top:8px;align-items:end"><label class="f" style="margin:0;grid-column:1/-1">Étape<input data-tvnew maxlength="160" placeholder="ex. Changer le tableau électrique, poser une VMC"></label>
+    <label class="f" style="margin:0">Corps de métier<select data-tvnewtr>${Object.entries(TV_TR).map(([k,v])=>`<option value="${k}"${k==='autre'?' selected':''}>${esc(v[0])}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0">Pièce<select data-tvnewroom><option value="">Tout le logement</option>${S.rooms.map(r=>`<option value="${esc(r.id)}"${r.id===S.cur?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0">Après<select data-tvnewafter><option value="">Dès le début</option>${[...tasks].filter(x=>!x.custom).sort((a,b)=>a.start-b.start).map(x=>`<option value="${esc(x.key)}">${esc(`${x.r?x.r.name+' · ':''}${x.t}`)}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0">Durée (j)<input type="number" inputmode="decimal" min="0.5" step="0.5" value="1" data-tvnewj></label><label class="f" style="margin:0">Qui<select data-tvnewwho><option value="pro">Artisan</option><option value="moi">Moi</option></select></label><button class="pri" data-tvadd>Ajouter</button></div></div>
+  <div class="bar"><button data-tvcopy${tasks.length?'':' disabled'}>Copier le planning</button><button data-tvics${tasks.length?'':' disabled'}>Agenda (.ics)</button>${Object.keys(t.ov).length?'<button class="ghost" data-tvreset>Durées par défaut</button>':''}</div>`}
+function tvText(){const t=tvState(),tasks=tvTasks(),{base,days}=tvSchedule(tasks),out=[`Planning de travaux (${days} jours, du ${tvDay(base,0)} au ${days?tvEndDay(base,days*2):''})`,''];
+  [...tasks].sort((a,b)=>a.start-b.start||a.li-b.li).forEach(x=>out.push(`${t.done[x.key]?'☑':'☐'} ${tvDay(base,x.start)} → ${tvEndDay(base,x.end)} · ${x.r?x.r.name+' · ':''}${x.t} · ${TV_TR[x.tr][0]}${x.who==='moi'?' (moi)':''} · ${fmtJ(x.j)}${x.lag?` + séchage ${x.lag} j`:''}${x.crit?' · critique':''}`));
+  const tr=tvTrades(tasks,base);if(tr.length){out.push('','Artisans :');tr.forEach(g=>out.push(`- ${TV_TR[g.tr][0]} : ${tvDay(base,g.s)} → ${tvEndDay(base,g.e)}, ${fmtJ(g.j)} (${[...g.rooms].join(', ')})`))}
+  return out.join('\n')}
+function tvICS(){const tasks=tvTasks(),{base}=tvSchedule(tasks),d8=d=>isoDay(d).replace(/-/g,''),e=s=>String(s).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n'),now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const ev=tasks.map(x=>['BEGIN:VEVENT',`UID:${x.key.replace(/[^\w:-]/g,'')}@atelier-deco`,`DTSTAMP:${now}`,`DTSTART;VALUE=DATE:${d8(tvDate(base,Math.floor(x.start/2)))}`,`DTEND;VALUE=DATE:${d8(tvDate(base,Math.floor((x.end-1)/2)+1))}`,
+    `SUMMARY:${e(`${x.r?x.r.name+' · ':''}${x.t} (${TV_TR[x.tr][0]}${x.who==='moi'?', moi':''})`)}`,`DESCRIPTION:${e(`${fmtJ(x.j)}${x.lag?`, puis séchage ${x.lag} j`:''}. ${x.d||''}`)}`,'END:VEVENT'].join('\r\n'));
+  return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Atelier deco//Planning de travaux//FR','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n')}
+function tvSetLot(rid,k,v){const t=tvState();if(!obj(t.rooms[rid]))t.rooms[rid]={};if(!obj(t.rooms[rid].lots))t.rooms[rid].lots={};t.rooms[rid].lots[k]=v}
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!S||!el.closest('#travauxCard'))return;const t=tvState(),ov=k=>obj(t.ov[k])?t.ov[k]:(t.ov[k]={});
+  if(el.matches('[data-tvstart]')){t.start=/^\d{4}-\d{2}-\d{2}$/.test(el.value)?el.value:''}
+  else if(el.matches('[data-tvcal]')){t.cal=Object.prototype.hasOwnProperty.call(TV_CAL,el.value)?el.value:'we'}
+  else if(el.matches('[data-tvlead]')){const v=+el.value;t.lead[el.dataset.tvlead]=Number.isFinite(v)&&v>=0?Math.min(26,v):0}
+  else if(el.matches('[data-tvj]')){const k=el.dataset.tvj,v=+String(el.value).replace(',','.');if(k.startsWith('c:')){const x=t.custom.find(c=>`c:${c.id}`===k);if(x&&v>0)x.j=Math.min(60,v)}else if(v>0)ov(k).j=Math.min(60,Math.round(v*2)/2);else delete ov(k).j}
+  else if(el.matches('[data-tvwho]')){const k=el.dataset.tvwho,w=el.value==='moi'?'moi':'pro';if(k.startsWith('c:')){const x=t.custom.find(c=>`c:${c.id}`===k);if(x)x.who=w}else{const o=ov(k);o.who=w;delete o.j}}
+  else if(el.matches('[data-tvdone]')){if(el.checked)t.done[el.dataset.tvdone]=true;else delete t.done[el.dataset.tvdone]}
+  else return;save();renderTravaux()});
+document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('[data-tvroom]')){if(e.target.open)TV_OPEN=e.target.dataset.tvroom;else if(TV_OPEN===e.target.dataset.tvroom)TV_OPEN=null}},true);
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('#travauxCard [data-tvlot],#travauxCard [data-tvpreset],#travauxCard [data-tvadd],#travauxCard [data-tvdel],#travauxCard [data-tvcopy],#travauxCard [data-tvics],#travauxCard [data-tvreset]');if(!b||!S)return;
+  const t=tvState(),d=b.dataset,old=JSON.stringify(t),undo=()=>{S.trav=JSON.parse(old);save();renderTravaux()};
+  if(d.tvlot){const i=d.tvlot.lastIndexOf(':'),rid=d.tvlot.slice(0,i),k=d.tvlot.slice(i+1),r=S.rooms.find(x=>x.id===rid);if(!r||!TV_LOT[k])return;TV_OPEN=rid;tvSetLot(rid,k,!tvLots(r,tvCtx(r)).has(k));save();renderTravaux();return}
+  if(d.tvpreset){S.rooms.forEach(r=>{const c=tvCtx(r);t.rooms[r.id]={lots:Object.fromEntries(TV_LOTS.map(l=>[l.k,d.tvpreset==='full'?tvFull(l.k,c):d.tvpreset==='none'?false:undefined]).filter(x=>x[1]!==undefined))}});
+    save();renderTravaux();toast(d.tvpreset==='full'?'Rénovation complète : tous les lots utiles cochés':d.tvpreset==='none'?'Planning vidé':'Lots repris des check-lists de chantier',undo);return}
+  if('tvadd' in d){const x=$('[data-tvnew]'),txt=(x.value||'').trim();if(!txt){toast('Écris d\'abord l\'étape à ajouter.');x.focus();return}const j=+String($('[data-tvnewj]').value).replace(',','.');
+    t.custom.push({id:uid(),t:txt.slice(0,160),tr:$('[data-tvnewtr]').value,room:$('[data-tvnewroom]').value,j:j>0?Math.min(60,j):1,who:$('[data-tvnewwho]').value==='moi'?'moi':'pro',after:$('[data-tvnewafter]').value});save();renderTravaux();toast('Étape ajoutée au planning',undo);return}
+  if(d.tvdel){t.custom=t.custom.filter(x=>x.id!==d.tvdel);delete t.done[`c:${d.tvdel}`];save();renderTravaux();toast('Étape supprimée',undo);return}
+  if('tvcopy' in d){toast(await copy(tvText())?'Planning copié : colle-le dans tes notes ou un message aux artisans.':'Copie impossible sur ce navigateur.');return}
+  if('tvics' in d){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tvICS()],{type:'text/calendar'}));a.download='planning-travaux.ics';document.body.appendChild(a);a.click();a.remove();toast('Fichier agenda prêt : ouvre-le pour ajouter les étapes à ton agenda.')}catch(er){toast('Export impossible sur ce navigateur.')}return}
+  if('tvreset' in d){t.ov={};save();renderTravaux();toast('Durées et intervenants par défaut',undo)}});
+{const rc=renderChantier;renderChantier=function(){rc();renderTravaux()}}
+window.__deco.travaux=()=>{const s=tvTasks(),o=tvSchedule(s);return{tasks:s.map(x=>({key:x.key,lot:x.lot,room:x.r&&x.r.name,tr:x.tr,who:x.who,j:x.j,start:x.start,end:x.end,lag:x.lag,crit:x.crit,deps:x.deps})),days:o.days}};window.__deco.tvText=tvText;window.__deco.tvICS=tvICS;
+/* ---------- Mesures fiables : assistant guidé, tolérance, mètre laser Bluetooth, import de scan 3D ----------
+   L'assistant fait mesurer chaque mur deux fois (au ras du sol et à hauteur d'épaule), la hauteur sous
+   plafond à deux endroits et, pour une pièce à 4 murs, les deux diagonales. Les mesures sont
+   compensées par moindres carrés : avec 4 côtés et 2 diagonales, la pièce est surdéterminée, donc
+   l'app calcule les vrais angles, repère la mesure qui ne colle pas et donne une marge d'erreur
+   (± par mur, ± sur la surface) à partir de la précision de l'outil.
+   Import de scan : RoomPlan (JSON d'Apple), OBJ et PLY (maillage ou nuage de points LiDAR ou
+   photogrammétrie). Tout est calculé dans le téléphone, rien n'est envoyé. */
+const MZ_TOOLS={laser:['Mètre laser',.2,'± 2 mm par mesure'],ruban:['Mètre ruban',.5,'± 5 mm (lecture, ruban pas tendu)'],ar:['Réalité augmentée',3,'± 3 cm']};
+let MZ=null,MZBT=null,SCAN=null;
+function mzKeys(n){const k=[];for(let i=0;i<n;i++)k.push(`w${i}a`,`w${i}b`);k.push('h0','h1');if(n===4)k.push('d13','d24');return k}
+function mzLabel(k,n){if(k[0]==='w'){const i=+k.slice(1,-1),s=k.at(-1);return`Mur ${L(i)} (coin ${i+1} → ${(i+1)%n+1}) · ${s==='a'?'au ras du sol':s==='b'?'à hauteur d\'épaule':'3e mesure'}`}
+  if(k==='h0')return'Hauteur sous plafond · près de la fenêtre';if(k==='h1')return'Hauteur sous plafond · côté opposé';if(k==='h2')return'Hauteur sous plafond · 3e mesure';
+  return k==='d13'?'Diagonale coin 1 → coin 3':'Diagonale coin 2 → coin 4'}
+function mzTip(k,n,tool){const las=tool==='laser';if(k[0]==='w'){const i=+k.slice(1,-1),s=k.at(-1);
+    return las?`Pose le dos du laser contre le mur, dans le coin ${i+1}${s==='a'?', à 5-10 cm du sol (au-dessus de la plinthe)':', à environ 1,50 m'}, et vise l'angle opposé (coin ${(i+1)%n+1}) bien perpendiculairement. Garde le réglage « depuis l'arrière de l'appareil ».`
+      :`Ruban tendu de coin à coin${s==='a'?' au ras du sol, au-dessus de la plinthe':' à hauteur d\'épaule'}, sans qu'il ne fasse ventre.`}
+  if(k[0]==='h')return las?'Pose le laser au sol, à plat, et vise le plafond à la verticale.':'Du sol au plafond, ruban bien vertical (en s\'aidant d\'un mur).';
+  return las?`Pose le laser au sol dans le coin ${k==='d13'?1:2}, vise le coin ${k==='d13'?3:4} au ras du sol. Si un meuble gêne, mesure au-dessus à la même hauteur partout.`:`Du coin ${k==='d13'?1:2} au coin ${k==='d13'?3:4}, ruban tendu au ras du sol.`}
+// Lecture d'une valeur saisie : « 3,805 » (m) ou « 380,5 » (cm) ou « 3805 mm »
+function mzParse(v){if(v==null)return null;let s=String(v).trim().toLowerCase().replace(',','.');if(!s)return null;const mm=/mm/.test(s),m=/\bm\b|m$/.test(s.replace(/mm|cm/g,''));const n=parseFloat(s.replace(/[^\d.\-]/g,''));if(!Number.isFinite(n)||n<=0)return null;
+  if(mm)return n/10;if(/cm/.test(s))return n;if(m||n<20)return n*100;return n}
+const med=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const f1=n=>(Math.round(n*10)/10).toLocaleString('fr-FR'),fmm=cm=>cm<1?`${Math.max(1,Math.round(cm*10))} mm`:`${f1(cm)} cm`;
+// Résolution 5×5 (élimination de Gauss)
+function solveN(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];if(Math.abs(M[c][c])<1e-12)return null;for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[n]/r[i])}
+function invN(A){const n=A.length;return Array.from({length:n},(_,j)=>solveN(A,Array.from({length:n},(_,i)=>i===j?1:0))).reduce((acc,col,j)=>{if(!col||!acc)return null;col.forEach((v,i)=>acc[i][j]=v);return acc},Array.from({length:n},()=>Array(n).fill(0)))}
+// Quadrilatère : A=(0,0), B=(p0,0), C=(p1,p2), D=(p3,p4). Mesures : côtés AB, BC, CD, DA et diagonales AC, BD.
+const QPTS=p=>[[0,0],[p[0],0],[p[1],p[2]],[p[3],p[4]]];
+const QPAIRS=[[0,1],[1,2],[2,3],[3,0],[0,2],[1,3]];
+function quadFit(m,u,sgn){// m : 6 mesures (null si absente), u : leurs incertitudes (cm)
+  const idx=m.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);if(idx.length<5||!idx.includes(0)||!idx.includes(1)||!idx.includes(2)||!idx.includes(3))return null;
+  const dist=(P,[i,j])=>Math.hypot(P[i][0]-P[j][0],P[i][1]-P[j][1]);
+  let p=[m[0],m[0],sgn*m[1],0,sgn*m[3]];
+  const res=p=>{const P=QPTS(p);return idx.map(i=>(dist(P,QPAIRS[i])-m[i])/u[i])};
+  for(let it=0;it<40;it++){const r0=res(p),J=r0.map(()=>Array(5).fill(0));for(let k=0;k<5;k++){const q=[...p];q[k]+=1e-4;const r1=res(q);r1.forEach((v,i)=>J[i][k]=(v-r0[i])/1e-4)}
+    const N=Array.from({length:5},(_,a)=>Array.from({length:5},(_,b)=>J.reduce((s,row)=>s+row[a]*row[b],0)+(a===b?1e-9:0))),g=Array.from({length:5},(_,a)=>-J.reduce((s,row,i)=>s+row[a]*r0[i],0));
+    const dp=solveN(N,g);if(!dp)break;p=p.map((v,k)=>v+dp[k]);if(Math.hypot(...dp)<1e-6)break}
+  const P=QPTS(p),r=res(p);
+  // Covariance des paramètres, puis incertitude de chaque côté et de la surface
+  const J=r.map(()=>Array(5).fill(0)),r0=res(p);for(let k=0;k<5;k++){const q=[...p];q[k]+=1e-4;res(q).forEach((v,i)=>J[i][k]=(v-r0[i])/1e-4)}
+  const N=Array.from({length:5},(_,a)=>Array.from({length:5},(_,b)=>J.reduce((s,row)=>s+row[a]*row[b],0))),C=invN(N);
+  const sd=f=>{if(!C)return null;const f0=f(p),gr=p.map((_,k)=>{const q=[...p];q[k]+=1e-4;return(f(q)-f0)/1e-4});let v=0;for(let a=0;a<5;a++)for(let b=0;b<5;b++)v+=gr[a]*C[a][b]*gr[b];return Math.sqrt(Math.max(0,v))};
+  const side=i=>q=>dist(QPTS(q),QPAIRS[i]),ar=q=>Math.abs(area(QPTS(q)));
+  return{P,len:[0,1,2,3].map(i=>dist(P,QPAIRS[i])),ul:[0,1,2,3].map(i=>sd(side(i))),area:ar(p),ua:sd(ar),res:idx.map((i,n)=>({i,z:r[n],d:r[n]*u[i]})),redund:idx.length>5}}
+function turnsOf(P){const n=P.length,h=i=>{const a=P[i],b=P[(i+1)%n];return Math.atan2(b[1]-a[1],b[0]-a[0])};return P.map((_,i)=>{let d=(h((i+1)%n)-h(i))*180/Math.PI;while(d>180)d-=360;while(d<=-180)d+=360;return Math.round(d*10)/10})}
+function mzAnalyse(){const r=room(),n=r.walls.length,tol=MZ_TOOLS[MZ.tool][1],V=MZ.vals,g=k=>mzParse(V[k]),out={walls:[],warn:[],ok:[]};
+  for(let i=0;i<n;i++){const rd=['a','b','c'].map(s=>g(`w${i}${s}`)).filter(x=>x!=null);if(!rd.length){out.walls.push(null);continue}
+    const sp=rd.length>1?Math.max(...rd)-Math.min(...rd):0,v=rd.length>2?med(rd):rd.reduce((s,x)=>s+x,0)/rd.length,u=Math.sqrt(tol*tol/rd.length+(sp/2)**2);
+    out.walls.push({v,u,sp,n:rd.length});
+    if(rd.length>1&&sp>Math.max(2*tol,1))out.warn.push(`Mur ${L(i)} : ${fmm(sp)} d'écart entre ${rd.length>2?'tes mesures':'le bas et le haut'}${rd.length<3?'. Mur pas droit, plinthe ou visée en biais : refais une 3e mesure (l\'app prendra la médiane).':'.'}`)}
+  const hs=['h0','h1','h2'].map(g).filter(x=>x!=null);if(hs.length){const sp=Math.max(...hs)-Math.min(...hs);out.h={v:hs.reduce((s,x)=>s+x,0)/hs.length,u:Math.sqrt(tol*tol/hs.length+(sp/2)**2),sp};if(sp>Math.max(2*tol,1))out.warn.push(`Hauteur sous plafond : ${fmm(sp)} d'écart d'un point à l'autre (sol ou plafond pas de niveau). L'app garde la moyenne ; pour un meuble haut, mesure à son emplacement.`)}
+  const all=out.walls.every(Boolean);
+  if(n===4&&all){const m=[...out.walls.map(w=>w.v),g('d13'),g('d24')],u=[...out.walls.map(w=>Math.max(w.u,.05)),tol,tol];
+    const sgn=(+r.walls[0].turn||90)>=0?1:-1,F=m[4]!=null||m[5]!=null?quadFit(m,u,sgn):null;
+    if(F){out.fit=F;out.turns=turnsOf(F.P);out.len=F.len;out.ul=F.ul;
+      const ang=out.turns.map(t=>180-Math.abs(t)),dev=ang.map(a=>Math.abs(a-90)),worst=dev.indexOf(Math.max(...dev));
+      if(Math.max(...dev)<.3)out.ok.push('La pièce est d\'équerre (angles à 90° à 0,3° près).');else out.ok.push(`Angles réels : ${ang.map((a,i)=>`coin ${(i+1)%4+1} ${f1(a)}°`).join(', ')}. Le plus ouvert : coin ${(worst+1)%4+1}, soit ${fmm(Math.abs(Math.sin((ang[worst]-90)*Math.PI/180))*out.len[(worst+1)%4])} de faux-équerre au bout du mur ${L((worst+1)%4)}.`);
+      if(F.redund){const bad=F.res.reduce((a,b)=>Math.abs(b.z)>Math.abs(a.z)?b:a);const nm=['le mur A','le mur B','le mur C','le mur D','la diagonale 1 → 3','la diagonale 2 → 4'][bad.i];
+        if(Math.abs(bad.z)>3)out.warn.push(`Les 6 mesures ne collent pas entre elles : ${nm} semble décalé${bad.i>3?'e':''} d'environ ${fmm(Math.abs(bad.d))}. Refais-la avant d'appliquer.`);else out.ok.push('Contrôle croisé : les deux diagonales confirment les 4 murs.')}
+      else out.ok.push('Une seule diagonale : les angles sont calculés, mais rien ne permet de repérer une mesure fausse. Mesure aussi l\'autre diagonale pour un contrôle croisé.');
+      out.area=F.area/1e4;out.ua=F.ua!=null?F.ua/1e4:null}
+    else out.warn.push('Mesure au moins une diagonale : sans elle, l\'app suppose des angles droits sans pouvoir le vérifier.')}
+  if(all&&!out.fit){out.len=out.walls.map(w=>w.v);out.ul=out.walls.map(w=>w.u);out.turns=r.walls.map(w=>+w.turn||0);
+    const R={walls:r.walls.map((w,i)=>({len:out.len[i],turn:out.turns[i]}))},a0=Math.abs(area(poly(R)));out.area=a0/1e4;
+    out.ua=Math.sqrt(out.len.reduce((s,_,i)=>{const R2={walls:R.walls.map((w,j)=>({...w,len:j===i?w.len+out.ul[i]:w.len}))};return s+(Math.abs(area(poly(R2)))-a0)**2},0))/1e4;
+    const g0=gap(R);if(g0>2)out.warn.push(`Avec ces longueurs et les angles actuels, le contour ne se referme pas (${fmt(g0)} cm). Vérifie les angles dans le tableau des murs.`)}
+  if(out.ul){const mx=Math.max(...out.ul);out.grade=mx<=.5?['très bonne','k']:mx<=1.5?['bonne','k']:mx<=4?['moyenne','w']:['faible','w']}
+  return out}
+function mzOutHTML(){const A=mzAnalyse(),r=room();let h='';
+  if(A.len)h+=`<div class="msg ${A.grade[1]}">Fiabilité ${A.grade[0]} : murs ${A.len.map((v,i)=>`${L(i)} ${f1(v)} ± ${fmm(A.ul[i]||0)}`).join(', ')}${A.h?` · hauteur ${f1(A.h.v)} ± ${fmm(A.h.u)}`:''}. Surface ${fmt1(A.area)} m²${A.ua!=null?` ± ${A.ua<.01?'moins de 0,01':(Math.round(A.ua*100)/100).toLocaleString('fr-FR')} m²`:''}.</div>`;
+  else h+=`<p class="small" style="margin:8px 0 0">Remplis au moins une mesure par mur pour voir le résultat et sa marge d'erreur.</p>`;
+  A.ok.forEach(t=>h+=`<div class="msg k">${esc(t)}</div>`);A.warn.forEach(t=>h+=`<div class="msg w">${esc(t)}</div>`);
+  if(A.len){const cur=r.walls.map(w=>+w.len||0),diff=A.len.map((v,i)=>v-cur[i]).filter(d=>Math.abs(d)>=.5).length;h+=`<div class="bar"><button class="pri" data-mzapply>Appliquer au plan${diff?` (${diff} mur${diff>1?'s':''} modifié${diff>1?'s':''})`:''}</button></div>`}
+  return h}
+function mzRender(){const r=room(),n=r.walls.length,K=mzKeys(n),V=MZ.vals;
+  for(let i=0;i<n;i++){const a=mzParse(V[`w${i}a`]),b=mzParse(V[`w${i}b`]);if(a!=null&&b!=null&&Math.abs(a-b)>Math.max(2*MZ_TOOLS[MZ.tool][1],1)&&!K.includes(`w${i}c`))K.splice(K.indexOf(`w${i}b`)+1,0,`w${i}c`)}
+  Object.keys(V).filter(k=>/^w\d+c$/.test(k)&&V[k]!==''&&!K.includes(k)).forEach(k=>{const i=+k.slice(1,-1);if(i<n)K.splice(K.indexOf(`w${i}b`)+1,0,k)});
+  const h0=mzParse(V.h0),h1=mzParse(V.h1);if((V.h2??'')!==''||h0!=null&&h1!=null&&Math.abs(h0-h1)>Math.max(2*MZ_TOOLS[MZ.tool][1],1))K.splice(K.indexOf('h1')+1,0,'h2');
+  MZ.keys=K;const nx=K.find(k=>mzParse(V[k])==null);
+  const bt='bluetooth' in navigator;
+  modal(`<h3>Mesures fiables · ${esc(r.name)}</h3><p class="lead">Chaque mur deux fois, la hauteur à deux endroits${n===4?', les deux diagonales':''} : l'app croise les mesures, calcule les vrais angles et la marge d'erreur, puis met à jour le plan. Tape en cm (380,5) ou en m (3,805).</p>
+  <div class="row" style="align-items:end"><label class="f" style="margin:0">Outil<select data-mztool>${Object.entries(MZ_TOOLS).map(([k,v])=>`<option value="${k}"${MZ.tool===k?' selected':''}>${esc(v[0])} (${esc(v[2])})</option>`).join('')}</select></label>
+  ${bt?`<button data-mzbt${MZBT?' class="pri"':''}>${MZBT?`Laser connecté : ${esc(MZBT.name)}`:'Connecter un laser Bluetooth'}</button>`:''}</div>
+  ${bt?`<p class="note">${MZBT?'Appuie sur le bouton de mesure du laser : la valeur remplit la case en surbrillance puis passe à la suivante.':'Leica DISTO (série D et X) et Bosch GLM « C » : la mesure arrive toute seule dans la bonne case. Fonction expérimentale (Chrome Android, adresse https) ; sinon tape les valeurs.'}</p>`:''}
+  ${nx?`<div class="msg k" style="margin-top:10px"><strong>À mesurer maintenant : ${esc(mzLabel(nx,n))}</strong><br>${esc(mzTip(nx,n,MZ.tool))}</div>`:''}
+  <div class="scroll" style="margin-top:10px"><table><tbody>${K.map(k=>`<tr><td class="small" style="width:60%">${esc(mzLabel(k,n))}</td><td><input type="text" inputmode="decimal" autocomplete="off" data-mzv="${k}" value="${esc(V[k]??'')}" placeholder="${k[0]==='w'?f1(+r.walls[+k.slice(1,-1)].len||0):k[0]==='h'?f1(+r.height||250):''}" style="${k===nx?'border-color:var(--acc);border-width:2px':''}" aria-label="${esc(mzLabel(k,n))} en cm"></td></tr>`).join('')}</tbody></table></div>
+  <div id="mzOut">${mzOutHTML()}</div>
+  <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center">Coller les mesures de l'app du laser</summary><p class="small">Une valeur par ligne (ou séparées par des espaces), dans l'ordre du tableau. Les cases vides sont remplies d'abord.</p><textarea data-mzpaste placeholder="3,805&#10;3,807&#10;3,201…"></textarea><div class="bar"><button data-mzfill>Répartir dans le tableau</button></div></details>
+  <div class="bar"><button data-mzscan>Importer un scan 3D (LiDAR)</button>${Object.values(V).some(v=>v!=='')?'<button class="ghost" data-mzclear>Effacer les mesures</button>':''}<button data-close>Fermer</button></div>`);
+  const f=nx&&document.querySelector(`[data-mzv="${nx}"]`);if(f&&!MZ.noFocus)setTimeout(()=>f.focus({preventScroll:true}),30);MZ.noFocus=false}
+function mzOpen(){const r=room();if(!MZ||MZ.rid!==r.id)MZ={rid:r.id,tool:(r.mes&&MZ_TOOLS[r.mes.tool])?r.mes.tool:'laser',vals:{}};MZ.noFocus=true;mzRender()}
+function mzPut(cm){if(!MZ)return;const k=(document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.mzv)||MZ.keys.find(x=>mzParse(MZ.vals[x])==null);if(!k)return toast('Toutes les cases sont remplies.');MZ.vals[k]=f1(cm).replace(/\s/g,'');mzRender();if(navigator.vibrate)navigator.vibrate(30)}
+async function mzBluetooth(){if(MZBT){try{MZBT.dev.gatt.disconnect()}catch(e){}MZBT=null;mzRender();return}
+  const LEI='3ab10100-f831-4395-b29d-570977d5bf94',BOS='02a6c0d0-0451-4000-b000-fb3210111989';
+  try{const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'DISTO'},{namePrefix:'GLM'},{services:[LEI]},{services:[BOS]}],optionalServices:[LEI,BOS]});
+    const srv=await dev.gatt.connect();let ok=false;
+    try{const s=await srv.getPrimaryService(LEI);for(const c of await s.getCharacteristics()){if(!c.properties.notify&&!c.properties.indicate)continue;if(!/3ab10101/i.test(c.uuid))continue;await c.startNotifications();c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;if(v.byteLength>=4){const m=v.getFloat32(0,true);if(m>.05&&m<300)mzPut(m*100)}});ok=true}}catch(e){}
+    if(!ok)try{const s=await srv.getPrimaryService(BOS),c=await s.getCharacteristic('02a6c0d1-0451-4000-b000-fb3210111989');await c.startNotifications();
+      c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;if(v.byteLength>=11&&v.getUint8(0)===0xC0&&v.getUint8(1)===0x55){const m=v.getFloat32(7,true);if(m>.05&&m<300)mzPut(m*100)}});
+      await c.writeValue(new Uint8Array([0xC0,0x55,0x02,0x01,0x00,0x1A]));ok=true}catch(e){}
+    if(!ok){dev.gatt.disconnect();return toast('Ce laser ne transmet pas ses mesures d\'une façon connue de l\'app. Tape les valeurs ou colle-les depuis son app.')}
+    MZBT={dev,name:dev.name||'laser'};dev.addEventListener('gattserverdisconnected',()=>{MZBT=null;toast('Laser déconnecté.')});mzRender();toast('Laser connecté : mesure, la valeur s\'inscrit toute seule.')}
+  catch(e){if(e&&e.name!=='NotFoundError')toast('Connexion Bluetooth impossible : vérifie que le laser est allumé et en mode Bluetooth.')}}
+function mzApply(){const A=mzAnalyse(),r=room();if(!A.len)return;const old=JSON.stringify({walls:r.walls,height:r.height,diag:r.diag,mes:r.mes});
+  r.walls=r.walls.map((w,i)=>({...w,len:Math.round(A.len[i]*10)/10,turn:A.turns?A.turns[i]:w.turn}));if(A.h)r.height=Math.round(A.h.v*10)/10;const d13=mzParse(MZ.vals.d13);if(d13&&r.walls.length===4)r.diag=Math.round(d13*10)/10;
+  r.mes={tool:MZ.tool,t:Date.now(),uw:A.ul.map(x=>Math.round((x||0)*100)/100),uh:A.h?Math.round(A.h.u*100)/100:null,ua:A.ua!=null?Math.round(A.ua*1000)/1000:null,src:'assistant',grade:A.grade[0]};
+  save();$('#modal').style.display='none';all();toast(`Plan mis à jour : fiabilité ${A.grade[0]}`,()=>{Object.assign(r,JSON.parse(old));if(r.mes===undefined)delete r.mes;save();all()})}
+/* ----- Import d'un scan 3D ----- */
+function plyPts(buf){const u8=new Uint8Array(buf),lim=Math.min(u8.length,65536);let hEnd=-1;const head=new TextDecoder('latin1').decode(u8.subarray(0,lim));const m=head.indexOf('end_header');if(m<0)throw new Error('ply');hEnd=head.indexOf('\n',m)+1;
+  const lines=head.slice(0,hEnd).split(/\r?\n/),fmt0=(lines.find(l=>l.startsWith('format'))||'').split(/\s+/)[1];const els=[];let cur=null;
+  lines.forEach(l=>{const p=l.trim().split(/\s+/);if(p[0]==='element'){cur={name:p[1],n:+p[2],props:[]};els.push(cur)}else if(p[0]==='property'&&cur)cur.props.push(p[1]==='list'?{list:true,ct:p[2],t:p[3],name:p[4]}:{t:p[1],name:p[2]})});
+  const V=els[0];if(!V||V.name!=='vertex')throw new Error('ply');const SZ={char:1,int8:1,uchar:1,uint8:1,short:2,int16:2,ushort:2,uint16:2,int:4,int32:4,uint:4,uint32:4,float:4,float32:4,double:8,float64:8};
+  const ix=['x','y','z'].map(k=>V.props.findIndex(p=>p.name===k));if(ix.some(i=>i<0))throw new Error('ply');const out=new Float32Array(V.n*3);
+  if(fmt0==='ascii'){const txt=new TextDecoder().decode(u8.subarray(hEnd)).split('\n');for(let i=0;i<V.n&&i<txt.length;i++){const p=txt[i].trim().split(/\s+/);out[i*3]=+p[ix[0]];out[i*3+1]=+p[ix[1]];out[i*3+2]=+p[ix[2]]}return out}
+  if(V.props.some(p=>p.list))throw new Error('ply');const le=fmt0!=='binary_big_endian',dv=new DataView(buf,hEnd),off=[];let st=0;V.props.forEach(p=>{off.push(st);st+=SZ[p.t]||4});
+  const rd=(o,t)=>t==='double'||t==='float64'?dv.getFloat64(o,le):t==='float'||t==='float32'?dv.getFloat32(o,le):t.includes('int')&&!t.startsWith('u')?(SZ[t]===2?dv.getInt16(o,le):dv.getInt32(o,le)):dv.getUint32(o,le);
+  const n=Math.min(V.n,Math.floor(dv.byteLength/st));for(let i=0;i<n;i++)for(let a=0;a<3;a++)out[i*3+a]=rd(i*st+off[ix[a]],V.props[ix[a]].t);return out.subarray(0,n*3)}
+function objPts(txt){const out=[];const re=/^v\s+(\S+)\s+(\S+)\s+(\S+)/gm;let m;while((m=re.exec(txt)))out.push(+m[1],+m[2],+m[3]);return new Float32Array(out)}
+const pct=(a,q)=>{const s=Float32Array.from(a).sort();return s[Math.min(s.length-1,Math.max(0,Math.floor(q*(s.length-1))))]};
+// Nuage de points → plan : axe vertical, hauteur, orientation des murs, contour de la pièce, cotes affinées sur les murs
+function meshPlan(P0,forceUp){let n=P0.length/3;if(n<500)throw new Error('peu');const step=Math.max(1,Math.floor(n/400000)),P=[];for(let i=0;i<n;i+=step)if(Number.isFinite(P0[i*3]+P0[i*3+1]+P0[i*3+2]))P.push(P0[i*3],P0[i*3+1],P0[i*3+2]);n=P.length/3;
+  const ax=a=>{const v=new Float32Array(n);for(let i=0;i<n;i++)v[i]=P[i*3+a];return v},X=[ax(0),ax(1),ax(2)],ext=X.map(v=>pct(v,.995)-pct(v,.005)),mx=Math.max(...ext),k=mx>3000?.1:mx>30?1:100;// vers cm
+  const e=ext.map(x=>x*k),inR=a=>e[a]>=150&&e[a]<=450,up=forceUp===1||forceUp===2?forceUp:forceUp===0?0:inR(1)&&inR(2)?(e[2]<e[1]?2:1):inR(1)?1:inR(2)?2:e.indexOf(Math.min(...e)),hz=[0,1,2].filter(a=>a!==up),flip=up===2?-1:1;
+  const U=X[up],floor=pct(U,.01)*k,ceil=pct(U,.995)*k,H=ceil-floor;let nc=0;for(let i=0;i<n;i++)if(U[i]*k>ceil-6)nc++;
+  const pts=[];for(let i=0;i<n;i++){const h=U[i]*k-floor;if(h>60&&h<Math.min(200,H-25))pts.push(X[hz[0]][i]*k,flip*X[hz[1]][i]*k)}const m=pts.length/2;if(m<200)throw new Error('murs');
+  const score=th=>{const c=Math.cos(th),s=Math.sin(th),hx=new Map(),hy=new Map(),st=Math.max(1,Math.floor(m/40000));for(let i=0;i<m;i+=st){const x=pts[i*2]*c+pts[i*2+1]*s,y=-pts[i*2]*s+pts[i*2+1]*c,bx=Math.round(x/2),by=Math.round(y/2);hx.set(bx,(hx.get(bx)||0)+1);hy.set(by,(hy.get(by)||0)+1)}let q=0;hx.forEach(v=>q+=v*v);hy.forEach(v=>q+=v*v);return q};
+  let best=0,bs=-1;for(let d=0;d<90;d++){const q=score(d*Math.PI/180);if(q>bs){bs=q;best=d}}for(let d=best-1;d<=best+1;d+=.1){const q=score(d*Math.PI/180);if(q>bs){bs=q;best=d}}
+  const th=best*Math.PI/180,c=Math.cos(th),s=Math.sin(th),R=new Float32Array(m*2);for(let i=0;i<m;i++){R[i*2]=pts[i*2]*c+pts[i*2+1]*s;R[i*2+1]=-pts[i*2]*s+pts[i*2+1]*c}
+  const rx=R.filter((_,i)=>i%2===0),ry=R.filter((_,i)=>i%2===1),x0=pct(rx,.002)-30,x1=pct(rx,.998)+30,y0=pct(ry,.002)-30,y1=pct(ry,.998)+30,cs=5,nx=Math.ceil((x1-x0)/cs)+1,ny=Math.ceil((y1-y0)/cs)+1;
+  let poly0=null;
+  if(nx*ny<4e6){const cnt=new Uint16Array(nx*ny);for(let i=0;i<m;i++){const gx=Math.floor((R[i*2]-x0)/cs),gy=Math.floor((R[i*2+1]-y0)/cs);if(gx>=0&&gy>=0&&gx<nx&&gy<ny&&cnt[gy*nx+gx]<65535)cnt[gy*nx+gx]++}
+    const dil=D=>{const w=new Uint8Array(nx*ny);for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)if(cnt[y*nx+x]>=2)for(let dy=-D;dy<=D;dy++)for(let dx=-D;dx<=D;dx++){const X2=x+dx,Y2=y+dy;if(X2>=0&&Y2>=0&&X2<nx&&Y2<ny)w[Y2*nx+X2]=1}return w};
+    const wall1=dil(1);let M=null,ext=null;
+    // On referme les trous des murs (porte ouverte, vitre) avec un rayon croissant, jusqu'à obtenir une pièce fermée
+    for(const D of[2,5,9,14]){const wall=dil(D),ex=new Uint8Array(nx*ny),q=[];for(let x=0;x<nx;x++){q.push(x,(ny-1)*nx+x)}for(let y=0;y<ny;y++){q.push(y*nx,y*nx+nx-1)}q.forEach(i=>{if(!wall[i])ex[i]=1});
+      for(let h=0;h<q.length;h++){const i=q[h];if(!ex[i])continue;const x=i%nx,y=(i-x)/nx;[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{const X2=x+dx,Y2=y+dy;if(X2<0||Y2<0||X2>=nx||Y2>=ny)return;const j=Y2*nx+X2;if(!ex[j]&&!wall[j]){ex[j]=1;q.push(j)}})}
+      const lab=new Int32Array(nx*ny).fill(-1);let bestL=-1,bestN=0;for(let i=0;i<nx*ny;i++){if(ex[i]||wall[i]||lab[i]>=0)continue;const st=[i];lab[i]=i;let c2=0;while(st.length){const j=st.pop();c2++;const x=j%nx,y=(j-x)/nx;[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{const X2=x+dx,Y2=y+dy;if(X2<0||Y2<0||X2>=nx||Y2>=ny)return;const k2=Y2*nx+X2;if(lab[k2]<0&&!ex[k2]&&!wall[k2]){lab[k2]=i;st.push(k2)}})}if(c2>bestN){bestN=c2;bestL=i}}
+      if(bestN*cs*cs<4000)continue;let G=new Uint8Array(nx*ny);for(let i=0;i<nx*ny;i++)if(lab[i]===bestL)G[i]=1;
+      // on regagne le rayon de fermeture jusqu'à la surface des murs (voisinage carré, comme la fermeture)
+      for(let it=0;it<D+1;it++){const G2=G.slice();for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){const i=y*nx+x;if(G[i]||wall1[i])continue;for(let dy=-1;dy<=1&&!G2[i];dy++)for(let dx=-1;dx<=1;dx++)if(G[i+dy*nx+dx]){G2[i]=1;break}}G=G2}
+      let filled=0;for(let i=0;i<nx*ny;i++)if(!ex[i])filled++;
+      M=G;ext=ex;if(bestN>.25*filled)break}
+    if(M){
+      // contour : arêtes de cellules orientées, chaînées en boucle
+      const E=new Map(),add=(a,b)=>{const k1=`${a[0]},${a[1]}`;if(!E.has(k1))E.set(k1,[]);E.get(k1).push(b)},I=(x,y)=>x>=0&&y>=0&&x<nx&&y<ny&&M[y*nx+x];
+      for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){if(!M[y*nx+x])continue;if(!I(x,y-1))add([x,y],[x+1,y]);if(!I(x+1,y))add([x+1,y],[x+1,y+1]);if(!I(x,y+1))add([x+1,y+1],[x,y+1]);if(!I(x-1,y))add([x,y+1],[x,y])}
+      let loop=[];const used=new Set();for(const[k0]of E){if(used.has(k0))continue;const L0=[];let kk=k0,g=0;while(g++<1e6){const lst=E.get(kk);if(!lst||!lst.length)break;const nb=lst.pop();if(!lst.length)used.add(kk);L0.push(kk.split(',').map(Number));kk=`${nb[0]},${nb[1]}`;if(kk===k0)break}if(L0.length>loop.length)loop=L0}
+      // arêtes axiales, suppression des petits décrochements (< 15 cm), affinage sur les points du mur
+      let V=loop.filter((p,i)=>{const a=loop[(i-1+loop.length)%loop.length],b=loop[(i+1)%loop.length];return!((a[0]===p[0]&&p[0]===b[0])||(a[1]===p[1]&&p[1]===b[1]))});
+      let Ed=V.map((p,i)=>{const q2=V[(i+1)%V.length];return p[1]===q2[1]?{o:'H',c:p[1]*cs+y0}:{o:'V',c:p[0]*cs+x0}});
+      const vtx=Ed=>Ed.map((e2,i)=>{const f=Ed[(i+1)%Ed.length];return e2.o==='H'?[f.c,e2.c]:[e2.c,f.c]});
+      for(let g=0;g<200&&Ed.length>4;g++){const Vx=vtx(Ed),len=i=>{const a=Vx[(i-1+Ed.length)%Ed.length],b=Vx[i];return Math.hypot(b[0]-a[0],b[1]-a[1])};let si=-1,sl=15;Ed.forEach((_,i)=>{const l=len(i);if(l<sl){sl=l;si=i}});if(si<0)break;
+        const a=(si-1+Ed.length)%Ed.length,b=(si+1)%Ed.length,la=len(a)||1,lb=len(b)||1;Ed[a]={o:Ed[a].o,c:(Ed[a].c*la+Ed[b].c*lb)/(la+lb)};Ed=Ed.filter((_,i)=>i!==si&&i!==b)}
+      const Vx=vtx(Ed);Ed.forEach((e2,i)=>{const A2=Vx[(i-1+Ed.length)%Ed.length],B2=Vx[i],ax2=e2.o==='H'?0:1,lo=Math.min(A2[ax2],B2[ax2])+15,hi=Math.max(A2[ax2],B2[ax2])-15,v=[];if(hi<=lo)return;
+        for(let j=0;j<m;j++){const p=R[j*2+ax2],o=R[j*2+1-ax2];if(p>lo&&p<hi&&Math.abs(o-e2.c)<12)v.push(o)}if(v.length>=30)e2.c=med(v)});
+      poly0=vtx(Ed)}}
+  let fall=false;if(!poly0||poly0.length<4){fall=true;const a=pct(rx,.01),b=pct(rx,.99),cc=pct(ry,.01),d=pct(ry,.99);poly0=[[a,cc],[b,cc],[b,d],[a,d]]}
+  return{poly:poly0,H:Math.round(H),ceil:nc/n>.01,fall,unit:k===1?'cm':k===100?'m':'mm',n,up}}
+// JSON RoomPlan (CapturedRoom encodé) : murs, portes, fenêtres
+function roomPlanPlan(o){const T=t=>{const f=Array.isArray(t)?t.flat(2).map(Number):[];return f.length>=16?f:null};
+  const W=arr(o.walls).map(w=>{const t=T(w.transform),dm=arr(w.dimensions).map(Number);if(!t||!(dm[0]>0))return null;const c=[t[12],t[14]],dx=[t[0],t[2]],l=Math.hypot(...dx)||1,u=[dx[0]/l,dx[1]/l],h=dm[0]/2;return{a:[c[0]-u[0]*h,c[1]-u[1]*h],b:[c[0]+u[0]*h,c[1]+u[1]*h],y:t[13],H:dm[1]}}).filter(Boolean);
+  if(W.length<3)throw new Error('murs');const ord=[W.shift()];while(W.length){const e=ord.at(-1).b;let bi=0,bd=1e9,fl=false;W.forEach((w,i)=>{const da=Math.hypot(w.a[0]-e[0],w.a[1]-e[1]),db=Math.hypot(w.b[0]-e[0],w.b[1]-e[1]);if(da<bd){bd=da;bi=i;fl=false}if(db<bd){bd=db;bi=i;fl=true}});const w=W.splice(bi,1)[0];if(fl)[w.a,w.b]=[w.b,w.a];if(bd>.6)break;ord.push(w)}
+  const X=(p,q)=>{const d1=[p.b[0]-p.a[0],p.b[1]-p.a[1]],d2=[q.b[0]-q.a[0],q.b[1]-q.a[1]],den=d1[0]*d2[1]-d1[1]*d2[0];if(Math.abs(den)<1e-6)return[(p.b[0]+q.a[0])/2,(p.b[1]+q.a[1])/2];const t=((q.a[0]-p.a[0])*d2[1]-(q.a[1]-p.a[1])*d2[0])/den;return[p.a[0]+d1[0]*t,p.a[1]+d1[1]*t]};
+  const poly0=ord.map((w,i)=>X(ord[(i-1+ord.length)%ord.length],w)).map(p=>[p[0]*100,p[1]*100]),floorY=Math.min(...ord.map(w=>w.y-w.H/2)),H=Math.max(...ord.map(w=>w.H))*100;
+  const ops=[];[['doors','porte'],['windows','fenetre'],['openings','']].forEach(([key,type])=>arr(o[key]).forEach(d=>{const t=T(d.transform),dm=arr(d.dimensions).map(Number);if(!t||!type||!(dm[0]>0))return;ops.push({type,c:[t[12]*100,t[14]*100],w:dm[0]*100,h:dm[1]*100,sill:Math.max(0,(t[13]-dm[1]/2-floorY)*100)})}));
+  return{poly:poly0,H:Math.round(H),ceil:true,ops,n:ord.length}}
+function scanWalls(S0){let P=S0.poly.map(p=>[...p]);if(area(P)<0)P.reverse();let li=0,lm=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]);if(l>lm){lm=l;li=i}});P=[...P.slice(li),...P.slice(0,li)];
+  const sc=S0.scale||1;P=P.map(p=>[p[0]*sc,p[1]*sc]);const tn=turnsOf(P),walls=P.map((p,i)=>{const q=P[(i+1)%P.length];return{len:Math.round(Math.hypot(q[0]-p[0],q[1]-p[1])*10)/10,turn:tn[i],label:''}});
+  const ops=(S0.ops||[]).map(o=>{let bi=0,bd=1e9,bt=0;const c=[o.c[0]*sc,o.c[1]*sc];P.forEach((p,i)=>{const q=P[(i+1)%P.length],dx=q[0]-p[0],dy=q[1]-p[1],l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((c[0]-p[0])*dx+(c[1]-p[1])*dy)/l2)),d=Math.hypot(p[0]+t*dx-c[0],p[1]+t*dy-c[1]);if(d<bd){bd=d;bi=i;bt=t*Math.sqrt(l2)}});
+    const D=OPS[o.type];return{id:uid(),type:o.type,wall:bi,offset:Math.max(0,Math.round(bt-o.w*sc/2)),width:Math.round(o.w*sc),height:Math.round(o.h*sc),sill:o.type==='fenetre'?Math.round(o.sill*sc):0}});
+  return{P,walls,ops,height:Math.round(S0.H*sc)}}
+async function scanFile(f){if(!f)return;if(f.size>250e6)return toast('Fichier trop lourd (250 Mo maximum) : exporte le scan en qualité réduite.');toast('Lecture du scan…');
+  try{const nm=f.name.toLowerCase();let R;if(nm.endsWith('.json')){R=roomPlanPlan(JSON.parse(await f.text()));R.src='RoomPlan';R.u=3}
+    else if(nm.endsWith('.ply')||nm.endsWith('.obj')){const pts=nm.endsWith('.ply')?plyPts(await f.arrayBuffer()):objPts(await f.text());R=meshPlan(pts);R.pts=pts;R.src=nm.endsWith('.ply')?'PLY':'OBJ';R.u=R.fall?8:3}
+    else return toast('Format non reconnu : RoomPlan (.json), .obj ou .ply.');
+    R.name=f.name;R.scale=1;SCAN=R;scanShow()}catch(e){console.warn(e);toast(e&&e.message==='murs'?'Pas assez de murs dans ce scan : scanne la pièce entière, murs compris.':'Impossible de lire ce scan. Exporte-le en OBJ, PLY ou RoomPlan JSON.')}}
+function scanShow(){const R=SCAN,W=scanWalls(R),P=W.P,xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0,pad=Math.max(w,h)*.12,r=room(),a=Math.abs(area(P))/1e4;
+  modal(`<h3>Scan importé · ${esc(R.name)}</h3><svg viewBox="${x0-pad} ${y0-pad} ${w+2*pad} ${h+2*pad}" style="width:100%;max-height:44vh;background:#fbfaf6;border-radius:10px;border:1px solid var(--line)" role="img" aria-label="Contour de la pièce scannée"><polygon points="${P.map(p=>p.join(',')).join(' ')}" fill="#d9c3a0" fill-opacity=".35" stroke="#1f2a2e" stroke-width="${Math.max(w,h)/150}"/>${P.map((p,i)=>{const q=P[(i+1)%P.length];return`<text x="${(p[0]+q[0])/2}" y="${(p[1]+q[1])/2}" font-size="${Math.max(w,h)/22}" text-anchor="middle" fill="#2f5bea" font-family="Archivo,sans-serif" font-weight="700">${L(i)}</text>`}).join('')}${W.ops.map(o=>{const p=P[o.wall],q=P[(o.wall+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,u=[(q[0]-p[0])/l,(q[1]-p[1])/l],A=[p[0]+u[0]*o.offset,p[1]+u[1]*o.offset],B=[A[0]+u[0]*o.width,A[1]+u[1]*o.width];return`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${o.type==='porte'?'#b4441f':'#2f5bea'}" stroke-width="${Math.max(w,h)/60}"/>`}).join('')}</svg>
+  <p class="small">${W.walls.length} murs : ${W.walls.map((x,i)=>`${L(i)} ${f1(x.len)}`).join(', ')} cm · hauteur ${fmt(W.height)} cm${R.ceil?'':' (plafond peu visible dans le scan : vérifie-la)'} · ${fmt1(a)} m²${W.ops.length?` · ${W.ops.filter(o=>o.type==='porte').length} porte(s), ${W.ops.filter(o=>o.type==='fenetre').length} fenêtre(s)`:''}.</p>
+  <div class="msg ${R.fall?'w':'k'}">${R.fall?'Contour mal fermé (porte ouverte, vitre, zone non scannée) : l\'app a pris le rectangle qui englobe les murs. Marge d\'environ ± 8 cm : reprends les cotes au laser.':`Précision attendue : ± ${R.u} cm environ (LiDAR). Les cotes sont recalées sur la surface des murs.`}${R.src!=='RoomPlan'?' Portes et fenêtres ne sont pas lues dans un maillage : ajoute-les ensuite.':''}</div>
+  ${R.pts?`<label class="f" style="margin-top:10px">Axe vertical du scan (si le plan paraît couché)<select data-scanup><option value="1"${R.up===1?' selected':''}>Y vers le haut</option><option value="2"${R.up===2?' selected':''}>Z vers le haut</option><option value="0"${R.up===0?' selected':''}>X vers le haut</option></select></label>`:''}
+  <label class="f" style="margin-top:10px">Recaler l'échelle (scan photo sans LiDAR) : longueur réelle du mur A mesurée au laser, en cm<input type="text" inputmode="decimal" data-scanref placeholder="${f1(W.walls[0].len)}"></label>
+  <div class="bar"><button class="pri" data-scanapply="cur">Remplacer les murs de « ${esc(r.name)} »</button><button data-scanapply="new">Créer une nouvelle pièce</button><button data-close>Annuler</button></div>
+  <p class="note">Le S24 Ultra n'a pas de capteur LiDAR : le scan se fait sur un iPhone ou iPad Pro (apps de scan qui exportent en OBJ, PLY ou RoomPlan JSON), ou en photogrammétrie sur Android (moins précis : recale alors l'échelle avec une cote mesurée).</p>`)}
+function scanApply(where){const W=scanWalls(SCAN),now={tool:'scan',t:Date.now(),uw:W.walls.map(()=>SCAN.u),uh:SCAN.ceil?SCAN.u:null,ua:null,src:SCAN.src,grade:SCAN.fall?'faible':'bonne'};
+  if(where==='new'){const r={id:uid(),name:`Pièce ${S.rooms.length+1} (scan)`,type:'Chambre',height:W.height,diag:'',walls:W.walls,ops:W.ops,items:[],photo:null,extra:'',mes:now};S.rooms.push(r);S.cur=r.id;S.sel=null;save();$('#modal').style.display='none';all();go('piece');toast('Nouvelle pièce créée depuis le scan : donne-lui un nom et son type.');return}
+  const r=room(),old=JSON.stringify({walls:r.walls,ops:r.ops,height:r.height,diag:r.diag,mes:r.mes});r.walls=W.walls;r.height=W.height;r.diag='';r.mes=now;
+  if(W.ops.length)r.ops=[...W.ops,...r.ops.filter(o=>!['porte','fenetre','porte-fenetre'].includes(o.type)&&o.wall<W.walls.length)];else r.ops=r.ops.filter(o=>o.wall<W.walls.length);
+  save();$('#modal').style.display='none';all();toast('Murs remplacés par le scan',()=>{Object.assign(r,JSON.parse(old));save();all()})}
+document.addEventListener('input',e=>{const el=e.target;if(!el.matches)return;
+  if(el.matches('[data-mzv]')&&MZ){MZ.vals[el.dataset.mzv]=el.value;const o=$('#mzOut');if(o)o.innerHTML=mzOutHTML();return}
+  if(el.matches('[data-scanref]')&&SCAN){const v=mzParse(el.value),W0=SCAN.scale;SCAN.scale=1;const l0=scanWalls(SCAN).walls[0].len;SCAN.scale=v&&l0?v/l0:1;if(Math.abs(SCAN.scale-W0)>1e-6){const val=el.value;scanShow();const f=$('[data-scanref]');if(f){f.value=val;f.focus()}}}});
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches)return;
+  if(el.matches('[data-mzv]')&&MZ){MZ.vals[el.dataset.mzv]=el.value;MZ.noFocus=false;const k=el.dataset.mzv,before=MZ.keys.join();const keep=document.activeElement;mzRender();if(MZ.keys.join()===before&&keep&&keep.dataset&&keep.dataset.mzv&&keep.dataset.mzv!==k){const f=$(`[data-mzv="${keep.dataset.mzv}"]`);if(f)f.focus()}return}
+  if(el.matches('[data-mztool]')&&MZ){MZ.tool=MZ_TOOLS[el.value]?el.value:'laser';MZ.noFocus=true;mzRender();return}
+  if(el.matches('[data-scanup]')&&SCAN&&SCAN.pts){try{const R=meshPlan(SCAN.pts,+el.value);SCAN={...SCAN,...R,u:R.fall?8:3};scanShow()}catch(er){toast('Pas de murs lisibles avec cet axe.')}return}
+  if(el.matches('[data-scanfile]')){const f=el.files[0];el.value='';scanFile(f)}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mzopen],[data-mzbt],[data-mzapply],[data-mzfill],[data-mzclear],[data-mzscan],[data-scanapply]');if(!b||!S)return;const d=b.dataset;
+  if('mzopen' in d){mzOpen();return}
+  if('mzbt' in d){mzBluetooth();return}
+  if('mzapply' in d){mzApply();return}
+  if('mzclear' in d){MZ.vals={};MZ.noFocus=true;mzRender();return}
+  if('mzfill' in d){const t=($('[data-mzpaste]')||{}).value||'',v=(t.match(/\d+(?:[.,]\d+)?\s*(?:mm|cm|m)?/gi)||[]).map(mzParse).filter(x=>x!=null);if(!v.length)return toast('Aucune valeur trouvée.');let n=0;MZ.keys.forEach(k=>{if(mzParse(MZ.vals[k])==null&&v.length){MZ.vals[k]=f1(v.shift()).replace(/\s/g,'');n++}});MZ.noFocus=true;mzRender();toast(`${n} mesure${n>1?'s':''} réparties${v.length?`, ${v.length} en trop ignorée${v.length>1?'s':''}`:''}.`);return}
+  if('mzscan' in d){const i=document.createElement('input');i.type='file';i.accept='.obj,.ply,.json,application/json';i.dataset.scanfile='';i.hidden=true;document.body.appendChild(i);i.addEventListener('change',()=>setTimeout(()=>i.remove(),0),{once:true});i.click();return}
+  if(d.scanapply&&SCAN){scanApply(d.scanapply)}});
+// Carte des murs : bouton de l'assistant, angles non standard, rappel de la fiabilité des cotes
+{const rw=renderWalls;renderWalls=function(){rw();const r=room(),c=$('#wallCard');if(!c)return;
+  c.querySelectorAll('select[data-b$=".turn"]').forEach(s=>{const i=+s.dataset.b.split('.')[2],v=+r.walls[i].turn;if(![...s.options].some(o=>+o.value===v)){const o=new Option(`${v>=0?'droite':'gauche'} ${f1(Math.abs(v))}° (mesuré)`,String(v),true,true);s.add(o,0)}});
+  const bar=c.querySelector('[data-ar]');if(bar)bar.parentElement.insertAdjacentHTML('afterbegin','<button class="pri" data-mzopen>Mesures fiables (laser, scan)</button>'),bar.classList.remove('pri');
+  const m=r.mes;if(obj(m)&&Array.isArray(m.uw)){const t=m.tool==='scan'?`scan ${m.src||'3D'}`:(MZ_TOOLS[m.tool]||['mesure'])[0].toLowerCase();c.querySelector('h3').insertAdjacentHTML('afterend',`<div class="msg ${m.grade==='faible'||m.grade==='moyenne'?'w':'k'}" style="margin:0 0 10px">Cotes prises au ${esc(t)} le ${new Date(+m.t||Date.now()).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})} : ± ${fmm(Math.max(...m.uw.map(Number).filter(Number.isFinite),0))} par mur${m.ua?`, surface ± ${m.ua<.01?'moins de 0,01':(Math.round(m.ua*100)/100).toLocaleString('fr-FR')} m²`:''}. Une cote modifiée à la main n'a plus cette garantie.</div>`)}}}
+window.__deco.mz={open:mzOpen,state:()=>MZ,analyse:()=>mzAnalyse(),parse:mzParse,quadFit,meshPlan,roomPlanPlan,scanWalls,plyPts,objPts,put:mzPut,scan:()=>SCAN,scanFile};
 /* ---------- Démarrage ---------- */
 /* ---------- Studio : cloisons modifiables, sens d'ouverture, zones jour / nuit, meubles 2 en 1 ----------
    Chargé après app.js. Les fonctions d'app.js (contrôle d'agencement, circulation, 3D, prompt…) sont enrichies
