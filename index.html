@@ -136,6 +136,10 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 .cmp{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .cmp .sheet svg{max-height:300px}
 .fav{color:#d23c5a}
+.rgba{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line)}.rgba>div svg{display:block;width:100%}.rgba .rgtop{position:absolute;inset:0}.rgline{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--acc);pointer-events:none}.rgtag{position:absolute;top:6px;font-size:12px;font-weight:600;background:#fffd;color:#1f2a2e;border-radius:6px;padding:2px 6px;pointer-events:none}
+.rgtab{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}.rgtab th,.rgtab td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.rgmini svg{display:block;width:100%;max-height:260px}.rgstep.done{opacity:.55}.rgchk input,.rgfix input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}.rgchk{display:flex;gap:6px;align-items:center}.rgfix{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#reagCard details{border-top:1px solid var(--line);padding:10px 0}#reagCard summary{cursor:pointer;min-height:32px}
 .mv{list-style:none;padding:0;margin:8px 0}.mv li{padding:9px 0;border-bottom:1px solid var(--line)}.mv input{width:22px;height:22px;min-height:0;vertical-align:-5px;margin-right:8px;accent-color:var(--acc)}
 #arUI{position:fixed;inset:0;z-index:30;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
 #arUI .arTop,#arUI .arBot{pointer-events:auto;background:rgba(20,26,28,.78);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-size:17px}
@@ -205,6 +209,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
     <div class="bar"><button data-exppng>Exporter en image</button><button data-exppdf>PDF à l'échelle</button><button data-dossier>Dossier projet (PDF)</button></div>
   </div>
   <div class="card" id="aptCard" hidden></div>
+  <div class="card" id="reagCard"></div>
   <div class="card" id="scenCard"></div>
   <div class="card" id="fitCard"></div>
   <div class="card" id="studioCard"></div>
