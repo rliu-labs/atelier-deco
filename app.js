@@ -121,7 +121,7 @@ function nearWall(r,it){const W=wallInfo(r),cs=corners(it);let best=null;W.forEa
 /* ---------- Plan 2D (SVG, couleurs fixes pour l'export) ---------- */
 function planSVG(r,opt={}){
   const p=poly(r),W=wallInfo(r),IT=opt.items||r.items;if(!p.length)return'';
-  const{x0,y0,vw,vh}=planBox(r,IT),fs=Math.max(9,Math.max(vw,vh)/30);
+  const{x0,y0,vw,vh}=opt.box||planBox(r,IT),fs=Math.max(9,Math.max(vw,vh)/30);
   const size=opt.px?` width="${opt.px}" height="${Math.round(opt.px*vh/vw)}"`:` style="aspect-ratio:${vw}/${vh}"`;
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${vw} ${vh}"${size} font-family="Inter,Arial,sans-serif"><defs><pattern id="g" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#e6e1d6" stroke-width="1"/></pattern></defs><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="#fbfaf6"/><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#g)"/>`;
   s+=`<polygon points="${p.map(q=>q.join(',')).join(' ')}" fill="#f1e7d6" stroke="#1f2a2e" stroke-width="12" stroke-linejoin="miter"/>`;
@@ -2890,6 +2890,251 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if('lpshop' in d){r.shop=r.shop||[];const add=lpShop(r).map(x=>({id:uid(),name:x.name,w:'',d:'',h:'',price:'',qty:x.qty,url:'',bought:false})),fresh=add.filter(x=>!r.shop.some(s=>s.name===x.name));if(!fresh.length)return toast('Déjà dans les courses.');r.shop.push(...fresh);save();renderShop();
     toast(`${fresh.length} article${fresh.length>1?'s':''} d'éclairage ajouté${fresh.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(o=>!fresh.includes(o));save();renderShop()})}});
 window.__deco.lpPlan=()=>lpPlan(room());
+/* ---------- Réagencer l'existant ----------
+   Pour une pièce déjà meublée : la disposition actuelle devient « Avant » et une copie « Après »
+   sert aux essais. Inventaire de l'existant (garder, déplacer, vendre, remplacer), contraintes
+   fixes (portes, fenêtres, radiateurs, prises, meubles fixes, zones à dégager saisies), mode petit
+   budget qui propose d'abord des agencements sans achat, plan de déplacement des meubles lourds
+   étape par étape (poids estimé, préparation, chemin vérifié sur le plan) et essai avant / après.
+   Calcul local, sans IA. Réglages de la pièce gardés dans r.reag. */
+const RG_DEC={garder:'Garder en place',deplacer:'Déplacer',vendre:'Vendre ou donner',remplacer:'Remplacer'};
+const RG_SHORT={garder:'à garder',deplacer:'à déplacer',vendre:'à vendre',remplacer:'à remplacer'};
+const RG_K=it=>it.key||it.id;
+const RG_ID=/^[\w-]{1,64}$/;
+const RG_ZP=['Devant le placard','Accès à la fenêtre','Côté du lit','Passage vers la porte','Devant le radiateur'];
+function cleanReag(v,r){const o=obj(v)?v:{},ids=new Set(arr(r.scens).map(s=>s.id)),sid=x=>typeof x==='string'&&ids.has(x)?x:'',nWall=Math.max(1,arr(r.walls).length);
+  const dec={};if(obj(o.dec))Object.entries(o.dec).slice(0,500).forEach(([k,x])=>{if(!obj(x)||!RG_ID.test(k))return;dec[k]={st:RG_DEC[x.st]?x.st:'',price:Number.isFinite(+x.price)&&+x.price>0?Math.round(+x.price):''}});
+  const zones=arr(o.zones).filter(z=>obj(z)&&z.id).slice(0,30).map(z=>({id:String(z.id).replace(/[^\w-]/g,'').slice(0,64)||uid(),name:typeof z.name==='string'?z.name.slice(0,80):'Zone à dégager',wall:Math.max(0,Math.min(nWall-1,Math.round(+z.wall||0))),offset:Math.max(0,Math.round(+z.offset||0)),width:Math.max(10,Math.min(2000,Math.round(+z.width||80))),depth:Math.max(10,Math.min(1000,Math.round(+z.depth||60)))}));
+  const keys=x=>arr(x).filter(k=>typeof k==='string'&&k.length<=140&&/^[\w>-]+$/.test(k)).slice(0,300);
+  return{base:sid(o.base),after:sid(o.after),dec,fix:keys(o.fix),done:keys(o.done),zones,petit:o.petit===true,cap:Number.isFinite(+o.cap)&&+o.cap>0?Math.round(+o.cap):100}}
+{const cs=cleanState;cleanState=function(raw){const o=cs(raw);if(o)o.rooms.forEach(r=>{if(r.reag!=null)r.reag=cleanReag(r.reag,r)});return o}}
+function rgO(r){if(!obj(r.reag)||!obj(r.reag.dec)||!Array.isArray(r.reag.zones))r.reag=cleanReag(r.reag,r);return r.reag}
+const rgScen=(r,id)=>id&&r.scens.find(s=>s.id===id)||null;
+const rgIt=sc=>sc?sc.items.filter(i=>!i.test&&!i.prop):[];
+function rgBase(r){return rgScen(r,rgO(r).base)}
+function rgAfter(r){const o=rgO(r),b=rgBase(r);if(!b)return null;const a=rgScen(r,o.after);if(a&&a!==b)return a;const c=rgScen(r,r.scen);return c&&c!==b?c:(r.scens.find(s=>s!==b)||null)}
+function rgFind(a,B){return B.find(x=>RG_K(x)===RG_K(a))||B.find(x=>a.inv&&x.inv===a.inv)||B.find(x=>x.name===a.name&&+x.w===+a.w&&+x.d===+a.d)||null}
+const rgRot=(a,b)=>((((+b.rot||0)-(+a.rot||0))%360)+360)%360;
+const rgMoved=(a,b)=>Math.hypot((+a.x||0)-(+b.x||0),(+a.y||0)-(+b.y||0))>2||rgRot(a,b)!==0;
+const rgFixed=(r,it)=>rgO(r).fix.includes(RG_K(it));
+/* Décision pour un meuble de « Avant » : choisie par l'utilisateur, sinon déduite de « Après ». */
+function rgDec(r,a,T){const d=rgO(r).dec[RG_K(a)],b=T?rgFind(a,rgIt(T)):null,auto=!T?'garder':!b?'vendre':rgMoved(a,b)?'deplacer':'garder';
+  return{st:d&&d.st?d.st:auto,man:!!(d&&d.st),auto,price:d&&+d.price>0?+d.price:0,b}}
+
+/* Poids et préparation selon le type de meuble (ordre de grandeur, densité sur le volume L × P × H). */
+const RG_TY=[[/armoire|penderie|dressing/i,45,'Vider entièrement, retirer étagères, tringle et portes (portées à part).'],
+  [/biblioth|[ée]tag[eè]re|vaisselier|buffet|vitrine/i,70,'Vider les étagères et dévisser la fixation anti-basculement au mur.'],
+  [/commode|chiffonnier|semainier/i,90,'Retirer les tiroirs et les porter à part.'],
+  [/canap|sofa|banquette|m[ée]ridienne/i,55,'Retirer les coussins.'],
+  [/bureau|secr[ée]taire/i,60,'Débrancher, enlever l\'écran et les objets du plateau.'],
+  [/chevet|table de nuit/i,70,'Vider le tiroir et enlever la lampe.'],
+  [/t[ée]l[ée]|\btv\b/i,70,'Débrancher et descendre la télé avant de bouger le meuble.'],
+  [/piano/i,350,'Un piano se déplace à trois avec des sangles, ou par un professionnel.'],
+  [/fauteuil|chaise|pouf/i,40,''],[/table/i,50,'Dégager le plateau.']];
+function rgType(it){const n=it.name||'';if(isBed(it))return{dens:70,prep:'Retirer la literie, le matelas puis le sommier ; déplacer le cadre seul (le démonter si le passage est trop étroit).'};const t=RG_TY.find(x=>x[0].test(n));return t?{dens:t[1],prep:t[2]}:{dens:60,prep:'Vider ce qu\'il contient.'}}
+function rgKg(it){const v=(+it.w||0)*(+it.d||0)*(+it.h||50)/1e6;return Math.max(3,Math.min(400,Math.round(v*rgType(it).dens/5)*5))}
+function rgWho(kg){return kg>=120?'à trois, ou démonté':kg>=60?'à deux, vidé':kg>=20?'à deux':'seul'}
+const rgHeavy=it=>rgKg(it)>=30||(+it.w)*(+it.d)>=15000||+it.h>=150;
+
+/* Zones à dégager saisies : bande contre un mur, depuis un coin, sur une profondeur. */
+function rgZones(r){if(!obj(r.reag)||!Array.isArray(r.reag.zones)||!r.reag.zones.length)return[];const W=wallInfo(r);
+  return r.reag.zones.map(z=>{const w=W[z.wall];if(!w)return null;const a=+z.offset||0,b=a+(+z.width||0),P=(u,k)=>[w.A[0]+w.ux*u+w.nx*k,w.A[1]+w.uy*u+w.ny*k];return{z,poly:[P(a,1),P(b,1),P(b,+z.depth||0),P(a,+z.depth||0)]}}).filter(Boolean)}
+{const f=issuesFor;issuesFor=function(r,it,items,Z,W,Pl){const out=f(r,it,items,Z,W,Pl),zs=rgZones(r);if(zs.length){const c=corners(it);zs.forEach(({z,poly})=>{if(overlap(c,poly))out.push({lv:'e',ids:[it.id],t:`${it.name||'Meuble'} empiète sur la zone à dégager « ${z.name||'Zone'} » (mur ${L(z.wall)}).`})})}return out}}
+{const ps=planSVG;planSVG=function(r,opt={}){const s=ps(r,opt),zs=rgZones(r);if(!s||!zs.length)return s;const IT=opt.items||r.items,b=opt.box||planBox(r,IT),fs=Math.max(9,Math.max(b.vw,b.vh)/30);
+  let g='<defs><pattern id="rgh" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#b4441f" fill-opacity=".07"/><line x1="0" y1="0" x2="0" y2="14" stroke="#b4441f" stroke-opacity=".35" stroke-width="3"/></pattern></defs><g pointer-events="none" data-rgzone>';
+  zs.forEach(({z,poly})=>{const cx=poly.reduce((t,q)=>t+q[0],0)/4,cy=poly.reduce((t,q)=>t+q[1],0)/4;g+=`<polygon points="${poly.map(q=>q.join(',')).join(' ')}" fill="url(#rgh)" stroke="#b4441f" stroke-width="2" stroke-dasharray="8 5"/><text x="${cx}" y="${cy}" font-size="${fs*.6}" fill="#9c3a1a" text-anchor="middle" dominant-baseline="central" stroke="#fbfaf6" stroke-width="3" paint-order="stroke">${esc(z.name||'Zone')}</text>`});g+='</g>';
+  const i=s.indexOf('<g data-item');return i>0?s.slice(0,i)+g+s.slice(i):s.replace('</svg>',g+'</svg>')}}
+
+/* ---------- Contraintes fixes : état avec les meubles du scénario actif ---------- */
+function rgConstraints(r,items=r.items.filter(i=>!i.test)){const W=wallInfo(r),Z=zones(r),out=[],cs=items.map(it=>({it,c:corners(it)})),hit=P=>cs.filter(x=>overlap(x.c,P)).map(x=>x.it);
+  r.ops.forEach(o=>{if(!W[o.wall])return;const z=Z.find(q=>q.o===o),lab=`${OPS[o.type][0]} du mur ${L(o.wall)}`;
+    if(o.type==='porte'||o.type==='porte-fenetre'){const h=z?hit(z.poly):[];out.push({ok:!h.length,t:`${lab} (${fmt(o.width)} cm) : ${h.length?`débattement gêné par ${h.map(i=>i.name).join(', ')}`:`débattement de ${fmt(o.type==='porte'?o.width:Math.min(o.width,90))} cm libre`}.`})}
+    else if(o.type==='fenetre'){const h=z?hit(z.poly).filter(i=>+i.h>(+o.sill||0)-2):[];out.push({ok:!h.length,t:`${lab} : allège à ${fmt(o.sill)} cm, ${h.length?`${h.map(i=>`${i.name} (${fmt(i.h)} cm)`).join(', ')} la masque`:'rien de plus haut devant'}.`})}
+    else if(o.type==='radiateur'){const h=z?hit(z.poly):[];out.push({ok:!h.length,t:`${lab} : ${h.length?`${h.map(i=>i.name).join(', ')} à moins de 15 cm, la chaleur circule mal`:'15 cm libres devant'}.`})}
+    else if(o.type==='prise'){const w=W[o.wall],t=(+o.offset||0)+(+o.width||0)/2,x=w.A[0]+w.ux*t+w.nx*5,y=w.A[1]+w.uy*t+w.ny*5,hid=items.find(it=>inPoly(x,y,corners(it))&&+it.h>(+o.sill||30));out.push({ok:!hid,info:1,t:`Prise du mur ${L(o.wall)} à ${fmt(t)} cm du coin ${o.wall+1} : ${hid?`cachée derrière ${hid.name}, accessible seulement en le décalant`:'accessible'}.`})}});
+  rgZones(r).forEach(({z,poly})=>{const h=hit(poly);out.push({ok:!h.length,zone:z.id,t:`Zone « ${z.name||'Zone'} » (mur ${L(z.wall)}, ${fmt(z.width)} × ${fmt(z.depth)} cm) : ${h.length?`occupée par ${h.map(i=>i.name).join(', ')}`:'libre'}.`})});
+  const B=rgBase(r);if(B){rgIt(B).filter(a=>rgFixed(r,a)).forEach(a=>{const b=rgFind(a,items);out.push({ok:!b||!rgMoved(a,b),t:`${a.name} est fixe : ${!b?'absent de ce scénario':rgMoved(a,b)?'il a bougé dans ce scénario, remets-le à sa place':'il reste en place'}.`})})}
+  return out}
+
+/* ---------- Chemin pour porter un meuble (grille de 5 cm) ----------
+   Largeur à prévoir = plus petite dimension au sol du meuble (on le porte dans le sens étroit). */
+function rgRoute(r,state,mover,from,to){const Pl=poly(r),W=wallInfo(r),st=5,R=Math.max(15,Math.min(+mover.w||0,+mover.d||0)/2+2);if(!Pl.length)return null;
+  const xs=Pl.map(q=>q[0]),ys=Pl.map(q=>q[1]),x0=Math.min(...xs),y0=Math.min(...ys),nx=Math.ceil((Math.max(...xs)-x0)/st)+1,ny=Math.ceil((Math.max(...ys)-y0)/st)+1,N=nx*ny;
+  const inside=new Uint8Array(N),obs=state.filter(o=>o.id!==mover.id).map(o=>({o,c:corners(o),bad:new Uint8Array(N)}));
+  for(let k=0;k<N;k++){const i=k%nx,j=(k-i)/nx,x=x0+i*st,y=y0+j*st;if(!inPoly(x,y,Pl))continue;if(W.some(w=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])<R-1))continue;inside[k]=1;obs.forEach(b=>{if(ptPolyDist(x,y,b.c)<R-1)b.bad[k]=1})}
+  const cell=(x,y)=>{const i=Math.round((x-x0)/st),j=Math.round((y-y0)/st);return i>=0&&j>=0&&i<nx&&j<ny?j*nx+i:-1};
+  const seed=(x,y,free)=>{const k0=cell(x,y);if(k0>=0&&free(k0))return k0;let best=-1,bd=1e9;for(let k=0;k<N;k++){if(!free(k))continue;const i=k%nx,j=(k-i)/nx,d=Math.hypot(x0+i*st-x,y0+j*st-y);if(d<bd&&d<=70){bd=d;best=k}}return best};
+  const run=skip=>{const free=k=>inside[k]&&obs.every(b=>b===skip||!b.bad[k]),s=seed(from[0],from[1],free),t=seed(to[0],to[1],free);if(s<0||t<0)return{ok:false,end:s<0?'from':'to'};
+    const prev=new Int32Array(N).fill(-1);prev[s]=s;const q=[s];for(let h=0;h<q.length;h++){const k=q[h];if(k===t)break;const i=k%nx;for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const ii=i+di,kk=k+dj*nx+di;if(ii<0||ii>=nx||kk<0||kk>=N||prev[kk]>=0||!free(kk))continue;if(di&&dj&&(!free(k+di)||!free(k+dj*nx)))continue;prev[kk]=k;q.push(kk)}}
+    if(prev[t]<0)return{ok:false};const path=[];for(let k=t,g=0;g<N;g++){const i=k%nx,j=(k-i)/nx;path.push([x0+i*st,y0+j*st]);if(k===s)break;k=prev[k]}path.reverse();return{ok:true,path}};
+  const res=run(null);res.width=Math.round(R*2);if(!res.ok){res.block=obs.filter(b=>run(b).ok).map(b=>b.o)}return res}
+function rgDoor(r){const d=r.ops.filter(o=>o.type==='porte'||o.type==='porte-fenetre').sort((a,b)=>(+b.width||0)-(+a.width||0))[0];if(!d)return null;const W=wallInfo(r),w=W[d.wall];if(!w)return null;const t=(+d.offset||0)+(+d.width||0)/2;return{o:d,x:w.A[0]+w.ux*t+w.nx*40,y:w.A[1]+w.uy*t+w.ny*40}}
+function rgThrough(r,it){const d=rgDoor(r);if(!d)return null;const s=[+it.w||0,+it.d||0,+it.h||0].sort((a,b)=>a-b),dw=(+d.o.width||83)-6,dh=(+d.o.height||204)-4;return{ok:s[0]<=dw&&s[1]<=dh,dw:Math.round(dw)}}
+
+/* ---------- Ordre des déplacements, meuble par meuble ---------- */
+function rgPlan(r,F,T){const A=rgIt(F),B=rgIt(T),used=new Set(),pairs=[];
+  A.forEach(a=>{const b=B.filter(x=>!used.has(x.id)).find(x=>RG_K(x)===RG_K(a))||B.filter(x=>!used.has(x.id)).find(x=>a.inv&&x.inv===a.inv)||B.filter(x=>!used.has(x.id)).find(x=>x.name===a.name&&+x.w===+a.w&&+x.d===+a.d);if(b)used.add(b.id);pairs.push({a,b:b||null})});
+  const added=B.filter(x=>!used.has(x.id)),removed=pairs.filter(p=>!p.b).map(p=>p.a),moves=pairs.filter(p=>p.b&&rgMoved(p.a,p.b)),stay=pairs.filter(p=>p.b&&!rgMoved(p.a,p.b));
+  const state=new Map(A.map(a=>[a.id,{...a}])),steps=[],door=rgDoor(r),snap=()=>[...state.values()].map(x=>({...x})),parked=new Set();
+  const step=(k,a,b,extra)=>{const st=snap(),from=parked.has(a.id)&&door?[door.x,door.y]:[+a.x||0,+a.y||0],to=b?[+b.x||0,+b.y||0]:door?[door.x,door.y]:null,rt=to?rgRoute(r,st,a,from,to):null;steps.push({k,a,b,st,rt,kg:rgKg(a),from,...extra})};
+  removed.forEach(a=>{step('out',a,null,{door:rgThrough(r,a)});state.delete(a.id)});
+  let todo=[...moves];for(let g=0;g<200&&todo.length;g++){const ready=todo.filter(m=>{const tg=corners(m.b);return![...state.values()].some(o=>o.id!==m.a.id&&overlap(tg,corners(o)))});
+    if(ready.length){ready.sort((x,y)=>rgKg(y.a)-rgKg(x.a));const m=ready[0];step('move',m.a,m.b,{rot:rgRot(m.a,m.b)});parked.delete(m.a.id);state.set(m.a.id,{...m.a,x:m.b.x,y:m.b.y,rot:m.b.rot});todo=todo.filter(x=>x!==m);continue}
+    const c=todo.filter(m=>!parked.has(m.a.id)).sort((x,y)=>rgKg(x.a)-rgKg(y.a))[0];if(!c){todo.forEach(m=>steps.push({k:'conf',a:m.a}));break}
+    step('park',c.a,null,{});parked.add(c.a.id);state.delete(c.a.id)}
+  added.forEach(b=>{steps.push({k:'new',a:b,b,st:snap(),kg:rgKg(b),door:rgThrough(r,b),rt:door?rgRoute(r,snap(),b,[door.x,door.y],[+b.x||0,+b.y||0]):null});state.set(b.id,{...b})});
+  return{steps,moves,stay,added,removed,heavy:steps.filter(s=>(s.k==='move'||s.k==='new'||s.k==='out')&&rgHeavy(s.a)).length}}
+function rgStepSVG(r,s,box){const it=s.a,ghost=s.b?{...it,x:s.b.x,y:s.b.y,rot:s.b.rot}:null,fs=Math.max(9,Math.max(box.vw,box.vh)/30);let g='<g pointer-events="none">';
+  if(s.rt&&s.rt.path&&s.rt.path.length>1)g+=`<polyline points="${s.rt.path.filter((p,i,a)=>i%3===0||i===a.length-1).map(p=>p.join(',')).join(' ')}" fill="none" stroke="#2f7d4f" stroke-width="${Math.max(4,fs*.35)}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 ${fs*.6}" opacity=".9"/>`;
+  if(ghost)g+=`<polygon points="${corners(ghost).map(q=>q.join(',')).join(' ')}" fill="#f2b705" fill-opacity=".35" stroke="#c98a12" stroke-width="4" stroke-dasharray="10 6"/>`;
+  if(s.k!=='new')g+=`<polygon points="${corners(it).map(q=>q.join(',')).join(' ')}" fill="none" stroke="#2f5bea" stroke-width="5"/>`;
+  g+='</g>';return planSVG(r,{items:s.st,box}).replace('</svg>',g+'</svg>')}
+let RGM=null;
+function rgMoveOpen(){const r=room(),o=rgO(r),B=rgBase(r),Af=rgAfter(r);if(!RGM||RGM.room!==r.id||!rgScen(r,RGM.from)||!rgScen(r,RGM.to))RGM={room:r.id,from:(B||rgScen(r,r.scen)).id,to:(Af||r.scens.find(s=>s.id!==(B||{}).id)||r.scens[0]).id};
+  const F=rgScen(r,RGM.from),T=rgScen(r,RGM.to),opt=v=>r.scens.map(s=>`<option value="${esc(s.id)}"${s.id===v?' selected':''}>${esc(s.name)}</option>`).join('');let body='';
+  if(F===T)body='<p class="small">Choisis deux scénarios différents.</p>';else{const P=rgPlan(r,F,T),box=planBox(r,[...rgIt(F),...rgIt(T)]),done=new Set(o.done),where=b=>{const nw=nearWall(r,b);return nw?(nw.d<=12?` contre le mur ${L(nw.i)}`:` à ${fmt(nw.d)} cm du mur ${L(nw.i)}`):''};
+    const act=P.steps.filter(s=>s.k!=='conf'),maxKg=Math.max(0,...act.map(s=>s.kg||0)),mins=act.reduce((t,s)=>t+(s.k==='park'?5:rgHeavy(s.a)?20:8)+(s.kg>=60?15:0),0);let n=0;
+    const prep=[...new Set(act.filter(s=>s.k!=='park').map(s=>rgType(s.a).prep).filter(Boolean))];
+    const cards=P.steps.map(s=>{if(s.k==='conf')return`<div class="msg w">${esc(s.a.name)} : sa place dans « ${esc(T.name)} » chevauche un meuble qui ne bouge pas. Corrige ce scénario.</div>`;
+      n++;const key=`${s.k}>${RG_K(s.a)}>${T.id}`.replace(/[^\w>-]/g,'').slice(0,140),heavy=rgHeavy(s.a),kgT=`≈ ${fmt(s.kg)} kg, ${rgWho(s.kg)}`;
+      const title=s.k==='move'?`Déplacer ${s.a.name}${where(s.b)}${s.rot?`, tourné de ${s.rot}°`:''}`:s.k==='park'?`Mettre ${s.a.name} de côté (couloir ou autre pièce) pour libérer sa future place`:s.k==='out'?`Sortir ${s.a.name} de la pièce (il n'est pas dans « ${T.name} »)`:`Installer ${s.a.name} (nouveau)${where(s.b)}`;
+      const rt=s.rt,route=!rt?'':rt.ok?`<div class="msg k">Chemin libre : il faut ${fmt(rt.width)} cm de large en le portant dans le sens étroit${s.k==='park'||s.k==='out'?' jusqu\'à la porte':''}.</div>`:rt.block&&rt.block.length?`<div class="msg w">Passage trop étroit (${fmt(rt.width)} cm nécessaires) : déplace d'abord ${rt.block.map(b=>esc(b.name)).join(' ou ')}, ou bascule le meuble sur le chant.</div>`:`<div class="msg w">Pas de chemin de ${fmt(rt.width)} cm : ${s.kg>=30?'démonte-le ou ':''}bascule-le sur le chant, ou dégage d'abord le milieu de la pièce.</div>`;
+      const door=s.door?`<div class="msg ${s.door.ok?'k':'w'}">Porte : ${s.door.ok?`passe par la porte (${fmt(s.door.dw)} cm utiles), de chant si besoin.`:`trop grand pour la porte (${fmt(s.door.dw)} cm utiles) : à démonter.`}</div>`:'';
+      const pr=s.k==='park'?'':rgType(s.a).prep;
+      return`<div class="res rgstep${done.has(key)?' done':''}"><label class="rgchk"><input type="checkbox" data-rgdone="${esc(key)}"${done.has(key)?' checked':''}> <b>${n}. ${esc(title)}</b></label><div class="small" style="margin:2px 0 6px">${kgT}${heavy?' · meuble lourd':''}</div>
+        <div class="rgmini">${rgStepSVG(r,s,box)}</div>${pr?`<p class="small" style="margin:6px 0 0">Avant : ${esc(pr)}</p>`:''}${route}${door}</div>`}).join('');
+    body=`<div class="res"><div class="big">${act.length} étape${act.length>1?'s':''} · ≈ ${fmt(Math.max(10,Math.round(mins/5)*5))} min</div><p style="margin:6px 0 0">${P.moves.length} meuble${P.moves.length>1?'s':''} à déplacer, ${P.stay.length} en place${P.removed.length?`, ${P.removed.length} à sortir`:''}${P.added.length?`, ${P.added.length} nouveau${P.added.length>1?'x':''}`:''} · ${P.heavy} lourd${P.heavy>1?'s':''} · le plus lourd ≈ ${fmt(maxKg)} kg : ${maxKg>=20?'prévois quelqu\'un pour t\'aider':'faisable seul'}.</p></div>
+    <h4 style="margin:14px 0 4px">Préparation</h4><ul class="mv">${['Dégager le sol et le chemin jusqu\'à la porte (tapis roulés, objets au sol).','Patins feutre ou glisse-meubles sous les pieds, vieille couverture pour les meubles sans pieds, cartons sous les angles sur parquet.','Gants et chaussures fermées ; on soulève jambes pliées, dos droit, jamais en tirant par le haut d\'un meuble haut.',...prep].map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+    <h4 style="margin:14px 0 4px">Étapes</h4><p class="note" style="margin-top:0">Sur chaque plan : contour bleu = position de départ, orange en pointillés = arrivée, pointillés verts = chemin pour le porter.</p>${cards||'<p class="small">Rien à déplacer : les deux scénarios sont identiques.</p>'}`}
+  modal(`<h3>Déplacer les meubles pas à pas</h3><div class="row"><label class="f">De<select id="rgFrom">${opt(RGM.from)}</select></label><label class="f">Vers<select id="rgTo">${opt(RGM.to)}</select></label></div>${body}<p class="note">Poids estimés d'après le volume et le type de meuble : un ordre de grandeur pour savoir s'il faut être deux.</p><div class="bar"><button data-close>Fermer</button></div>`,true)}
+
+/* ---------- Mode petit budget : agencements sans achat ---------- */
+function rgBedPen(r,items){if(!/chambre/i.test(r.type))return{p:0,t:[]};const W=wallInfo(r),t=[];let p=0;
+  items.filter(isBed).forEach(b=>{const ends=[1,-1].map(sg=>{const a=(+b.rot||0)*Math.PI/180,u=0,v=sg*b.d/2,x=b.x+u*Math.cos(a)-v*Math.sin(a),y=b.y+u*Math.sin(a)+v*Math.cos(a);let best=null;W.forEach((w,i)=>{const d=dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1]);if(!best||d<best.d)best={d,i,x,y}});return best}).sort((p,q)=>p.d-q.d),h=ends[0];
+    if(h.d>30){p+=40;t.push(`${b.name} : tête sans appui contre un mur`)}
+    else if(r.ops.some(o=>o.type==='fenetre'&&o.wall===h.i&&(()=>{const w=W[o.wall],tt=(h.x-w.A[0])*w.ux+(h.y-w.A[1])*w.uy;return tt>(+o.offset||0)-b.w/2&&tt<(+o.offset||0)+(+o.width||0)+b.w/2})())){p+=30;t.push(`${b.name} : tête sous la fenêtre (courants d'air)`)}
+    if(+b.w>=140){const a=(+b.rot||0)*Math.PI/180,side=[1,-1].map(sg=>{const x=b.x+sg*b.w/2*Math.cos(a),y=b.y+sg*b.w/2*Math.sin(a);return Math.min(...W.map(w=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])))});if(Math.min(...side)<20){p+=30;t.push(`${b.name} : accessible d'un seul côté`)}}});return{p,t}}
+function rgScore(r,items,orig){const iss=evaluate(r,items),e=iss.filter(i=>i.lv==='e').length,w=iss.length-e,C=circulation(r,items).C;let m2=0;if(C&&C.reach){let n=0;for(let k=0;k<C.reach.length;k++)n+=C.reach[k];m2=n*C.G.st*C.G.st/1e4}
+  const bp=rgBedPen(r,items);let moves=0,dist=0;items.forEach(it=>{const o=orig.find(x=>x.id===it.id);if(o&&rgMoved(o,it)){moves++;dist+=Math.hypot(o.x-it.x,o.y-it.y)}});
+  return{s:e*1000+w*60+bp.p-m2*25+moves*6+dist/60,e,w,m2,moves,dist,bed:bp.t}}
+function rgPropose(r){const cur=r.items.filter(i=>!i.test&&!i.prop),o=rgO(r),B=rgBase(r),drop=new Set(B?rgIt(B).filter(a=>{const d=o.dec[RG_K(a)];return d&&d.st==='vendre'}).map(RG_K):[]);
+  const keep=cur.filter(i=>!drop.has(RG_K(i))),fixed=keep.filter(i=>rgFixed(r,i)),mov=keep.filter(i=>!rgFixed(r,i)).sort((a,b)=>(+b.w*+b.d)-(+a.w*+a.d));
+  const base0=rgScore(r,keep,cur),res=[];if(!mov.length)return{cur:base0,list:[],drop:drop.size};
+  const first=mov[0],seeds=[{x:first.x,y:first.y,rot:first.rot}],cf=candidates(r,first,[...fixed,first]).top;cf.forEach(c=>{if(seeds.length<6&&!seeds.some(s=>Math.hypot(s.x-c.x,s.y-c.y)<60&&s.rot===c.rot))seeds.push(c)});
+  const Z=zones(r),W=wallInfo(r),Pl=poly(r);
+  seeds.forEach(sd=>{const placed=[...fixed.map(i=>({...i})),{...first,x:sd.x,y:sd.y,rot:sd.rot}];
+    mov.slice(1).forEach(it=>{const here={...it},is=issuesFor(r,here,[...placed,here],Z,W,Pl);if(!is.length){placed.push(here);return}
+      const c=candidates(r,it,[...placed,it]).all.map(c=>({c,v:c.score+Math.hypot(c.x-it.x,c.y-it.y)/100*3})).sort((a,b)=>a.v-b.v)[0],eh=is.filter(i=>i.lv==='e').length;
+      if(c&&(c.c.e<eh||(c.c.e===eh&&c.c.wn<is.length-eh)))placed.push({...it,x:c.c.x,y:c.c.y,rot:c.c.rot});else placed.push(here)});
+    const items=keep.map(i=>placed.find(p=>p.id===i.id)||i),sc=rgScore(r,items,cur);if(!res.some(x=>x.items.every((p,k)=>!rgMoved(p,items[k]))))res.push({items,sc})});
+  const list=res.filter(x=>x.sc.moves>0&&(x.sc.s<base0.s-5||x.sc.e<base0.e)).sort((a,b)=>a.sc.s-b.sc.s).slice(0,3);
+  list.forEach(p=>{p.diff=p.items.map(it=>{const o=cur.find(x=>x.id===it.id);if(!o||!rgMoved(o,it))return null;const nw=nearWall(r,it),rot=rgRot(o,it);return`${it.name} ${nw&&nw.d<=12?`contre le mur ${L(nw.i)}`:'au milieu'}${rot?`, tourné de ${rot}°`:''}${rgHeavy(it)?' (lourd)':''}`}).filter(Boolean)});
+  return{cur:base0,list,drop:drop.size}}
+let RGP=null;
+const RG_CHEAP=[['Désencombrer les surfaces (chevets, commode, sol)',0],['Retirer ou tourner le tapis pour suivre le lit',0],['Remonter les rideaux au ras du plafond, plus larges que la fenêtre',0],['Housse de couette et coussins dans ta palette',45],['Lampe d\'appoint 2700 K dans le coin le plus sombre',25],['Repeindre un seul mur (≈ 1 pot)',40],['Plantes faciles (pothos, sansevieria)',20]];
+
+/* ---------- Avant / après ---------- */
+function rgStats(r,items){const st=scenStats(r,items),C=circulation(r,items).C;let m2=0;if(C&&C.reach){let n=0;for(let k=0;k<C.reach.length;k++)n+=C.reach[k];m2=n*C.G.st*C.G.st/1e4}return{...st,m2,cost:scenCost(r,items).t}}
+function rgMoney(r){const B=rgBase(r),T=rgAfter(r);let sell=0,repl=0,nS=0,nR=0;rgIt(B).forEach(a=>{const d=rgDec(r,a,T);if(d.st==='vendre'){nS++;sell+=d.price}if(d.st==='remplacer'){nR++;repl+=d.price}});return{sell,repl,nS,nR}}
+function rgBA(){const r=room(),A=rgBase(r),Bs=rgAfter(r);if(!A||!Bs)return toast('Commence le réagencement pour avoir un « Avant » et un « Après ».');
+  const IA=rgIt(A),IB=rgIt(Bs),box=planBox(r,[...IA,...IB]),sa=rgStats(r,IA),sb=rgStats(r,IB),P=rgPlan(r,A,Bs),M=rgMoney(r),dist=P.moves.reduce((t,m)=>t+Math.hypot(m.a.x-m.b.x,m.a.y-m.b.y),0);
+  const row=(t,a,b,better,u='')=>{const d=b-a,c=!d?'':(better==='up'?d>0:d<0)?'ok':'warn';return`<tr><td>${t}</td><td>${fmt(a)}${u}</td><td>${fmt(b)}${u}</td><td style="color:var(--${c||'mut'})">${d?`${d>0?'+':''}${fmt(d)}${u}`:'='}</td></tr>`};
+  const m2f=v=>v.toLocaleString('fr-FR',{maximumFractionDigits:1});
+  modal(`<h3>Essai avant / après</h3><p class="small" style="margin:0 0 8px">« ${esc(A.name)} » à gauche, « ${esc(Bs.name)} » à droite : fais glisser le curseur.</p>
+  <div class="rgba" id="rgBa"><div>${planSVG(r,{items:IA,box})}</div><div class="rgtop" style="clip-path:inset(0 0 0 50%)">${planSVG(r,{items:IB,box})}</div><i class="rgline" style="left:50%"></i><span class="rgtag" style="left:6px">Avant</span><span class="rgtag" style="right:6px">Après</span></div>
+  <input type="range" id="rgBaR" min="0" max="100" value="50" aria-label="Curseur avant / après" style="width:100%;margin:8px 0">
+  <table class="rgtab"><thead><tr><th></th><th>Avant</th><th>Après</th><th>Écart</th></tr></thead><tbody>
+  ${row('Blocages',sa.e,sb.e,'down')}${row('Gênes',sa.w,sb.w,'down')}<tr><td>Sol praticable depuis la porte</td><td>${m2f(sa.m2)} m²</td><td>${m2f(sb.m2)} m²</td><td style="color:var(--${sb.m2>sa.m2+.05?'ok':sb.m2<sa.m2-.05?'warn':'mut'})">${Math.abs(sb.m2-sa.m2)<.05?'=':`${sb.m2>sa.m2?'+':''}${m2f(sb.m2-sa.m2)} m²`}</td></tr>${row('Sol libre',sa.free,sb.free,'up',' %')}${row('Meubles',sa.n,sb.n,'')}
+  </tbody></table>
+  <div class="res"><p style="margin:0">${P.moves.length} meuble${P.moves.length>1?'s':''} à déplacer (${(dist/100).toLocaleString("fr-FR",{maximumFractionDigits:1})} m au total), dont ${P.heavy} lourd${P.heavy>1?'s':''}${P.added.length?` · ${P.added.length} nouveau${P.added.length>1?'x':''}`:''}${P.removed.length?` · ${P.removed.length} retiré${P.removed.length>1?'s':''}`:''}.</p>
+  <p style="margin:6px 0 0">Achats du scénario : ${fmt(sb.cost)} €${M.nR?` · remplacements prévus : ${fmt(M.repl)} €`:''}${M.nS?` · ventes : −${fmt(M.sell)} €`:''} → <b>${fmt(sb.cost+M.repl-M.sell)} € net</b>${+S.profile.budget?` sur ${fmt(S.profile.budget)} € de budget`:''}.</p></div>
+  <div class="bar"><button data-rg="show" data-id="${esc(A.id)}" data-close>Voir « Avant » sur le plan</button><button data-rg="show" data-id="${esc(Bs.id)}" data-close>Voir « Après » sur le plan</button><button data-rg="move">Déplacer pas à pas</button><button data-close>Fermer</button></div>`,true)}
+
+/* ---------- Carte « Réagencer l'existant » ---------- */
+function rgInvHTML(r,B,T){const its=rgIt(B);if(!its.length)return'<p class="small">Aucun meuble dans « Avant ». Ajoute tes meubles actuels au plan (liste des meubles ou « Détecter les meubles sur la photo »).</p>';
+  const cnt={garder:0,deplacer:0,vendre:0,remplacer:0},M=rgMoney(r);
+  const rows=its.map(a=>{const d=rgDec(r,a,T),k=esc(RG_K(a)),fx=rgFixed(r,a),kg=rgKg(a);cnt[d.st]++;
+    let warn='';if(T){if(d.man&&d.st==='vendre'&&d.b)warn=`Encore présent dans « ${T.name} » : « Appliquer » le retire.`;else if(d.man&&d.st==='garder'&&d.b&&rgMoved(a,d.b))warn=`A bougé dans « ${T.name} » : « Appliquer » le remet à sa place.`;else if(d.man&&d.st==='deplacer'&&d.b&&!rgMoved(a,d.b))warn=`Pas encore déplacé dans « ${T.name} » : fais-le glisser ou essaie « Proposer des agencements ».`;else if(fx&&d.b&&rgMoved(a,d.b))warn=`Meuble fixe mais déplacé dans « ${T.name} ».`}
+    return`<div class="item rgrow"><div class="top"><b style="flex:1">${esc(a.name)}</b><span class="small">${fmt(a.w)}×${fmt(a.d)}${+a.h?`×${fmt(a.h)}`:''} cm · ≈ ${fmt(kg)} kg</span></div>
+    <div class="row"><label class="f">Décision<select data-rgdec="${k}"><option value=""${d.man?'':' selected'}>Auto : ${esc(RG_DEC[d.auto].toLowerCase())}</option>${Object.entries(RG_DEC).map(([v,t])=>`<option value="${v}"${d.man&&d.st===v?' selected':''}>${t}</option>`).join('')}</select></label>
+    ${d.st==='vendre'||d.st==='remplacer'?`<label class="f">${d.st==='vendre'?'Prix de revente':'Budget remplacement'} (€)<input type="number" inputmode="decimal" min="0" data-rgprice="${k}" value="${d.price||''}"></label>`:`<label class="f rgfix"><span>Fixe (encastré, ne bouge pas)</span><input type="checkbox" data-rgfix="${k}"${fx?' checked':''}></label>`}</div>
+    ${warn?`<div class="msg w" style="margin:0 0 4px">${esc(warn)}</div>`:''}</div>`}).join('');
+  return`<p class="small" style="margin:0 0 6px">${Object.entries(cnt).filter(([,n])=>n).map(([k,n])=>`${n} ${RG_SHORT[k]}`).join(' · ')}${M.nS?` · ventes ≈ ${fmt(M.sell)} €`:''}${M.nR?` · remplacements ≈ ${fmt(M.repl)} €`:''}</p>${rows}
+  <div class="bar">${T?`<button data-rg="apply">Appliquer à « ${esc(T.name)} »</button>`:''}${cnt.remplacer?'<button data-rg="replshop">Remplacements → courses</button>':''}${cnt.vendre?'<button data-rg="ads">Copier les annonces de vente</button>':''}</div>
+  <p class="note">« Auto » suit le scénario « ${esc(T?T.name:'Après')} » : absent = à vendre, bougé = à déplacer. Les meubles à vendre sont retirés des propositions sans achat et décrits comme « à ne pas représenter » dans le prompt Gemini.</p>`}
+function rgConsHTML(r){const C=rgConstraints(r),o=rgO(r),W=wallInfo(r),nOk=C.filter(c=>c.ok).length;
+  const zs=o.zones.map(z=>`<div class="item"><div class="top"><input data-rgz="${esc(z.id)}" data-k="name" value="${esc(z.name)}" aria-label="Nom de la zone" style="flex:1"><button class="ghost danger" data-rg="zdel" data-id="${esc(z.id)}">Suppr.</button></div>
+    <div class="row"><label class="f">Mur<select data-rgz="${esc(z.id)}" data-k="wall">${W.map((w,i)=>`<option value="${i}"${z.wall===i?' selected':''}>${L(i)} (${fmt(w.len)} cm)</option>`).join('')}</select></label><label class="f">Depuis le coin ${z.wall+1} (cm)<input type="number" inputmode="decimal" data-rgz="${esc(z.id)}" data-k="offset" value="${z.offset}"></label></div>
+    <div class="row"><label class="f">Largeur (cm)<input type="number" inputmode="decimal" data-rgz="${esc(z.id)}" data-k="width" value="${z.width}"></label><label class="f">Profondeur (cm)<input type="number" inputmode="decimal" data-rgz="${esc(z.id)}" data-k="depth" value="${z.depth}"></label></div></div>`).join('');
+  return`<p class="small" style="margin:0 0 6px">${nOk}/${C.length} respectées avec « ${esc((rgScen(r,r.scen)||{}).name||'')} ».</p>${C.map(c=>`<div class="msg ${c.ok?'k':'w'}">${c.ok?'✓':'!'} ${esc(c.t)}</div>`).join('')||'<p class="small">Saisis portes, fenêtres, radiateurs et prises dans « Portes, fenêtres et équipements ».</p>'}
+  <h4 style="margin:14px 0 4px">Zones à dégager</h4><p class="small" style="margin:0 0 6px">Une zone où aucun meuble ne doit aller (accès au placard, à la fenêtre, côté du lit…). Hachurée en rouge sur le plan, signalée comme blocage et évitée par « Suggérer une place ».</p>${zs}
+  <div class="bar"><select data-rgzp aria-label="Modèle de zone">${RG_ZP.map(t=>`<option>${esc(t)}</option>`).join('')}</select><button data-rg="zadd">＋ Ajouter une zone</button></div>
+  <p class="note">Pour rendre un meuble fixe (placard encastré, lit mezzanine), coche « Fixe » dans l'inventaire : il ne bouge plus dans les propositions et les plans de déplacement.</p>`}
+function rgBudgetHTML(r){const o=rgO(r),B=+S.profile.budget||0,cap=o.cap||100;
+  if(!o.petit)return`<label class="f rgfix"><span>Mode petit budget</span><input type="checkbox" data-rgpetit></label><p class="small" style="margin:0">Propose d'abord des agencements avec tes meubles actuels (0 €), puis ce que tu as déjà, les ventes, et seulement ensuite les petits achats.</p>`;
+  const used=new Set();S.rooms.forEach(x=>(x.scens||[]).forEach(s=>s.items.forEach(i=>{if(i.inv)used.add(i.inv)})));const spare=S.inv.filter(v=>(v.status||'garder')==='garder'&&!used.has(v.id)),M=rgMoney(r),shop=(r.shop||[]).filter(x=>!x.bought&&+x.price>0&&+x.price<=cap).sort((a,b)=>+a.price-+b.price);
+  let props='';if(RGP&&RGP.room===r.id&&RGP.key===rgKey(r)){const R=RGP.res;props=R.list.length?R.list.map((p,i)=>`<div class="res"><b>${i+1}. Sans achat · ${p.sc.moves} meuble${p.sc.moves>1?'s':''} à bouger</b><div class="small" style="margin:2px 0 6px">${p.sc.e} blocage${p.sc.e>1?'s':''} (avant ${R.cur.e}) · ${p.sc.w} gêne${p.sc.w>1?'s':''} (avant ${R.cur.w}) · ${p.sc.m2.toLocaleString('fr-FR',{maximumFractionDigits:1})} m² praticables (avant ${R.cur.m2.toLocaleString('fr-FR',{maximumFractionDigits:1})})</div>
+      <div class="rgmini">${planSVG(r,{items:p.items})}</div><ul class="small" style="margin:6px 0;padding-left:18px">${p.diff.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${p.sc.bed.length?`<p class="small" style="margin:0 0 6px;color:var(--warn)">${esc(p.sc.bed.join(' ; '))}</p>`:''}<button data-rg="useprop" data-i="${i}">Essayer ce scénario</button></div>`).join(''):`<div class="msg k">L'agencement actuel est déjà le meilleur trouvé avec tes meubles${R.cur.e?`, mais il reste ${R.cur.e} blocage${R.cur.e>1?'s':''} : pense à vendre ou remplacer le meuble en cause`:''}.</div>`;
+    if(R.drop)props+=`<p class="small">${R.drop} meuble${R.drop>1?'s':''} « à vendre » laissé${R.drop>1?'s':''} de côté dans ces propositions.</p>`}
+  let tot=0;const cheap=shop.map(x=>{tot+=(+x.price)*(+x.qty||1);return`<li>${esc(x.name)} : ${fmt(x.price)} €${+x.qty>1?` × ${x.qty}`:''} <span class="small">(cumul ${fmt(tot)} €)</span></li>`}).join('');
+  return`<label class="f rgfix"><span>Mode petit budget</span><input type="checkbox" data-rgpetit checked></label><label class="f">Plafond d'un petit achat (€)<input type="number" inputmode="decimal" data-rgcap value="${cap}"></label>
+  <h4 style="margin:12px 0 4px">1. Réagencer, 0 €</h4><button class="pri" data-rg="propose">Proposer des agencements sans achat</button><div id="rgProps">${props}</div>
+  <h4 style="margin:14px 0 4px">2. Ce que tu as déjà, 0 €</h4>${spare.length?spare.map(v=>`<div class="msg k">${esc(v.name)} (${fmt(v.w)}×${fmt(v.d)} cm) est au catalogue et placé nulle part. <button class="ghost" data-place="${esc(v.id)}">Placer ici</button></div>`).join(''):'<p class="small">Aucun meuble « à garder » inutilisé dans le catalogue.</p>'}
+  <h4 style="margin:14px 0 4px">3. Vendre pour financer</h4><p class="small" style="margin:0">${M.nS?`${M.nS} meuble${M.nS>1?'s':''} à vendre : ≈ ${fmt(M.sell)} € récupérés${M.sell?'':' (saisis les prix de revente dans l\'inventaire)'}.`:'Aucun meuble marqué « Vendre ou donner » dans l\'inventaire.'}</p>
+  <h4 style="margin:14px 0 4px">4. Petits gestes et petits achats (≤ ${fmt(cap)} €)</h4><ul class="small" style="margin:0;padding-left:18px">${RG_CHEAP.filter(x=>x[1]<=cap).map(([t,p])=>`<li>${esc(t)} : ${p?`≈ ${p} €`:'gratuit'}</li>`).join('')}</ul>${cheap?`<p class="small" style="margin:8px 0 2px">Dans tes courses, du moins cher au plus cher :</p><ul style="margin:0;padding-left:18px">${cheap}</ul>`:''}
+  ${B?`<p class="small" style="margin:8px 0 0">Budget : ${fmt(B)} €${M.nR?` − ${fmt(M.repl)} € de remplacements`:''}${M.sell?` + ${fmt(M.sell)} € de ventes`:''} → ${fmt(B-M.repl+M.sell)} € disponibles.</p>`:''}
+  <p class="note">Les propositions gardent les meubles fixes, évitent les zones à dégager et préfèrent bouger peu de meubles. Prix indicatifs.</p>`}
+const rgKey=r=>JSON.stringify([r.walls,r.ops,r.scen,r.items.map(i=>[i.id,i.x,i.y,i.rot,i.w,i.d]),rgO(r).zones,rgO(r).fix,rgO(r).dec,r.type,S.profile.passage]);
+let RGOPEN={inv:true,cons:false,bud:false};
+function renderReag(){const el=$('#reagCard');if(!el||!S)return;const r=room(),o=rgO(r),B=rgBase(r),T=rgAfter(r);
+  const head=`<h3>Réagencer l'existant</h3><p class="lead">Pour une pièce déjà meublée : ce que tu gardes, déplaces, vends ou remplaces, les contraintes à respecter, des idées sans achat, l'ordre pour déplacer les gros meubles et l'essai avant / après.</p>`;
+  const top=B?`<div class="chips" role="group" aria-label="Scénario affiché">${[B,T].filter(Boolean).map((s,i)=>`<button class="chip ${s.id===r.scen?'on':''}" data-rg="show" data-id="${esc(s.id)}">${i?'Après':'Avant'} : ${esc(s.name)}</button>`).join('')}</div>
+    <div class="bar"><button data-rg="ba"${T?'':' disabled'}>Essai avant / après</button><button data-rg="move"${T?'':' disabled'}>Déplacer pas à pas</button>${T?'':'<button data-rg="newafter">Créer « Après »</button>'}</div>`
+    :`<div class="msg" style="background:color-mix(in srgb,var(--oak) 35%,transparent)">Commence par figer la disposition actuelle : elle devient « Avant », et une copie « Après » est créée pour tes essais.</div><div class="bar"><button class="pri" data-rg="start">Commencer le réagencement</button></div>`;
+  const sec=(k,t,h)=>`<details data-rgsec="${k}"${RGOPEN[k]?' open':''}><summary><b>${t}</b></summary>${h}</details>`;
+  el.innerHTML=head+top+(B?sec('inv',`Inventaire de l'existant (${rgIt(B).length})`,rgInvHTML(r,B,T)):'')+sec('cons','Contraintes fixes',rgConsHTML(r))+sec('bud',`Mode petit budget${o.petit?' · activé':''}`,rgBudgetHTML(r))}
+let rgT=0;const rgSoon=()=>{clearTimeout(rgT);rgT=setTimeout(renderReag,150)};
+{const dp=drawPlan,al=all;drawPlan=function(){dp();if(S.view!=='apt')rgSoon()};all=function(){al();renderReag()}}
+{const rs=renderScen;renderScen=function(){rs();rgSoon()}}
+{const bp=buildPrompt;buildPrompt=function(){const t=bp(),r=room();if(!obj(r.reag))return t;const o=rgO(r),B=rgBase(r),T=rgAfter(r),Ls=[];
+  if(B){const g={garder:[],deplacer:[],vendre:[],remplacer:[]},cur=r.items.filter(i=>!i.test);rgIt(B).forEach(a=>{const d=rgDec(r,a,T);g[d.st].push(`${a.name} (${fmt(a.w)} × ${fmt(a.d)} cm${rgFixed(r,a)?', fixe':''})`)});
+    Ls.push('RÉAGENCEMENT D\'UNE PIÈCE DÉJÀ MEUBLÉE :');if(g.garder.length||g.deplacer.length)Ls.push(`Meubles existants à conserver tels quels (même modèle, mêmes dimensions) : ${[...g.garder,...g.deplacer].join(' ; ')}.`);
+    if(g.vendre.length)Ls.push(`Meubles qui partent, ne pas les représenter : ${g.vendre.join(' ; ')}.`);if(g.remplacer.length)Ls.push(`Meubles à remplacer par un modèle neuf au même encombrement maximum : ${g.remplacer.join(' ; ')}.`);
+    if(!cur.length)Ls.pop()}
+  if(o.zones.length)Ls.push(`Zones à laisser libres, aucun meuble dedans : ${o.zones.map(z=>`${z.name} (mur ${L(z.wall)}, ${fmt(z.width)} × ${fmt(z.depth)} cm)`).join(' ; ')}.`);
+  if(o.petit)Ls.push(`PETIT BUDGET : privilégie le réagencement et la déco des meubles existants ; n'ajoute que de petits achats de ${fmt(o.cap||100)} € maximum chacun.`);
+  return Ls.length?t+'\n\n'+Ls.join('\n'):t}}
+window.__deco.buildPrompt=buildPrompt;
+function rgNewAfter(r,src,name,items){const o=rgO(r),n={id:uid(),name,items:JSON.parse(JSON.stringify(items||src.items.filter(i=>!i.test))).map(i=>({...i,key:RG_K(i),id:uid()}))};r.scens.push(n);o.after=n.id;r.scen=n.id;migrateRoom(r);S.sel=null;SG=null;return n}
+function rgRefresh(){save();renderScen();renderItems();S.view==='3d'?show3D():drawPlan();renderReag()}
+document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.matches&&t.matches('[data-rgsec]'))RGOPEN[t.dataset.rgsec]=t.open},true);
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='rgBaR'){const v=+t.value,b=$('#rgBa');if(!b)return;b.querySelector('.rgtop').style.clipPath=`inset(0 0 0 ${v}%)`;b.querySelector('.rgline').style.left=v+'%'}});
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.matches||!S)return;const r=room(),o=rgO(r);
+  if(t.matches('#rgFrom,#rgTo')){if(RGM)RGM[t.id==='rgFrom'?'from':'to']=t.value;rgMoveOpen();return}
+  if(t.matches('[data-rgdone]')){const k=t.dataset.rgdone;o.done=o.done.filter(x=>x!==k);if(t.checked)o.done.push(k);t.closest('.rgstep')?.classList.toggle('done',t.checked);save();return}
+  if(t.matches('[data-rgdec]')){const k=t.dataset.rgdec,d=o.dec[k]||(o.dec[k]={st:'',price:''});d.st=RG_DEC[t.value]?t.value:'';save();renderReag();return}
+  if(t.matches('[data-rgprice]')){const k=t.dataset.rgprice,d=o.dec[k]||(o.dec[k]={st:'',price:''});d.price=+t.value>0?Math.round(+t.value):'';save();renderReag();return}
+  if(t.matches('[data-rgfix]')){const k=t.dataset.rgfix;o.fix=o.fix.filter(x=>x!==k);if(t.checked)o.fix.push(k);save();renderReag();return}
+  if(t.matches('[data-rgpetit]')){o.petit=t.checked;RGOPEN.bud=true;save();renderReag();return}
+  if(t.matches('[data-rgcap]')){o.cap=+t.value>0?Math.round(+t.value):100;save();renderReag();return}
+  if(t.matches('[data-rgz]')){const z=o.zones.find(x=>x.id===t.dataset.rgz),k=t.dataset.k;if(!z)return;if(k==='name')z.name=t.value.slice(0,80);else{const v=Math.round(+t.value||0);z[k]=k==='wall'?Math.max(0,Math.min(r.walls.length-1,v)):k==='offset'?Math.max(0,v):Math.max(10,v)}save();drawPlan();renderReag()}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rg]');if(!b||!S)return;const r=room(),o=rgO(r),a=b.dataset.rg,B=rgBase(r),T=rgAfter(r);
+  if(a==='start'){const cur=rgScen(r,r.scen)||r.scens[0];o.base=cur.id;if(/^Scénario \d+$/.test(cur.name))cur.name='Avant (actuel)';const n=rgNewAfter(r,cur,'Après');RGOPEN.inv=true;rgRefresh();toast(`« ${cur.name} » est figé. Tu travailles maintenant sur « ${n.name} ».`);return}
+  if(a==='newafter'&&B){const n=rgNewAfter(r,B,'Après');rgRefresh();toast(`« ${n.name} » créé depuis « ${B.name} ».`);return}
+  if(a==='show'){const s=rgScen(r,b.dataset.id);if(!s)return;if(B&&s!==B)o.after=s.id;r.scen=s.id;migrateRoom(r);S.sel=null;SG=null;rgRefresh();$('#sheet')?.scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(a==='ba')return rgBA();
+  if(a==='move'){RGM=null;return rgMoveOpen()}
+  if(a==='apply'&&B&&T){const old=JSON.stringify(T.items);let rm=0,back=0;rgIt(B).forEach(x=>{const d=rgDec(r,x,T),y=d.b;if(!y)return;if(d.man&&d.st==='vendre'){T.items.splice(T.items.indexOf(y),1);rm++}else if((d.man&&d.st==='garder'||rgFixed(r,x))&&rgMoved(x,y)){Object.assign(y,{x:x.x,y:x.y,rot:x.rot});back++}});
+    if(!rm&&!back)return toast(`« ${T.name} » suit déjà tes décisions.`);if(r.scen===T.id)r.items=T.items;rgRefresh();toast(`${rm?`${rm} meuble${rm>1?'s':''} retiré${rm>1?'s':''}`:''}${rm&&back?', ':''}${back?`${back} remis à sa place`:''} dans « ${T.name} ».`,()=>{T.items.splice(0,T.items.length,...JSON.parse(old));if(r.scen===T.id)r.items=T.items;rgRefresh()});return}
+  if(a==='replshop'&&B){r.shop=r.shop||[];const add=rgIt(B).filter(x=>rgDec(r,x,T).st==='remplacer').map(x=>({id:uid(),name:`Remplacer ${x.name} (${fmt(x.w)} × ${fmt(x.d)} cm max)`,w:x.w,d:x.d,h:x.h,price:rgDec(r,x,T).price||'',qty:1,url:'',bought:false})).filter(x=>!r.shop.some(s=>s.name===x.name));if(!add.length)return toast('Déjà dans les courses.');r.shop.push(...add);save();renderShop();toast(`${add.length} remplacement${add.length>1?'s':''} ajouté${add.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(s=>!add.includes(s));save();renderShop()});return}
+  if(a==='ads'&&B){const txt=rgIt(B).filter(x=>rgDec(r,x,T).st==='vendre').map(x=>{const d=rgDec(r,x,T),v=x.inv&&S.inv.find(y=>y.id===x.inv);return`À vendre : ${x.name}${v&&v.finish?`, ${v.finish}`:''}. Dimensions : ${fmt(x.w)} × ${fmt(x.d)}${+x.h?` × ${fmt(x.h)}`:''} cm (L × P × H).${d.price?` Prix : ${fmt(d.price)} €.`:''} À venir chercher, ≈ ${fmt(rgKg(x))} kg (${rgWho(rgKg(x))} pour le porter).`}).join('\n\n');copy(txt).then(ok=>toast(ok?'Annonces copiées : colle-les sur ton site de petites annonces.':'Copie impossible sur ce navigateur.'));return}
+  if(a==='zadd'){const W=wallInfo(r),sel=$('[data-rgzp]'),nm=sel?sel.value:'Zone à dégager',w0=W[0]?W[0].len:200,z={id:uid(),name:nm,wall:0,offset:Math.max(0,Math.round(w0/2-50)),width:100,depth:/fen[eê]tre/i.test(nm)?60:/radiateur/i.test(nm)?30:70};
+    const op=/fen[eê]tre/i.test(nm)?r.ops.find(x=>x.type==='fenetre'):/radiateur/i.test(nm)?r.ops.find(x=>x.type==='radiateur'):null;if(op)Object.assign(z,{wall:op.wall,offset:Math.max(0,Math.round(+op.offset||0)),width:Math.round(+op.width||100)});
+    o.zones.push(z);RGOPEN.cons=true;save();drawPlan();renderReag();toast(`Zone « ${nm} » ajoutée sur le mur ${L(z.wall)} : ajuste sa position.`,()=>{o.zones=o.zones.filter(x=>x!==z);save();drawPlan();renderReag()});return}
+  if(a==='zdel'){const z=o.zones.find(x=>x.id===b.dataset.id);if(!z)return;o.zones=o.zones.filter(x=>x!==z);save();drawPlan();renderReag();toast('Zone supprimée.',()=>{o.zones.push(z);save();drawPlan();renderReag()});return}
+  if(a==='propose'){const box=$('#rgProps');if(box)box.innerHTML='<p class="small">Calcul des agencements…</p>';setTimeout(()=>{RGP={room:r.id,key:rgKey(r),res:rgPropose(r)};renderReag()},30);return}
+  if(a==='useprop'&&RGP&&RGP.room===r.id){const p=RGP.res.list[+b.dataset.i];if(!p)return;const src=rgScen(r,r.scen),n=rgNewAfter(r,src,`Sans achat ${r.scens.filter(s=>/^Sans achat/.test(s.name)).length+1}`,p.items);if(!B)o.base=src.id;RGP=null;rgRefresh();toast(`« ${n.name} » créé et affiché : compare-le avec « Essai avant / après ».`);return}});
+window.__deco.rg={plan:(f,t)=>{const r=room();return rgPlan(r,rgScen(r,f),rgScen(r,t))},propose:()=>rgPropose(room()),cons:()=>rgConstraints(room()),stats:()=>{const r=room();return{base:rgBase(r)?.id,after:rgAfter(r)?.id}},route:rgRoute,kg:rgKg};
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
