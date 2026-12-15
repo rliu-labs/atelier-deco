@@ -3458,7 +3458,9 @@ function tvGantt(tasks,base,days){if(!tasks.length)return'';const dw=days>70?9:d
     if(done)g+=`<text x="${x0+3}" y="${y+15}" font-size="11" fill="currentColor">✓</text>`});
   return`<div class="scroll" style="overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-top:10px"><svg id="tvGantt" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;color:var(--ink);font-family:Inter,sans-serif" role="img" aria-label="Diagramme de Gantt du chantier">${g}</svg></div>`}
 let TV_OPEN=null;
-function renderTravaux(){const el=$('#travauxCard');if(!el||!S)return;const t=tvState(),tasks=tvTasks(),{base,days}=tvSchedule(tasks),tr=tvTrades(tasks,base);
+function renderTravaux(){const el=$('#travauxCard');if(!el||!S)return;
+  {const o=el.querySelector('details[data-tvroom][open]');if(o)TV_OPEN=o.dataset.tvroom}// l'événement « toggle » arrive après coup : on relit la pièce ouverte avant de redessiner
+  const t=tvState(),tasks=tvTasks(),{base,days}=tvSchedule(tasks),tr=tvTrades(tasks,base);
   const end=days?tvDate(base,days-1):null,done=tasks.filter(x=>t.done[x.key]).length,moi=tasks.filter(x=>x.who==='moi').reduce((s,x)=>s+x.j,0),pro=tasks.filter(x=>x.who==='pro').reduce((s,x)=>s+x.j,0);
   const nxt=[...tasks].sort((a,b)=>a.start-b.start).find(x=>!t.done[x.key]),crit=tasks.filter(x=>x.crit).sort((a,b)=>a.start-b.start);
   const lotRows=S.rooms.map(r=>{const c=tvCtx(r),on=tvLots(r,c),mine=tasks.filter(x=>x.r===r).sort((a,b)=>a.start-b.start);
