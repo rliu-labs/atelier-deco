@@ -59,6 +59,7 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 
 ## Tests
 Depuis la racine du dépôt, avec Playwright et Chromium installés :
+- tout lancer d'un coup : `for t in tests/*.mjs; do node "$t" /tmp/captures || break; done` (s'arrête au premier test en échec).
 - `node tests/annuler-glisser.mjs` : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
 - `node tests/peinture.mjs` : surfaces nettes, litres, combinaison de pots, plafond, couleurs, ajout aux courses, conservation après rechargement.
 - `node tests/revetement-sol.mjs` : surface, marge, paquets, meubles fixes, carrelage, ajout aux courses.
