@@ -917,6 +917,196 @@ function renderShop(){const r=room(),list=r.shop||[];
   renderShopTotals();renderPeint();renderSol();renderChantier()}
 function parseShop(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>/\d\s*€|€\s*\d|\d+\s*eur/i.test(l)).map(l=>{const pm=[...l.matchAll(/(\d[\d\s .]*(?:,\d+)?)\s*(?:€|eur)/gi)].pop(),price=pm?Math.round(parseFloat(pm[1].replace(/[\s .]/g,'').replace(',','.'))):'',dm=l.match(/(\d{2,3})\s*[x×]\s*(\d{2,3})(?:\s*[x×]\s*(\d{2,3}))?/);let name=l.replace(/^[\s\-*•\d.)]+/,'').split(/\s[:–—-]\s|:|\(|\d{2,3}\s*[x×]/)[0].replace(/\*\*/g,'').trim().slice(0,70);return{id:uid(),name:name||'Article',w:dm?+dm[1]:'',d:dm?+dm[2]:'',h:dm&&dm[3]?+dm[3]:'',price,qty:1,url:'',bought:false}})}
 
+/* Atelier déco : budget global par poste, liste de courses de toutes les pièces
+   et meubles du commerce (cotes réelles, modifiables) à poser sur le plan.
+   Les fonctions de rendu existantes (renderShop, renderInv, renderItems, cleanState) sont enrobées. */
+(()=>{
+const POSTES=[['meubles','Meubles',38],['rangement','Rangement',12],['sol','Sol',12],['peinture','Peinture et murs',8],['eclairage','Éclairage',8],['elec','Électricité',4],['deco','Textiles et déco',12],['outils','Outillage et fournitures',3],['divers','Divers',3]];
+const PN=Object.fromEntries(POSTES.map(p=>[p[0],p[1]]));
+ENUMS.poste=['',...POSTES.map(p=>p[0])];
+BOOLK.add('auto');BOOLK.add('sync');IDK.add('ref');
+
+/* ---------- Postes ---------- */
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const RULES=[
+  ['sol',/parquet|stratifi|vinyle|carrel|plinthe|sous-couche \(rouleau|mortier|joint carrelage|moquette|lino\b|jonc de mer|revetement de sol/],
+  ['peinture',/peinture|sous-couche|enduit|rouleau|pinceau|bache|ruban de masquage|papier peint|lessive|reboucheur|primaire|toile de verre/],
+  ['elec',/prise|interrupteur|cable|gaine|electricien|domino|wago|multiprise|rallonge|disjoncteur/],
+  ['eclairage',/lampe|luminaire|suspension|applique|plafonnier|ampoule|spot|lampadaire|bandeau|\bled\b|guirlande|eclairage/],
+  ['deco',/tapis|rideau|voilage|coussin|plaid|cadre|tableau|miroir|plante|vase|linge|housse|parure|couette|oreiller|drap|affiche|poster|bougie|tringle|store|textile|deco/],
+  ['rangement',/etagere|tablette|crochet|boite|panier|patere|equerre|kallax|billy|caisson|rangement|bibliotheque|armoire|penderie|dressing|commode|pax\b|brimnes|vestiaire/],
+  ['outils',/perceuse|cheville|\bvis\b|visserie|scotch|colle|niveau a bulle|metre ruban|escabeau|outil|foret|mastic|silicone/],
+  ['meubles',/\blit\b|canape|table|chaise|fauteuil|bureau|banc|meuble|matelas|sommier|tabouret|pouf|chevet|buffet|console|convertible/]];
+function guessPoste(x){const v=x.inv&&S.inv.find(z=>z.id===x.inv),t=norm(`${x.name} ${v?v.cat||'':''}`);
+  for(const[k,re]of RULES)if(re.test(t))return k;return x.inv||(+x.w>0&&+x.d>0)?'meubles':'divers'}
+const posteOf=x=>x.poste&&PN[x.poste]?x.poste:guessPoste(x);
+const B=()=>{if(!obj(S.budg))S.budg={sync:true,postes:{}};if(!obj(S.budg.postes))S.budg.postes={};return S.budg};
+
+/* ---------- Courses qui suivent le plan ----------
+   Chaque meuble du catalogue « à acheter » posé dans le scénario actif d'une pièce a sa ligne
+   de courses (quantité = nombre posé). La ligne reprend nom et cotes du catalogue, et disparaît
+   quand le meuble quitte le plan, sauf si elle est cochée « acheté ». Les lignes saisies à la main
+   ne sont jamais touchées. */
+function syncRoom(r){if(B().sync===false||!r||!Array.isArray(r.items))return false;r.shop=r.shop||[];
+  const cnt=new Map();r.items.forEach(it=>{if(!it.inv||it.test||it.prop)return;const v=S.inv.find(z=>z.id===it.inv);if(v&&v.status==='acheter')cnt.set(v.id,(cnt.get(v.id)||0)+1)});
+  let ch=false;
+  cnt.forEach((n,id)=>{const v=S.inv.find(z=>z.id===id),s=r.shop.find(x=>x.inv===id);
+    if(!s){r.shop.push({id:uid(),inv:id,auto:true,name:v.name||'Meuble',w:v.w,d:v.d,h:v.h,price:v.price||'',qty:n,url:v.url||'',bought:false});ch=true;return}
+    if(!s.auto)return;
+    const want={name:v.name||'Meuble',w:v.w,d:v.d,h:v.h,qty:s.bought?Math.max(+s.qty||1,n):n};
+    if((s.price===''||s.price==null)&&+v.price>0)want.price=v.price;if(!s.url&&v.url)want.url=v.url;
+    for(const k in want)if(s[k]!==want[k]){s[k]=want[k];ch=true}});
+  const keep=r.shop.filter(x=>!(x.auto&&!x.bought&&!cnt.has(x.inv)));if(keep.length!==r.shop.length){r.shop=keep;ch=true}
+  return ch}
+function syncAll(){if(!S)return false;let ch=false;S.rooms.forEach(r=>{if(syncRoom(r))ch=true});return ch}
+
+/* ---------- Totaux ---------- */
+function lines(){const L=[];S.rooms.forEach(r=>(r.shop||[]).forEach(x=>L.push({r,x,p:posteOf(x),q:Math.max(1,+x.qty||1),u:+x.price||0})));return L}
+function totals(){const L=lines(),by={};POSTES.forEach(([k])=>by[k]={t:0,b:0,n:0,miss:0});const rooms=new Map();let t=0,b=0,miss=0;
+  L.forEach(l=>{const s=l.u*l.q,o=by[l.p];o.t+=s;o.n++;if(l.x.bought){o.b+=s;b+=s}if(!l.u){o.miss++;miss++}t+=s;rooms.set(l.r,(rooms.get(l.r)||0)+s)});
+  const P=B().postes,alloc=POSTES.reduce((a,[k])=>a+(+P[k]||0),0);return{L,by,t,b,miss,rooms,alloc,total:+S.profile.budget||0}}
+
+const bar=(b,t,cap)=>{const m=Math.max(cap,t)||1,over=cap&&t>cap;return`<div class="meter" style="height:10px;margin:4px 0 0"><i style="width:${Math.min(100,b/m*100)}%;background:var(--ok)"></i><i style="width:${Math.min(100,(t-b)/m*100)}%;background:var(--${over?'warn':'acc'})"></i></div>`};
+function renderBG(){const el=$('#bgCard');if(!el||!S)return;const T=totals(),P=B().postes,Bt=T.total||T.alloc,over=Bt&&T.t>Bt;
+  const rows=POSTES.map(([k,n])=>{const o=T.by[k],cap=+P[k]||0,ov=cap&&o.t>cap;if(!o.n&&!cap)return'';
+    return`<tr><td style="padding:6px 6px 6px 0"><strong>${n}</strong>${o.miss?`<div class="small">${o.miss} sans prix</div>`:''}${cap||o.t?bar(o.b,o.t,cap):''}</td>
+    <td style="width:92px"><input type="number" inputmode="numeric" min="0" data-bgp="${k}" value="${esc(P[k]??'')}" aria-label="Budget ${esc(n)} (€)" placeholder="—" style="width:100%"></td>
+    <td style="text-align:right;white-space:nowrap;padding-left:6px">${fmt(o.t)} €<div class="small" style="color:var(--${ov?'warn':'ok'})">${cap?ov?`+${fmt(o.t-cap)} €`:`reste ${fmt(cap-o.t)} €`:o.b?`${fmt(o.b)} € payés`:''}</div></td></tr>`}).join('');
+  const empty=POSTES.filter(([k])=>!T.by[k].n&&!(+P[k]));
+  el.innerHTML=`<h2>Budget global · toutes les pièces</h2><p class="lead">Le budget du projet réparti par poste, face aux courses de toutes les pièces (prix × quantité). Les postes se devinent d'après le nom de l'article ; tu peux les changer sur chaque ligne.</p>
+  <div class="row" style="align-items:end"><label class="f">Budget total du projet (€)<input type="number" inputmode="numeric" data-b="profile.budget" data-bgtot value="${esc(S.profile.budget)}"></label><button data-bgsplit>Répartir par poste</button></div>
+  <div class="stat"><div><div class="small">Prévu</div><div class="big" style="color:var(--${over?'warn':'ink'})">${fmt(T.t)} €</div></div><div><div class="small">Déjà payé</div><div class="big" style="color:var(--ok)">${fmt(T.b)} €</div></div><div><div class="small">${over?'Dépassement':'Reste'}</div><div class="big" style="color:var(--${over?'warn':'ok'})">${fmt(Math.abs(Bt-T.t))} €</div></div></div>
+  ${bar(T.b,T.t,Bt)}
+  ${T.rooms.size>1||S.rooms.length>1?`<p class="small" style="margin:8px 0 0">Par pièce : ${S.rooms.map(r=>`${esc(r.name)} ${fmt(T.rooms.get(r)||0)} €`).join(' · ')}</p>`:''}
+  <table style="margin-top:12px"><thead><tr><th style="text-align:left">Poste</th><th style="text-align:left">Budget</th><th style="text-align:right">Prévu</th></tr></thead><tbody>${rows||'<tr><td colspan="3" class="small">Aucun article pour l\'instant.</td></tr>'}</tbody></table>
+  ${empty.length?`<label class="f" style="margin-top:8px">Ajouter un budget pour<select data-bgadd><option value="">Choisir un poste…</option>${empty.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>`:''}
+  ${T.alloc&&T.total&&Math.abs(T.alloc-T.total)>=1?`<div class="msg w">Les postes totalisent ${fmt(T.alloc)} € pour un budget de ${fmt(T.total)} € (${T.alloc>T.total?`${fmt(T.alloc-T.total)} € de trop`:`${fmt(T.total-T.alloc)} € non répartis`}).</div>`:''}
+  ${T.miss?`<div class="msg w">${T.miss} article${T.miss>1?'s':''} sans prix : le total est incomplet.</div>`:''}
+  <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" data-bgsync ${B().sync!==false?'checked':''} style="width:22px;min-height:22px">Ajouter tout seul aux courses les meubles « à acheter » posés sur les plans (et les retirer quand ils en sortent)</label>`;
+  renderAll()}
+
+/* ---------- Liste de courses complète ---------- */
+let LEFT=false;
+function renderAll(){const el=$('#allShopCard');if(!el||!S)return;const T=totals(),L=T.L.filter(l=>!LEFT||!l.x.bought),nb=T.L.filter(l=>l.x.bought).length;
+  const grp=POSTES.map(([k,n])=>{const g=L.filter(l=>l.p===k);if(!g.length)return'';const s=g.reduce((a,l)=>a+l.u*l.q,0);
+    return`<h3 style="margin:14px 0 6px">${n} <span class="small">· ${fmt(s)} €</span></h3>${g.map(l=>{const x=l.x,id=`${esc(l.r.id)}:${esc(x.id)}`;
+      return`<div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)"><input type="checkbox" data-bgbuy="${id}" ${x.bought?'checked':''} aria-label="Acheté : ${esc(x.name||'Article')}" style="width:22px;min-height:22px;flex:none;margin-top:2px">
+      <div style="flex:1;min-width:0"><div style="${x.bought?'text-decoration:line-through;opacity:.6':''}">${esc(x.name||'Article')}${l.q>1?` × ${l.q}`:''}</div><div class="small">${esc(l.r.name)}${+x.w&&+x.d?` · ${fmt(+x.w)} × ${fmt(+x.d)}${+x.h?` × ${fmt(+x.h)}`:''} cm`:''}${x.auto?' · suit le plan':''}${/^https:\/\//.test(x.url||'')?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">lien</a>`:''}</div></div>
+      <div style="text-align:right;white-space:nowrap">${l.u?`${fmt(l.u*l.q)} €`:'<span class="small" style="color:var(--warn)">prix ?</span>'}${l.q>1&&l.u?`<div class="small">${fmt(l.u)} € l'unité</div>`:''}</div></div>`}).join('')}`}).join('');
+  el.innerHTML=`<h2>Liste de courses complète</h2><p class="lead">Tous les articles de toutes les pièces, rangés par poste. Coche ce qui est acheté ; les détails se modifient dans la liste de la pièce, plus bas.</p>
+  <div class="chips"><button class="chip ${LEFT?'':'on'}" data-bgleft="0">Tout (${T.L.length})</button><button class="chip ${LEFT?'on':''}" data-bgleft="1">Reste à acheter (${T.L.length-nb})</button></div>
+  ${grp||`<p class="small">${LEFT&&T.L.length?'Tout est acheté.':'Liste vide pour l\'instant.'}</p>`}
+  <div class="bar"><button data-bgcopy>Copier la liste</button><button data-bgcsv>Exporter (tableur)</button></div>`}
+function listText(){const T=totals();return['Liste de courses',...POSTES.flatMap(([k,n])=>{const g=T.L.filter(l=>l.p===k&&!l.x.bought);return g.length?['',`${n.toUpperCase()}`,...g.map(l=>`☐ ${l.x.name||'Article'}${l.q>1?` × ${l.q}`:''} (${l.r.name})${+l.x.w&&+l.x.d?` ${fmt(+l.x.w)}×${fmt(+l.x.d)}${+l.x.h?`×${fmt(+l.x.h)}`:''} cm`:''}${l.u?` : ${fmt(l.u*l.q)} €`:''}${/^https:\/\//.test(l.x.url||'')?` ${l.x.url}`:''}`)]:[]}),'',`Reste à acheter : ${fmt(T.t-T.b)} € (prévu ${fmt(T.t)} €, budget ${fmt(T.total||T.alloc)} €)`].join('\n')}
+function listCSV(){const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;return'﻿'+[['Poste','Pièce','Article','Largeur (cm)','Profondeur (cm)','Hauteur (cm)','Quantité','Prix unitaire (€)','Total (€)','Acheté','Lien'],
+  ...totals().L.map(l=>[PN[l.p],l.r.name,l.x.name,l.x.w,l.x.d,l.x.h,l.q,l.u||'',l.u?l.u*l.q:'',l.x.bought?'oui':'non',l.x.url||''])].map(r=>r.map(q).join(';')).join('\r\n')}
+
+/* Sélecteur de poste et repère « suit le plan » sur chaque ligne de la liste de la pièce. */
+function decorateShop(){const r=room();$$('#shopCard .item').forEach(it=>{const cb=it.querySelector('[data-b$=".bought"]');if(!cb)return;const id=cb.dataset.b.split('.')[1],x=(r.shop||[]).find(s=>s.id===id),g=it.querySelector('.row3');if(!x||!g||g.querySelector('[data-bgposte]'))return;
+  const lb=document.createElement('label');lb.className='f';lb.innerHTML=`Poste<select data-b="shop.${esc(id)}.poste" data-bgposte><option value="">Auto : ${esc(PN[guessPoste(x)])}</option>${POSTES.map(([k,n])=>`<option value="${k}"${x.poste===k?' selected':''}>${n}</option>`).join('')}</select>`;g.appendChild(lb);
+  if(x.auto){const s=document.createElement('span');s.className='small';s.textContent='suit le plan';s.title='Ligne tenue à jour depuis le plan : nom et cotes viennent du catalogue';it.querySelector('.top').insertBefore(s,it.querySelector('.top .danger'))}})}
+
+/* ---------- Meubles du commerce ----------
+   Cotes hors tout des fiches produit (largeur × profondeur × hauteur, en cm ; pour un lit,
+   largeur × longueur). Prix indicatifs. Tout est modifiable : la liste devient alors la tienne. */
+const CATS={lit:'Lits',canape:'Canapés et fauteuils',rangement:'Rangement',commode:'Commodes et chevets',table:'Tables et bureaux',assise:'Chaises',basse:'Tables basses et meubles TV',textile:'Matelas et tapis'};
+const R=(id,brand,name,cat,w,d,h,price,ouv,note)=>({id,brand,name,cat,w,d,h,price,ouv:ouv||'',note:note||''});
+const REF=[
+  R('ikea-malm-140','IKEA','MALM cadre de lit haut 140 × 200','lit',156,209,100,179,'','Sommier à lattes et matelas en plus'),
+  R('ikea-malm-160','IKEA','MALM cadre de lit haut 160 × 200','lit',176,209,100,199,'','Sommier à lattes et matelas en plus'),
+  R('ikea-hemnes-jour','IKEA','HEMNES lit de jour 3 tiroirs','lit',211,88,83,399,'tiroirs','Se déplie en lit double : 168 cm de profondeur ouvert'),
+  R('ikea-friheten','IKEA','FRIHETEN canapé d\'angle convertible','canape',230,151,66,549,'','Rangement sous l\'assise ; couchage 140 × 204'),
+  R('ikea-klippan','IKEA','KLIPPAN canapé 2 places','canape',180,88,66,249),
+  R('ikea-kivik-3','IKEA','KIVIK canapé 3 places','canape',228,95,83,599),
+  R('ikea-ektorp-3','IKEA','EKTORP canapé 3 places','canape',218,88,88,499),
+  R('ikea-poang','IKEA','POÄNG fauteuil','canape',68,82,100,99),
+  R('ikea-strandmon','IKEA','STRANDMON fauteuil à oreilles','canape',82,96,101,279),
+  R('ikea-kallax-2x2','IKEA','KALLAX étagère 2 × 2','rangement',77,39,77,49),
+  R('ikea-kallax-1x4','IKEA','KALLAX étagère 1 × 4','rangement',42,39,147,49),
+  R('ikea-kallax-2x4','IKEA','KALLAX étagère 2 × 4','rangement',77,39,147,79,'','Peut aussi se poser à plat (147 × 39 × 77)'),
+  R('ikea-kallax-4x4','IKEA','KALLAX étagère 4 × 4','rangement',147,39,147,139),
+  R('ikea-billy-80','IKEA','BILLY bibliothèque 80 cm','rangement',80,28,202,69),
+  R('ikea-billy-40','IKEA','BILLY bibliothèque 40 cm','rangement',40,28,202,49),
+  R('ikea-brimnes-armoire','IKEA','BRIMNES armoire 2 portes','rangement',78,50,190,169,'battantes'),
+  R('ikea-pax-100','IKEA','PAX armoire 100 cm, portes battantes','rangement',100,58,201,299,'battantes','Hauteur 236 cm aussi proposée'),
+  R('ikea-pax-150-coul','IKEA','PAX armoire 150 cm, portes coulissantes','rangement',150,66,236,599,'coulissantes','Les portes coulissantes ajoutent de la profondeur'),
+  R('ikea-malm-6','IKEA','MALM commode 6 tiroirs','commode',160,48,78,249,'tiroirs','À fixer au mur'),
+  R('ikea-malm-3','IKEA','MALM commode 3 tiroirs','commode',80,48,78,99,'tiroirs','À fixer au mur'),
+  R('ikea-malm-chevet','IKEA','MALM chevet 2 tiroirs','commode',40,48,55,59,'tiroirs'),
+  R('ikea-hemnes-8','IKEA','HEMNES commode 8 tiroirs','commode',160,50,96,349,'tiroirs','À fixer au mur'),
+  R('ikea-hemnes-chevet','IKEA','HEMNES table de chevet','commode',46,35,70,79,'tiroirs'),
+  R('ikea-alex','IKEA','ALEX caisson à tiroirs','commode',36,58,70,89,'tiroirs'),
+  R('ikea-micke','IKEA','MICKE bureau','table',105,50,75,79),
+  R('ikea-melltorp','IKEA','MELLTORP table','table',125,75,74,89),
+  R('ikea-norden','IKEA','NORDEN table à rabats','table',152,80,74,229,'','Fermée : 26 cm ; un rabat : 89 cm'),
+  R('ikea-adde','IKEA','ADDE chaise','assise',39,47,77,15),
+  R('ikea-lack-basse','IKEA','LACK table basse','basse',90,55,45,29),
+  R('ikea-lack-appoint','IKEA','LACK table d\'appoint','basse',55,55,45,12),
+  R('ikea-besta-tv','IKEA','BESTÅ banc TV','basse',180,42,39,129),
+  R('gen-matelas-140','Standard','Matelas 140 × 200','textile',140,200,22,''),
+  R('gen-matelas-160','Standard','Matelas 160 × 200','textile',160,200,22,''),
+  R('gen-tapis-160','Standard','Tapis 160 × 230','textile',160,230,1,''),
+  R('gen-tapis-200','Standard','Tapis 200 × 290','textile',200,290,1,'')];
+const refs=()=>Array.isArray(S.refs)?S.refs:REF;
+const mine=()=>{if(!Array.isArray(S.refs))S.refs=REF.map(x=>({...x}));return S.refs};
+let RQ='',RC='',REDIT=null;
+function openRef(){RQ="";RC="";REDIT=null;modal(`<h3>Meubles du commerce</h3><p class="small">Cotes hors tout (largeur × profondeur × hauteur, en cm ; pour un lit, largeur × longueur). Prix indicatifs : vérifie cotes et prix sur la fiche produit avant d'acheter, les gammes changent. Tout se modifie, et tu peux ajouter tes propres références.</p>
+  <input id="refQ" type="search" placeholder="Rechercher (KALLAX, canapé, 160…)" value="${esc(RQ)}" style="width:100%;margin:6px 0 10px" aria-label="Rechercher un meuble">
+  <div class="chips" id="refCats" style="margin-bottom:10px"></div><div id="refList"></div>
+  <div class="bar"><button data-refadd>＋ Ajouter une référence</button>${Array.isArray(S.refs)?'<button class="ghost" data-refreset>Rétablir la liste d\'origine</button>':''}<button data-close>Fermer</button></div>`,true);
+  renderRefList()}
+function renderRefList(){const el=$('#refList');if(!el)return;const q=norm(RQ).split(/\s+/).filter(Boolean),r=room(),L=refs().filter(x=>{const t=norm(`${x.brand} ${x.name} ${CATS[x.cat]||''} ${x.note} ${x.w}x${x.d}`);return(!RC||x.cat===RC)&&q.every(w=>t.includes(w))});
+  $('#refCats').innerHTML=[['','Tout'],...Object.entries(CATS)].map(([k,t])=>`<button class="chip ${RC===k?'on':''}" data-refc="${k}">${t}</button>`).join('');
+  el.innerHTML=L.map(x=>{const id=esc(x.id),inv=S.inv.find(v=>v.ref===x.id);
+    if(REDIT===x.id)return`<div class="item"><div class="row"><label class="f">Nom<input data-refb="${id}.name" value="${esc(x.name)}"></label><label class="f">Marque<input data-refb="${id}.brand" value="${esc(x.brand)}"></label></div>
+      <div class="row3"><label class="f">Largeur<input type="number" inputmode="decimal" data-refb="${id}.w" value="${esc(x.w)}"></label><label class="f">Profondeur<input type="number" inputmode="decimal" data-refb="${id}.d" value="${esc(x.d)}"></label><label class="f">Hauteur<input type="number" inputmode="decimal" data-refb="${id}.h" value="${esc(x.h)}"></label><label class="f">Prix (€)<input type="number" inputmode="decimal" data-refb="${id}.price" value="${esc(x.price)}"></label><label class="f">Catégorie<select data-refb="${id}.cat">${Object.entries(CATS).map(([k,t])=>`<option value="${k}"${x.cat===k?' selected':''}>${t}</option>`).join('')}</select></label><label class="f">Ouverture<select data-refb="${id}.ouv">${Object.entries(OUV).map(([k,t])=>`<option value="${k}"${x.ouv===k?' selected':''}>${t}</option>`).join('')}</select></label></div>
+      <label class="f">Lien<input type="url" data-refb="${id}.url" value="${esc(x.url||'')}" placeholder="https://"></label><label class="f">Remarque<input data-refb="${id}.note" value="${esc(x.note||'')}"></label>
+      <div class="bar" style="margin:0"><button class="pri" data-refedit="">Terminé</button><button class="ghost danger" data-refdel="${id}">Supprimer</button></div></div>`;
+    const link=/^https:\/\//.test(x.url||'')?x.url:x.brand==='IKEA'?`https://www.ikea.com/fr/fr/search/?q=${encodeURIComponent(x.name.split(' ')[0])}`:`https://www.google.com/search?tbm=shop&q=${encodeURIComponent(`${x.name} ${x.w}x${x.d}`)}`;
+    return`<div class="item"><div class="top"><strong style="flex:1">${esc(x.name)}</strong><span class="small">${esc(x.brand)}</span></div>
+    <div class="small">${fmt(+x.w||0)} × ${fmt(+x.d||0)} × ${fmt(+x.h||0)} cm${+x.price?` · ≈ ${fmt(+x.price)} €`:''}${x.ouv?` · ${esc(OUV[x.ouv].toLowerCase())}`:''}${x.note?`<br>${esc(x.note)}`:''}${inv?'<br>Déjà dans ton catalogue':''}</div>
+    <div class="bar" style="margin:8px 0 0"><button class="pri" data-refplace="${id}">Placer dans « ${esc(r.name)} »</button><button data-refcat="${id}"${inv?' disabled':''}>${inv?'Au catalogue ✓':'Au catalogue'}</button><button class="ghost" data-refedit="${id}">Modifier</button><a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Fiche / prix</a></div></div>`}).join('')||'<p class="small">Aucun meuble ne correspond.</p>'}
+function refToInv(x){let v=S.inv.find(z=>z.ref===x.id);if(v)return v;
+  v={id:uid(),ref:x.id,name:x.name,w:+x.w||'',d:+x.d||'',h:+x.h||'',finish:x.note||'',photo:null,status:'acheter',cat:CATS[x.cat]||'',price:+x.price||'',url:/^https:\/\//.test(x.url||'')?x.url:'',ouv:x.ouv||''};S.inv.push(v);return v}
+
+/* ---------- Branchements sur l'app ---------- */
+const _rs=renderShop;renderShop=function(){if(S&&syncAll())save();_rs.apply(this,arguments);decorateShop();renderBG()};
+const _ri=renderInv;renderInv=function(){_ri.apply(this,arguments);const c=$('#invCard');if(c&&!c.querySelector('[data-refopen]')){const b=document.createElement('button');b.dataset.refopen='';b.textContent='Meubles du commerce (cotes réelles)';b.style.marginLeft='8px';c.appendChild(b)}};
+const _rit=renderItems;renderItems=function(){_rit.apply(this,arguments);const bar=$('#itemCard [data-detopen]');if(bar&&!$('#itemCard [data-refopen]')){const b=document.createElement('button');b.dataset.refopen='';b.textContent='Meubles du commerce';bar.parentNode.appendChild(b)}};
+const _cs=cleanState;cleanState=function(raw){const o=_cs.apply(this,arguments);if(!o)return o;
+  const b=obj(o.budg)?o.budg:{},P=obj(b.postes)?b.postes:{};o.budg={sync:b.sync!==false,postes:Object.fromEntries(POSTES.map(([k])=>{const n=+P[k];return[k,P[k]!==''&&P[k]!=null&&Number.isFinite(n)&&n>=0?n:'']}))};
+  if(o.refs!=null){o.refs=Array.isArray(o.refs)?o.refs.filter(x=>obj(x)&&typeof x.id==='string'&&/^[\w-]{1,64}$/.test(x.id)).slice(0,500).map(x=>({id:x.id,brand:String(x.brand??'').slice(0,60),name:String(x.name??'Meuble').slice(0,120),cat:CATS[x.cat]?x.cat:'rangement',w:+x.w||'',d:+x.d||'',h:+x.h||'',price:+x.price||'',ouv:ENUMS.ouv.includes(x.ouv)?x.ouv:'',note:String(x.note??'').slice(0,200),url:/^https:\/\//.test(x.url||'')?String(x.url).slice(0,500):''})):undefined;if(!o.refs)delete o.refs}
+  return o};
+
+let bgT=null;const later=()=>{clearTimeout(bgT);bgT=setTimeout(renderBG,120)};
+document.addEventListener('input',e=>{const el=e.target;if(!S||!el.dataset)return;
+  if(el.dataset.b&&/^(shop|inv)\./.test(el.dataset.b))later();
+  if(el.id==='refQ'){RQ=el.value;renderRefList()}
+  if(el.dataset.refb){const[id,k]=el.dataset.refb.split('.'),x=mine().find(z=>z.id===id);if(!x)return;x[k]=['w','d','h','price'].includes(k)?(el.value===''?'':+el.value):el.value;save()}});
+document.addEventListener('change',e=>{const el=e.target;if(!S||!el.dataset)return;const d=el.dataset;
+  if(d.bgp){const old=B().postes[d.bgp];B().postes[d.bgp]=el.value===''?'':Math.max(0,+el.value||0);save();if(old!==B().postes[d.bgp])renderBG();return}
+  if('bgtot' in d){renderBG();renderShopTotals();return}
+  if(d.bgadd){B().postes[d.bgadd]=0;save();renderBG();const i=$(`[data-bgp="${d.bgadd}"]`);if(i){i.value='';i.focus()}return}
+  if('bgsync' in d){B().sync=el.checked;save();renderShop();toast(el.checked?'Les courses suivent maintenant les plans':'Les courses ne suivent plus les plans');return}
+  if(d.bgbuy){const[rid,sid]=d.bgbuy.split(':'),r=S.rooms.find(x=>x.id===rid),x=r&&(r.shop||[]).find(s=>s.id===sid);if(x){x.bought=el.checked;save();renderShop()}return}
+  if(d.refb&&el.tagName==='SELECT')renderRefList()});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('button');if(!b||!S)return;const d=b.dataset;
+  if('refopen' in d){openRef();return}
+  if(d.refc!=null){RC=d.refc;renderRefList();return}
+  if(d.refedit!=null){if(d.refedit)mine();REDIT=d.refedit||null;renderRefList();return}
+  if('refadd' in d){const x={id:'mien-'+uid(),brand:'',name:'Mon meuble',cat:RC||'rangement',w:80,d:40,h:75,price:'',ouv:'',note:'',url:''};mine().unshift(x);REDIT=x.id;RQ='';const q=$('#refQ');if(q)q.value='';save();renderRefList();return}
+  if(d.refdel){const L=mine(),i=L.findIndex(z=>z.id===d.refdel);if(i<0)return;const [x]=L.splice(i,1);REDIT=null;save();renderRefList();toast(`${x.name} retiré de la liste`,()=>{L.splice(i,0,x);save();renderRefList()});return}
+  if('refreset' in d){const old=S.refs;delete S.refs;REDIT=null;save();$('#modal').style.display='none';openRef();toast('Liste d\'origine rétablie',()=>{S.refs=old;save();$('#modal').style.display='none';openRef()});return}
+  if(d.refcat){const x=refs().find(z=>z.id===d.refcat);if(!x)return;refToInv(x);save();renderInv();renderItems();renderRefList();toast(`${x.name} ajouté au catalogue, à acheter`);return}
+  if(d.refplace){const x=refs().find(z=>z.id===d.refplace);if(!x)return;const v=refToInv(x);$('#modal').style.display='none';renderInv();placeInv(v.id);return}
+  if('bgsplit' in d){const tot=+S.profile.budget||0;if(!tot)return toast('Saisis d\'abord le budget total du projet.');const old={...B().postes};let s=0;POSTES.forEach(([k,,pc],i)=>{const v=i===POSTES.length-1?tot-s:Math.round(tot*pc/100/10)*10;B().postes[k]=v;s+=v});save();renderBG();toast('Budget réparti par poste',()=>{S.budg.postes=old;save();renderBG()});return}
+  if(d.bgleft!=null){LEFT=d.bgleft==='1';renderAll();return}
+  if('bgcopy' in d){toast(await copy(listText())?'Liste copiée':'Copie impossible sur ce navigateur');return}
+  if('bgcsv' in d){const u=URL.createObjectURL(new Blob([listCSV()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='liste-de-courses.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return}});
+
+setTimeout(()=>Object.assign(window.__deco||(window.__deco={}),{budget:totals,syncShop:syncAll,guessPoste,refs,listText,listCSV,REF}));// après la création de __deco, plus bas
+})();
+
 /* ---------- Palette depuis une photo ---------- */
 function blobImg(b){return new Promise((res,rej)=>{const u=URL.createObjectURL(b),i=new Image();i.onload=()=>{res(i);setTimeout(()=>URL.revokeObjectURL(u),1000)};i.onerror=rej;i.src=u})}
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),cdist=(a,b)=>{const x=hexRgb(a),y=hexRgb(b);return x.reduce((s,v,i)=>s+(v-y[i])**2,0)};
