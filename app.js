@@ -67,7 +67,7 @@ function cleanState(raw){
     r.ops=arr(r.ops).filter(x=>obj(x)&&x.id&&Object.prototype.hasOwnProperty.call(OPS,x.type)&&typeof x.wall==='number'&&x.wall>=0&&x.wall<r.walls.length);
     r.items=items(r.items);r.shop=arr(r.shop).filter(x=>obj(x)&&x.id);
     if(Array.isArray(r.scens))r.scens=r.scens.filter(s=>obj(s)&&s.id).map(s=>({...s,name:typeof s.name==='string'?s.name:'Scénario',items:items(s.items)}));
-    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);
+    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);r.tech=cleanTech(r.tech,r.walls.length);
     if(typeof r.name!=='string')r.name='Pièce';if(typeof r.type!=='string')r.type=RTYPES[0];if(typeof r.extra!=='string')r.extra='';
     return r});
   if(!o.rooms.length||!obj(o.profile))return null;
@@ -3080,6 +3080,270 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if('lpshop' in d){r.shop=r.shop||[];const add=lpShop(r).map(x=>({id:uid(),name:x.name,w:'',d:'',h:'',price:'',qty:x.qty,url:'',bought:false})),fresh=add.filter(x=>!r.shop.some(s=>s.name===x.name));if(!fresh.length)return toast('Déjà dans les courses.');r.shop.push(...fresh);save();renderShop();
     toast(`${fresh.length} article${fresh.length>1?'s':''} d'éclairage ajouté${fresh.length>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(o=>!fresh.includes(o));save();renderShop()})}});
 window.__deco.lpPlan=()=>lpPlan(room());
+/* ---------- Plan technique : électricité et plomberie ----------
+   Calque du plan 2D : prises, interrupteurs, points lumineux, prises réseau et TV, arrivées d'eau,
+   évacuations, chute et bouches VMC. Un point est posé sur un mur (distance depuis le coin de départ
+   du mur, hauteur de l'axe depuis le sol fini) ou, au plafond et pour une évacuation au sol, par ses
+   coordonnées sur le plan. « Proposer un plan » part des meubles, des portes et du plan d'éclairage ;
+   les contrôles reprennent des repères courants de la NF C 15-100 et de la plomberie, à titre indicatif
+   (ils ne remplacent pas un électricien, un plombier ni le Consuel). Calcul local, sans IA.
+   Les points de la pièce sont gardés dans r.tech.pts. */
+const TK={// libellé, groupe (e : électricité, p : plomberie et ventilation), code sur le plan, hauteur par défaut (cm), au plafond
+  prise:['Prise 16 A','e','P',30],prise2:['Prise double 16 A','e','PD',30],spe:['Circuit spécialisé','e','S',30],
+  inter:['Interrupteur','e','I',110],vv:['Va-et-vient','e','VV',110],dcl:['Point lumineux au plafond (DCL)','e','L',null,1],
+  applique:['Applique murale (DCL)','e','A',190],rj45:['Prise réseau RJ45','e','R',30],tv:['Prise TV','e','TV',30],
+  ef:['Arrivée d\'eau froide','p','EF',55],ec:['Arrivée d\'eau chaude','p','EC',55],evac:['Évacuation','p','EV',45],
+  chute:['Chute (colonne d\'évacuation)','p','CH',0],vmc:['Bouche VMC','p','V',null,1]};
+const TAPP={// appareil : libellé, eau froide, eau chaude, Ø d'évacuation (mm), circuit spécialisé (A), motif du nom de meuble
+  evier:['Évier',1,1,40,0,/[ée]vier|kitchenette|bloc cuisine/i],lavabo:['Lavabo / vasque',1,1,32,0,/lavabo|vasque|meuble (de )?salle de bain/i],
+  douche:['Douche',1,1,40,0,/douche/i],baignoire:['Baignoire',1,1,40,0,/baignoire/i],wc:['WC',1,0,100,0,/\bwc\b|toilettes?\b/i],
+  ll:['Lave-linge',1,0,40,20,/lave[- ]linge|machine à laver|lavante/i],lv:['Lave-vaisselle',1,0,40,20,/lave[- ]vaisselle/i],
+  sl:['Sèche-linge',0,0,0,20,/s[èe]che[- ]linge/i],four:['Four',0,0,0,20,/\bfour\b/i],
+  plaque:['Plaque de cuisson',0,0,0,32,/plaques? de cuisson|plaque induction|\bplaques?\b(?! de pl[âa]tre)|cuisini[eè]re|induction|vitroc[ée]ram|kitchenette|bloc cuisine/i],
+  ce:['Chauffe-eau',1,1,32,20,/chauffe[- ]eau|ballon d'eau|cumulus/i],frigo:['Réfrigérateur / congélateur',0,0,0,0,/frigo|r[ée]frig[ée]rateur|cong[ée]lateur/i],
+  hotte:['Hotte',0,0,0,0,/\bhotte\b/i]};
+const TK_PLUMB={evier:[55,45],lavabo:[55,50],douche:[105,0],baignoire:[65,0],wc:[15,0],ll:[90,70],lv:[45,45],ce:[150,120]};// hauteurs courantes : arrivées, évacuation (0 = au sol)
+const TK_SLOPE=2;// pente d'évacuation retenue (cm/m), dans la fourchette courante de 1 à 3 cm/m
+let TECH={show:false,place:'',app:''};
+const hasK=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const tkFree=p=>!!TK[p.t][4]||!!p.sol;
+function cleanTech(raw,n){const o={pts:[]};if(!obj(raw))return o;const num=(v,lo,hi,d)=>{const x=+v;return v!==''&&v!=null&&Number.isFinite(x)?Math.max(lo,Math.min(hi,x)):d};
+  o.pts=arr(raw.pts).filter(p=>obj(p)&&p.id&&hasK(TK,p.t)).slice(0,400).map(p=>{const sol=p.sol===true&&!TK[p.t][4],q={id:String(p.id).replace(/[^\w-]/g,'').slice(0,64)||uid(),t:p.t,h:num(p.h,0,500,TK[p.t][3]??0),app:hasK(TAPP,p.app)?p.app:'',ex:p.ex===true,sol,note:typeof p.note==='string'?p.note.slice(0,160):''};if(p.t==='dcl'&&+p.n>1)q.n=Math.min(30,Math.round(+p.n));
+    if(TK[p.t][4]||sol){q.x=Math.round(num(p.x,-5000,5000,0));q.y=Math.round(num(p.y,-5000,5000,0))}else{const wv=Math.round(+p.wall);q.wall=Number.isFinite(wv)&&wv>=0&&wv<n?wv:-1;q.offset=Math.round(num(p.offset,0,5000,0))}return q})
+    .filter(q=>q.x!=null||(q.wall>=0&&q.wall<n));return o}
+function techOf(r){if(!obj(r.tech)||!Array.isArray(r.tech.pts))r.tech={pts:[]};return r.tech}
+const techPts=r=>techOf(r).pts.filter(p=>hasK(TK,p.t)&&(tkFree(p)||r.walls[p.wall]));
+// position sur le plan (k : décalage vers l'intérieur de la pièce, en cm)
+function techXY(W,p,k=0){if(tkFree(p))return[+p.x||0,+p.y||0];const w=W[p.wall];if(!w)return[0,0];const t=Math.max(0,Math.min(w.len,+p.offset||0));return[w.A[0]+w.ux*t+w.nx*k,w.A[1]+w.uy*t+w.ny*k]}
+function tkSnap(W,x,y){let b=null;W.forEach((w,wi)=>{if(!w.len)return;const t=Math.max(0,Math.min(w.len,(x-w.A[0])*w.ux+(y-w.A[1])*w.uy)),d=Math.hypot(w.A[0]+w.ux*t-x,w.A[1]+w.uy*t-y);if(!b||d<b.d)b={wall:wi,offset:Math.round(t),d}});return b}
+function tkApps(r){const out=[];r.items.filter(i=>!i.test&&!i.prop).forEach(it=>Object.entries(TAPP).forEach(([k,a])=>{if(a[5].test(it.name||''))out.push({k,it})}));return out}
+const tkKitchen=(r,A)=>r.type==='Cuisine'||A.some(a=>a.k==='evier'||a.k==='plaque');
+const tkBath=(r,A)=>/bain|salle d'eau|douche/i.test(`${r.type} ${r.name}`)||A.some(a=>a.k==='douche'||a.k==='baignoire');
+const tkWC=r=>/\bwc\b|toilette/i.test(r.name||'');
+const tkMain=r=>/chambre|salon|séjour|salle à manger|bureau/i.test(r.type||'')||(r.type==='Autre'&&roomM2(r)>=12);
+function tkNeed(r,A){const a=roomM2(r),ty=r.type||'';
+  if(tkBath(r,A)&&!/chambre|salon|séjour/i.test(ty))return{n:1,why:'salle d\'eau : au moins 1 prise hors volumes'};
+  if(/chambre/i.test(ty)||ty==='Bureau')return{n:3,why:`${ty.toLowerCase()} : au moins 3 prises`};
+  if(/salon|séjour|salle à manger/i.test(ty)||(ty==='Autre'&&a>=12))return{n:a<28?5:7,why:`${ty==='Autre'?'pièce principale (comptée comme un séjour)':ty.toLowerCase()} de ${fmtM2(a)} : au moins ${a<28?5:7} prises`};
+  if(ty==='Cuisine')return{n:a<4?3:6,why:a<4?'cuisine de moins de 4 m² : au moins 3 prises':'cuisine : au moins 6 prises, dont 4 au-dessus du plan de travail'};
+  if(tkWC(r))return{n:0,why:''};return a>4?{n:1,why:'pièce de plus de 4 m² : au moins 1 prise'}:{n:0,why:''}}
+// distance horizontale d'un point aux volumes d'une douche ou d'une baignoire (0 : au-dessus du receveur)
+function tkVol(r,A,x,y){let v=0;A.filter(a=>a.k==='douche'||a.k==='baignoire').forEach(({it})=>{const d=ptPolyDist(x,y,corners(it)),z=d<1?1:d<60?2:0;if(z&&(!v||z<v))v=z});return v}
+// partie du mur occupée par un meuble posé dos au mur
+function tkSpan(r,W,it){const q=lpWall(r,W,...lpAt(it,0,-(+it.d||0)/2));return q?{wi:q.wi,t:q.t,a:q.t-(+it.w||0)/2,b:q.t+(+it.w||0)/2,h:+it.h||85}:null}
+
+/* ---------- Proposition automatique ---------- */
+function techAuto(r){const W=wallInfo(r),Pl=poly(r),items=r.items.filter(i=>!i.test&&!i.prop),out=[],A=tkApps(r),kit=tkKitchen(r,A),bath=tkBath(r,A);
+  if(!Pl.length||roomM2(r)<.5||gap(r)>5)return null;
+  const hotS=A.filter(a=>a.k==='evier'||a.k==='plaque').map(a=>tkSpan(r,W,a.it)).filter(Boolean),TOP=new Set(['prise','prise2','inter','vv','rj45','tv']);
+  // jamais au-dessus de l'évier ni des plaques : la prise est décalée sur le côté le plus proche
+  const unHot=(t,wall,o,h,app)=>{if(!TOP.has(t)||app==='hotte')return o;const z=hotS.find(z=>z.wi===wall&&o>z.a-10&&o<z.b+10&&h>=z.h-5);if(!z)return o;const L0=z.a-15,R0=z.b+15;return(o-L0<R0-o&&L0>=10)||R0>W[wall].len-10?Math.max(10,L0):R0};
+  const P=(t,wall,offset,h,more)=>{const q={id:uid(),t,wall,offset:0,h,app:'',ex:false,sol:false,note:'',...more};q.offset=Math.round(Math.max(0,Math.min(W[wall].len,q.ex?offset:unHot(t,wall,offset,h,q.app))));out.push(q);return q};
+  const F=(t,x,y,more)=>{const q={id:uid(),t,x:Math.round(x),y:Math.round(y),h:TK[t][3]??0,app:'',ex:false,sol:false,note:'',...more};out.push(q);return q};
+  const atW=(x,y)=>lpWall(r,W,x,y),isSoc=p=>p.t==='prise'||p.t==='prise2';
+  const near=(wi,t,d,f=isSoc)=>out.some(p=>f(p)&&!tkFree(p)&&p.wall===wi&&Math.abs(p.offset-t)<d);
+  const want=(it,t,u,v,h,note)=>{const q=atW(...lpAt(it,u,v));if(!q||near(q.wi,q.t,60)||(bath&&tkVol(r,A,q.x,q.y)))return null;return P(t,q.wi,q.t,h,{note})};
+  /* 1. prises déjà en place */
+  r.ops.filter(o=>o.type==='prise'&&W[o.wall]).forEach(o=>P('prise',o.wall,(+o.offset||0)+(+o.width||0)/2,+o.sill||30,{ex:true,note:'existante'}));
+  /* 2. éclairage : points du plan d'éclairage (général et appliques), sinon un point au centre */
+  const LPp=lpPlan(r);let nL=0;
+  if(!LPp.err){const sp=LPp.L.filter(l=>l.t==='spots');if(sp.length){F('dcl',sp.reduce((a,l)=>a+l.x,0)/sp.length,sp.reduce((a,l)=>a+l.y,0)/sp.length,{n:sp.length,note:`alimentation des ${sp.length} spots encastrés (n° ${sp.map(l=>l.n).join(', ')} du plan d'éclairage)`});nL++}
+    LPp.L.filter(l=>(l.main||l.t==='suspension')&&l.t!=='spots').forEach(l=>{F('dcl',l.x,l.y,{note:`${LP_KIND[l.t][0].toLowerCase()} n° ${l.n} du plan d'éclairage`});nL++});LPp.fil.forEach(f=>P('applique',f.wi,f.t,Math.round(f.h||190),{note:`applique n° ${f.n} du plan d'éclairage`}))}
+  if(!nL){const[cx,cy]=centroid(Pl);F('dcl',inPoly(cx,cy,Pl)?cx:Pl[0][0]+40,inPoly(cx,cy,Pl)?cy:Pl[0][1]+40,{note:'éclairage général'})}
+  /* 3. commandes : à chaque porte, côté poignée (à l'opposé des gonds), va-et-vient avec la tête de lit */
+  const doors=r.ops.filter(o=>o.type==='porte'&&W[o.wall]),bed=items.find(isBed);
+  doors.forEach(o=>{const w=W[o.wall],a=+o.offset||0,b=a+(+o.width||0),t=b+15<=w.len-5?b+15:Math.max(5,a-15);P(bed&&doors.length===1?'vv':'inter',o.wall,t,110,{note:'à l\'entrée, côté poignée'})});
+  if(!doors.length){const o=r.ops.find(x=>x.type==='porte-fenetre'&&W[x.wall]);if(o){const w=W[o.wall],b=(+o.offset||0)+(+o.width||0);P('inter',o.wall,Math.min(w.len-5,b+15),110,{note:'près de la porte-fenêtre (aucune porte saisie)'})}}
+  /* 4. prises des lampes proposées par le plan d'éclairage */
+  if(!LPp.err)LPp.soc.filter(s=>!s.ex).forEach(s=>{if(!near(s.wi,s.t,30))P(s.n>1?'prise2':'prise',s.wi,s.t,s.h,{note:`lampe${s.use.length>1?'s':''} n° ${s.use.join(', ')} du plan d'éclairage`})});
+  /* 5. prises près des meubles */
+  if(bed){const hs=[1,-1].map(s=>{const[x,y]=lpAt(bed,0,s*bed.d/2);return{s,d:Math.min(...W.map(w=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])))}}).sort((p,q)=>p.d-q.d)[0].s;
+    [-1,1].forEach(sd=>want(bed,'prise2',sd*(bed.w/2+20),hs*(bed.d/2-10),30,'chevet (lampe, chargeur)'));
+    if(doors.length===1){const q=atW(...lpAt(bed,bed.w/2+20,hs*(bed.d/2-10)));if(q)P('vv',q.wi,q.t,90,{note:'tête de lit : éteindre sans se relever'})}}
+  items.filter(i=>LP_RX.desk.test(i.name||'')&&!isBed(i)).slice(0,2).forEach(d=>{want(d,'prise2',0,-d.d/2,30,`bureau « ${d.name} »`)});
+  items.filter(i=>LP_RX.tv.test(i.name||'')).slice(0,1).forEach(t=>{const p=want(t,'prise2',-20,-t.d/2,30,'télé et box');const q=atW(...lpAt(t,20,-t.d/2));if(q){P('tv',q.wi,q.t,30,{note:`derrière « ${t.name} »`});P('rj45',q.wi,q.t+15,30,{note:'box ou télé'})}else if(p)P('rj45',p.wall,p.offset+20,30,{note:'box ou télé'})});
+  items.filter(i=>LP_RX.sofa.test(i.name||'')).slice(0,1).forEach(s=>want(s,'prise',s.w/2+20,-s.d/2+10,30,`bout de « ${s.name} »`));
+  /* 6. cuisine : prises au-dessus du plan de travail (jamais au-dessus de l'évier ni des plaques), circuits spécialisés, hotte */
+  const combo=new Set(A.filter(a=>a.k==='evier').map(a=>a.it).filter(it=>A.some(b=>b.k==='plaque'&&b.it===it)));
+  if(kit){const work=items.filter(i=>LP_RX.work.test(i.name||'')||A.some(a=>a.it===i&&(a.k==='evier'||a.k==='plaque'))),hot=hotS;
+    const cand=[];work.map(i=>tkSpan(r,W,i)).filter(Boolean).forEach(s=>{for(let t=Math.max(15,s.a+10);t<=Math.min(W[s.wi].len-15,s.b-10);t+=10)if(!hot.some(z=>z.wi===s.wi&&t>z.a-10&&t<z.b+10))cand.push({wi:s.wi,t})});
+    const nW=r.type==='Cuisine'&&roomM2(r)>=4?4:2,pick=[];
+    for(let k=0;k<nW&&cand.length;k++){let best=null;cand.forEach(c=>{const d=Math.min(1e4,...pick.map(p=>p.wi===c.wi?Math.abs(p.t-c.t):300));if(!best||d>best.d)best={...c,d}});if(best.d<40)break;pick.push(best)}
+    pick.forEach(c=>P('prise',c.wi,c.t,110,{note:'au-dessus du plan de travail'}))}
+  A.forEach(({k,it})=>{const a=TAPP[k],s=tkSpan(r,W,it);if(!s)return;const sh=combo.has(it)?(k==='plaque'?-(+it.w||0)/4:k==='evier'?(+it.w||0)/4:0):0,t=s.t+sh;
+    if(a[4])P('spe',s.wi,t+(k==='ll'||k==='lv'?25:0),k==='plaque'||k==='four'?15:k==='ce'?150:30,{app:k,note:`${a[4]} A`});
+    if(k==='frigo')P('prise',s.wi,t,30,{app:k,note:'réfrigérateur'});
+    if(k==='plaque')P('prise',s.wi,t,190,{app:'hotte',note:'hotte (1,80 m au moins)'});
+    const hp=TK_PLUMB[k];if(!hp)return;
+    if(a[1])P('ef',s.wi,t+10,hp[0],{app:k});if(a[2])P('ec',s.wi,t-10,hp[0],{app:k});
+    if(a[3]){if(!hp[1]){const[x,y]=k==='wc'?lpAt(it,0,-(+it.d||0)/2+20):[+it.x||0,+it.y||0];F('evac',x,y,{sol:true,h:0,app:k,note:k==='wc'?'sortie au sol (ou horizontale à ≈ 18 cm)':'siphon au sol'})}else P('evac',s.wi,t,hp[1],{app:k})}});
+  /* 7. ventilation : bouche d'extraction en cuisine (ou au coin cuisine), en salle d'eau et aux WC */
+  if(kit||bath||tkWC(r)){const src=A.find(a=>a.k==='plaque')||A.find(a=>a.k==='douche'||a.k==='baignoire')||A.find(a=>a.k==='wc');let[x,y]=src?lpAt(src.it,0,-(+src.it.d||0)/2+25):centroid(Pl);if(!inPoly(x,y,Pl))[x,y]=centroid(Pl);F('vmc',x,y,{note:kit?'extraction cuisine':'extraction pièce humide'})}
+  /* 8. réseau : une prise RJ45 par pièce principale, avec une prise de courant à côté */
+  if(tkMain(r)&&!out.some(p=>p.t==='rj45')){const d=items.find(i=>LP_RX.desk.test(i.name||'')&&!isBed(i));let q=d&&atW(...lpAt(d,25,-d.d/2));if(!q){const wi=W.map((w,i)=>[w.len,i]).sort((a,b)=>b[0]-a[0])[0][1];q=atW(W[wi].A[0]+W[wi].ux*W[wi].len/2,W[wi].A[1]+W[wi].uy*W[wi].len/2)}
+    if(q){P('rj45',q.wi,q.t,30,{note:'réseau (box, ordinateur)'});if(!near(q.wi,q.t,50))P('prise',q.wi,q.t+15,30,{note:'à côté de la prise RJ45'})}}
+  /* 9. compléter jusqu'au nombre de prises de référence, en les répartissant le long des murs */
+  const N=tkNeed(r,A).n,cnt=()=>out.filter(isSoc).filter(p=>p.app!=='hotte'&&p.h<=130).length;
+  const pos=out.filter(isSoc).map(p=>techXY(W,p));
+  for(let guard=0;cnt()<N&&guard<12;guard++){let best=null;W.forEach((w,wi)=>{for(let t=20;t<=w.len-20;t+=10){
+      if(r.ops.some(o=>o.wall===wi&&(o.type==='porte'||o.type==='porte-fenetre')&&t>(+o.offset||0)-15&&t<(+o.offset||0)+(+o.width||0)+15))continue;
+      if(hotS.some(z=>z.wi===wi&&t>z.a-10&&t<z.b+10))continue;
+      const x=w.A[0]+w.ux*t,y=w.A[1]+w.uy*t;if(bath&&tkVol(r,A,x,y))continue;
+      const hid=items.some(it=>(+it.h||0)>100&&ptPolyDist(x+w.nx*10,y+w.ny*10,corners(it))<1),d=Math.min(600,...pos.map(([a,b])=>Math.hypot(a-x,b-y)))-(hid?400:0);
+      if(!best||d>best.d)best={wi,t,d,x,y}}});
+    if(!best)break;P('prise',best.wi,best.t,bath?110:30,{note:bath?'hors volumes (miroir, sèche-cheveux)':'répartie sur les murs'});pos.push([best.x,best.y])}
+  return out}
+
+/* ---------- Contrôles indicatifs ---------- */
+function techChecks(r){const W=wallInfo(r),pts=techPts(r),A=tkApps(r),out=[],bad=new Set(),H=+r.height||250,kit=tkKitchen(r,A),bath=tkBath(r,A),ty=r.type||'';
+  const add=(lv,t,ids=[])=>{out.push({lv,t});if(lv!=='k')ids.forEach(i=>bad.add(i))};
+  if(!pts.length)return{out,bad,empty:true};
+  const C=techCodes(r),nm=p=>C.get(p.id),of=(...t)=>pts.filter(p=>t.includes(p.t)),xy=p=>techXY(W,p),wallPt=p=>!tkFree(p);
+  const soc=of('prise','prise2').filter(p=>p.app!=='hotte'),N=tkNeed(r,A);
+  /* nombre de prises (une prise double comptée pour une, par prudence) */
+  if(N.n)add(soc.length>=N.n?'k':'w',`Prises : ${soc.length} pour ${N.n} attendues (${N.why}).`);
+  if(kit){const work=r.items.filter(i=>!i.test&&!i.prop&&(LP_RX.work.test(i.name||'')||A.some(a=>a.it===i&&(a.k==='evier'||a.k==='plaque')))),top=soc.filter(p=>wallPt(p)&&p.h>=90&&p.h<=130);
+    if(ty==='Cuisine'&&roomM2(r)>=4)add(top.length>=4?'k':'w',`Plan de travail : ${top.length} prise${top.length>1?'s':''} entre 90 et 130 cm, 4 attendues au-dessus du plan de travail.`);
+    else if(ty!=='Cuisine'){const z=soc.filter(p=>{const[x,y]=xy(p);return work.some(i=>ptPolyDist(x,y,corners(i))<120)});add(z.length>=3?'k':'w',`Coin cuisine : ${z.length} prise${z.length>1?'s':''} à moins de 1,20 m des meubles de cuisine ; l'app retient le repère d'une cuisine de moins de 4 m² (3 prises).`)}}
+  /* éclairage et commandes */
+  const lum=of('dcl','applique');if(!lum.length)add('w','Aucun point d\'éclairage : la norme demande au moins un point lumineux commandé (DCL) au plafond ou en applique dans chaque pièce.');
+  const cmd=of('inter','vv');if(lum.length&&!cmd.length)add('w','Aucun interrupteur saisi pour commander l\'éclairage.');
+  r.ops.filter(o=>o.type==='porte'&&W[o.wall]).forEach(o=>{const w=W[o.wall],a=+o.offset||0,b=a+(+o.width||0),E=[a,b].map(t=>[w.A[0]+w.ux*t,w.A[1]+w.uy*t]);
+    if(!cmd.some(p=>{const[x,y]=xy(p);return E.some(([u,v])=>Math.hypot(u-x,v-y)<=60)}))add('w',`Porte du mur ${L(o.wall)} : aucun interrupteur à moins de 60 cm de l'ouverture. On le place à l'entrée, côté poignée.`)});
+  /* hauteurs */
+  of('prise','prise2','spe','rj45','tv').filter(wallPt).forEach(p=>{if(p.h<5)add('e',`${nm(p)} : axe à ${fmt(p.h)} cm, trop bas (5 cm au moins au-dessus du sol fini).`,[p.id]);
+    else if(p.h>130&&p.h<180&&p.app!=='hotte'&&p.t!=='spe')add('w',`${nm(p)} : axe à ${fmt(p.h)} cm, au-dessus du repère de 1,30 m (accepté à 1,80 m et plus pour une hotte ou une prise cachée au-dessus des meubles hauts).`,[p.id]);
+    if(p.app==='hotte'&&p.h<180)add('w',`${nm(p)} (hotte) : à placer à 1,80 m au moins.`,[p.id])});
+  cmd.filter(wallPt).forEach(p=>{if(p.h<90||p.h>130)add('w',`${nm(p)} : commande à ${fmt(p.h)} cm ; repère courant entre 90 et 130 cm (accessibilité).`,[p.id])});
+  /* rien au-dessus de l'évier ni des plaques */
+  A.filter(a=>a.k==='evier'||a.k==='plaque').forEach(({k,it})=>{const s=tkSpan(r,W,it);if(!s)return;
+    of('prise','prise2','inter','vv','rj45','tv').filter(p=>wallPt(p)&&p.wall===s.wi&&p.offset>s.a&&p.offset<s.b&&p.h>=s.h-5&&p.app!=='hotte').forEach(p=>add('e',`${nm(p)} est au-dessus ${k==='evier'?'de l\'évier':'des plaques'} « ${it.name} » : interdit, décale-la${p.t==='inter'||p.t==='vv'?'':' hors de leur aplomb'}.`,[p.id]))});
+  /* circuits spécialisés */
+  A.filter(a=>TAPP[a.k][4]).forEach(({k,it})=>{if(!of('spe').some(p=>p.app===k))add('w',`« ${it.name} » : prévois un circuit spécialisé ${TAPP[k][4]} A${k==='plaque'?' (câble 6 mm², sortie de câble ou prise 32 A)':''} pour ${TAPP[k][0].toLowerCase()}.`)});
+  of('spe').filter(p=>!p.app).forEach(p=>add('w',`${nm(p)} : précise l'appareil (lave-linge, four, plaque…) pour connaître le calibre du circuit.`,[p.id]));
+  /* salle d'eau : volumes autour de la douche ou de la baignoire */
+  if(A.some(a=>a.k==='douche'||a.k==='baignoire')){
+    pts.filter(p=>TK[p.t][1]==='e'&&wallPt(p)&&p.h<225).forEach(p=>{const[x,y]=xy(p),v=tkVol(r,A,x,y);if(!v)return;
+      if(p.t==='prise'||p.t==='prise2'||p.t==='spe'||p.t==='rj45'||p.t==='tv')add('e',`${nm(p)} est dans le volume ${v} de la douche ou de la baignoire : prise interdite (en volume 2, seule une prise rasoir à transformateur de séparation est admise).`,[p.id]);
+      else if(p.t==='inter'||p.t==='vv')add(v===1?'e':'w',v===1?`${nm(p)} est dans le volume 1 : interrupteur interdit.`:`${nm(p)} est dans le volume 2 : seulement en classe II, protégé par un différentiel 30 mA et hors de portée depuis la douche.`,[p.id]);
+      else if(p.t==='applique')add(v===1?'e':'w',v===1?`${nm(p)} est dans le volume 1 : seulement un luminaire très basse tension (12 V), transformateur hors volumes.`:`${nm(p)} est dans le volume 2 : luminaire classe II, protégé par un différentiel 30 mA.`,[p.id])});
+    A.filter(a=>a.k==='ll'||a.k==='sl').forEach(({it})=>{const c=corners(it);if(A.some(b=>(b.k==='douche'||b.k==='baignoire')&&pdist(c,corners(b.it))<60))add('e',`« ${it.name} » est à moins de 60 cm de la douche ou de la baignoire : interdit dans les volumes 0, 1 et 2.`)});
+    add('k','Volumes de sécurité dessinés sur le plan (volume 2 : 60 cm autour du receveur, jusqu\'à 2,25 m). Sans receveur (douche à l\'italienne), le volume 1 s\'étend à 1,20 m autour de la pomme de douche.')}
+  if(bath&&!A.some(a=>a.k==='douche'||a.k==='baignoire'))add('w','Salle d\'eau sans douche ni baignoire sur le plan : ajoute-la comme meuble pour que l\'app vérifie les volumes.');
+  /* réseau */
+  if(tkMain(r)&&!of('rj45').length)add('w','Pièce principale sans prise RJ45 : la norme en demande au moins une, avec une prise de courant à côté.');
+  of('rj45').forEach(p=>{const[x,y]=xy(p);if(!soc.some(q=>{const[u,v]=xy(q);return Math.hypot(u-x,v-y)<=60}))add('w',`${nm(p)} : ajoute une prise de courant à côté (box, ordinateur).`,[p.id])});
+  /* eau et évacuations */
+  A.filter(a=>TK_PLUMB[a.k]).forEach(({k,it})=>{const a=TAPP[k],c=corners(it),close=(t)=>of(t).filter(p=>(!p.app||p.app===k)&&ptPolyDist(...xy(p),c)<=150);const miss=[];
+    if(a[1]&&!close('ef').length)miss.push('eau froide');if(a[2]&&!close('ec').length)miss.push('eau chaude');if(a[3]&&!close('evac').length)miss.push(`évacuation Ø ${a[3]}`);
+    if(miss.length)add('w',`« ${it.name} » : il manque ${miss.join(', ')} à moins de 1,50 m.`)});
+  of('evac').forEach(p=>{if(p.app&&TAPP[p.app][3]===0)add('w',`${nm(p)} : ${TAPP[p.app][0].toLowerCase()} sans évacuation, vérifie l'appareil choisi.`,[p.id])});
+  const ch=of('chute');
+  if(of('evac').length&&!ch.length)add('w','Place la chute (colonne d\'évacuation de l\'immeuble) sur le plan : l\'app calcule alors la pente de chaque évacuation.');
+  if(ch.length)of('evac').forEach(p=>{const[x,y]=xy(p),c=ch.map(q=>({q,d:Math.hypot(xy(q)[0]-x,xy(q)[1]-y)})).sort((a,b)=>a.d-b.d)[0],drop=c.d/100*TK_SLOPE,dia=p.app?TAPP[p.app][3]:40,top=p.app==='wc'&&p.sol?18:p.sol?0:p.h,room=top-(+c.q.h||0);
+    const t=`${nm(p)}${p.app?` (${TAPP[p.app][0].toLowerCase()}, Ø ${dia})`:''} : ${fmt1(c.d/100)} m jusqu'à la chute ${nm(c.q)}, soit ≈ ${fmt(Math.ceil(drop))} cm de pente à ${TK_SLOPE} cm/m (fourchette 1 à 3 cm/m)`;
+    if(drop<=room)add('k',`${t} : ça passe (${fmt(room)} cm disponibles).`);else add('w',`${t}, mais seulement ${fmt(Math.max(0,room))} cm disponibles : ${p.sol?'receveur surélevé, sol décaissé ou relevage (pompe)':'remonte la sortie, rapproche l\'appareil de la chute ou prévois une pompe de relevage'}.`,[p.id]);
+    if(p.app==='wc'&&c.d>300)add('w',`${nm(p)} : WC à plus de 3 m de la chute, une longueur que les plombiers évitent en Ø 100 ; envisage de rapprocher le WC ou un broyeur.`,[p.id])});
+  /* ventilation */
+  if((kit||bath||tkWC(r))&&!of('vmc').length)add('w',`Pas de bouche d'extraction VMC : on en attend une en cuisine${kit&&ty!=='Cuisine'?' (ici le coin cuisine)':''}, en salle d'eau et aux WC.`);
+  /* chambres : révision 2024 */
+  if(/chambre/i.test(ty))add('k','Révision 2024 de la norme : un dispositif de protection contre les défauts d\'arc est recommandé en tête du circuit des prises des chambres (à voir avec l\'électricien).');
+  return{out,bad}}
+function techCodes(r){const n={},m=new Map();techPts(r).forEach(p=>{const c=TK[p.t][2];n[c]=(n[c]||0)+1;m.set(p.id,c+n[c])});return m}
+
+/* ---------- Tableau électrique : estimation pour tout le logement ---------- */
+function techBoard(){let lum=0,soc=0,kso=0,rooms=0,vmc=0;const spe=[];
+  S.rooms.forEach(r=>{const pts=techPts(r);if(!pts.length)return;rooms++;const A=tkApps(r),W=wallInfo(r),work=r.items.filter(i=>!i.test&&!i.prop&&(LP_RX.work.test(i.name||'')||A.some(a=>a.it===i&&(a.k==='evier'||a.k==='plaque'))));
+    pts.forEach(p=>{if(p.t==='dcl'||p.t==='applique')lum+=+p.n>1?+p.n:1;else if(p.t==='prise'||p.t==='prise2'){const k=p.t==='prise2'?2:1,inK=r.type==='Cuisine'||(tkKitchen(r,A)&&work.some(i=>ptPolyDist(...techXY(W,p),corners(i))<120));if(inK)kso+=k;else soc+=k}else if(p.t==='spe')spe.push({app:p.app,room:r.name});else if(p.t==='vmc')vmc++})});
+  if(!rooms)return null;
+  const cL=Math.ceil(lum/8),cP=Math.ceil(soc/12),cK=kso?Math.max(1,Math.ceil(kso/12)):0,cS=spe.length,cV=vmc?1:0,n=cL+cP+cK+cS+cV,typeA=spe.filter(s=>s.app==='plaque'||s.app==='ll').length;
+  return{rooms,lum,soc,kso,spe,vmc,cL,cP,cK,cS,cV,n,dd:Math.max(2,Math.ceil(n/8)),typeA}}
+function boardHTML2(B){if(!B)return'';const sp=B.spe.map(s=>`${s.app?TAPP[s.app][0].toLowerCase():'appareil à préciser'} (${s.app?TAPP[s.app][4]:20} A)`);
+  return`<h4 style="margin:16px 0 4px">Tableau électrique : estimation pour tout le logement</h4><div class="res" style="margin-top:6px"><p style="margin:0">${B.rooms} pièce${B.rooms>1?'s':''} avec un plan technique · <b>${B.n} circuits</b> environ :</p><ul style="margin:6px 0 0;padding-left:18px">
+  <li>Éclairage : ${B.cL} circuit${B.cL>1?'s':''} pour ${B.lum} point${B.lum>1?'s':''} lumineux (8 au plus par circuit, 1,5 mm², 16 A).</li>
+  <li>Prises : ${B.cP} circuit${B.cP>1?'s':''} pour ${B.soc} socle${B.soc>1?'s':''} (12 au plus par circuit en 2,5 mm² / 20 A ; 8 au plus en 1,5 mm² / 16 A).</li>
+  ${B.cK?`<li>Prises de la cuisine : ${B.cK} circuit${B.cK>1?'s':''} dédié${B.cK>1?'s':''} pour ${B.kso} socle${B.kso>1?'s':''}.</li>`:''}
+  ${B.cS?`<li>Circuits spécialisés : ${B.cS} (${esc(sp.join(', '))}).</li>`:''}
+  ${B.cV?'<li>VMC : 1 circuit.</li>':''}
+  <li>Interrupteurs différentiels 30 mA : ${B.dd} au moins (un pour 8 circuits environ)${B.typeA?', dont un de type A pour la plaque et le lave-linge':''}.</li></ul>
+  <p class="note">Ici une prise double compte pour 2 socles dans les circuits et pour 1 seule dans le nombre minimal de prises d'une pièce : c'est le choix prudent. Ordre de grandeur pour préparer le devis ; l'électricien fixe le schéma réel.</p></div>`}
+
+/* ---------- Texte pour l'électricien et le plombier ---------- */
+function tkWhere(r,W,p){if(!tkFree(p)){const w=r.walls[p.wall];return`mur ${L(p.wall)}${w&&w.label?` (${w.label})`:''}, à ${fmt(p.offset)} cm du coin ${p.wall+1}, ${TK[p.t][4]?'':p.h===0?'au ras du sol':`axe à ${fmt(p.h)} cm du sol`}`.replace(/, $/,'')}
+  const[x,y]=techXY(W,p),d=W.map((w,i)=>({i,d:dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])})).sort((a,b)=>a.d-b.d).slice(0,2);return`${TK[p.t][4]?'au plafond':'au sol'}, à ${d.map(q=>`${fmt(q.d)} cm du mur ${L(q.i)}`).join(' et ')}`}
+function tkLine(r,W,C,p){const a=p.app?TAPP[p.app]:null;return`${C.get(p.id)} · ${TK[p.t][0]}${p.n>1?` (${p.n} spots)`:''}${a?` · ${a[0]}${p.t==='spe'?` (${a[4]} A)`:p.t==='evac'&&a[3]?` (Ø ${a[3]})`:''}`:''}${p.ex?' · existante':''} · ${tkWhere(r,W,p)}${p.note&&!p.ex?` · ${p.note}`:''}`}
+function techText(r){const W=wallInfo(r),C=techCodes(r),pts=techPts(r),K=techChecks(r),g=k=>pts.filter(p=>TK[p.t][1]===k);
+  return[`Plan technique · ${r.name} (${r.type}, ${fmtM2(roomM2(r))}, hauteur ${fmt(+r.height||250)} cm)`,'Repères : distances depuis le coin de départ de chaque mur (numéros des coins sur le plan), hauteurs depuis le sol fini, à l\'axe.','',
+    'ÉLECTRICITÉ',...g('e').map(p=>'- '+tkLine(r,W,C,p)),'','PLOMBERIE ET VENTILATION',...g('p').map(p=>'- '+tkLine(r,W,C,p)),'',
+    'CONTRÔLES INDICATIFS',...K.out.map(c=>`${c.lv==='e'?'[À CORRIGER]':c.lv==='w'?'[À VÉRIFIER]':'[OK]'} ${c.t}`),'',
+    'Repères indicatifs inspirés de la NF C 15-100 et des règles courantes de plomberie. Ce document ne remplace pas l\'étude et le contrôle d\'un électricien ou d\'un plombier.'].join('\n')}
+function techAllText(){const rs=S.rooms.filter(r=>techPts(r).length),B=techBoard();if(!rs.length)return'';
+  const bt=B?['TABLEAU ÉLECTRIQUE (estimation, tout le logement)',`- Éclairage : ${B.cL} circuit(s) pour ${B.lum} point(s)`,`- Prises : ${B.cP} circuit(s) pour ${B.soc} socle(s)`,B.cK?`- Prises cuisine : ${B.cK} circuit(s) dédié(s) pour ${B.kso} socle(s)`:'',B.cS?`- Circuits spécialisés : ${B.spe.map(s=>s.app?`${TAPP[s.app][0]} ${TAPP[s.app][4]} A`:'à préciser').join(', ')}`:'',B.cV?'- VMC : 1 circuit':'',`- Interrupteurs différentiels 30 mA : ${B.dd} au moins${B.typeA?' (dont un type A pour plaque et lave-linge)':''}`,`- Total : environ ${B.n} circuits`].filter(Boolean).join('\n'):'';
+  return[...rs.map(techText),bt].filter(Boolean).join('\n\n────────\n\n')}
+
+/* ---------- Dessin sur le plan ---------- */
+const TK_COL={prise:'#c98a12',prise2:'#c98a12',spe:'#b4441f',inter:'#6a4bb7',vv:'#6a4bb7',dcl:'#8a6a00',applique:'#8a6a00',rj45:'#0f7f8c',tv:'#0f7f8c',ef:'#2f5bea',ec:'#d23c3c',evac:'#5c6b73',chute:'#1f2a2e',vmc:'#12a150'};
+function techSVG(r){const pts=techPts(r),A=tkApps(r),W=wallInfo(r);if(!pts.length&&!A.some(a=>a.k==='douche'||a.k==='baignoire'))return'';const C=techCodes(r),K=techChecks(r),p0=poly(r),xs=p0.map(q=>q[0]),ys=p0.map(q=>q[1]),fs=Math.max(9,Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/30);let s='';
+  A.filter(a=>a.k==='douche'||a.k==='baignoire').forEach(({it})=>{const c=corners({...it,w:(+it.w||0)+120,d:(+it.d||0)+120});s+=`<clipPath id="tkclip-${esc(it.id)}"><polygon points="${p0.map(q=>q.join(',')).join(' ')}"/></clipPath><polygon clip-path="url(#tkclip-${esc(it.id)})" points="${c.map(q=>q.join(',')).join(' ')}" fill="#2f5bea" fill-opacity=".07" stroke="#2f5bea" stroke-width="1.5" stroke-dasharray="6 5"/><text x="${c[0][0]}" y="${c[0][1]}" font-size="${fs*.55}" fill="#2f5bea" dx="4" dy="${fs*.7}" clip-path="url(#tkclip-${esc(it.id)})">volume 2</text>`});
+  const ch=pts.filter(p=>p.t==='chute');pts.filter(p=>p.t==='evac'&&ch.length).forEach(p=>{const[x,y]=techXY(W,p,10),c=ch.map(q=>techXY(W,q,10)).sort((a,b)=>Math.hypot(a[0]-x,a[1]-y)-Math.hypot(b[0]-x,b[1]-y))[0];s+=`<line x1="${x}" y1="${y}" x2="${c[0]}" y2="${c[1]}" stroke="#5c6b73" stroke-width="3" stroke-dasharray="8 5" opacity=".7"/>`});
+  pts.forEach(p=>{const[x,y]=techXY(W,p,tkFree(p)?0:12),col=TK_COL[p.t],rr=fs*.62,code=C.get(p.id),er=K.bad.has(p.id),st=er?'#b4441f':'#fff',sw=er?4:1.5;
+    if(p.t==='dcl')s+=`<circle cx="${x}" cy="${y}" r="${rr}" fill="#fff6cf" stroke="${er?'#b4441f':col}" stroke-width="${er?4:2.5}"/><path d="M${x-rr*.7} ${y-rr*.7}L${x+rr*.7} ${y+rr*.7}M${x+rr*.7} ${y-rr*.7}L${x-rr*.7} ${y+rr*.7}" stroke="${col}" stroke-width="2"/>`;
+    else if(p.t==='chute')s+=`<rect x="${x-rr}" y="${y-rr}" width="${rr*2}" height="${rr*2}" fill="${col}" stroke="${st}" stroke-width="${sw}"/><circle cx="${x}" cy="${y}" r="${rr*.55}" fill="#fff"/>`;
+    else if(p.t==='inter'||p.t==='vv')s+=`<rect x="${x-rr*.8}" y="${y-rr*.8}" width="${rr*1.6}" height="${rr*1.6}" rx="2" fill="${col}" stroke="${st}" stroke-width="${sw}"/>`;
+    else s+=`<circle cx="${x}" cy="${y}" r="${p.t==='prise2'?rr*1.05:rr*.85}" fill="${col}" stroke="${st}" stroke-width="${sw}"${p.ex?' stroke-dasharray="3 2"':''}/>`;
+    s+=`<text x="${x}" y="${y-rr*1.45}" font-size="${fs*.58}" font-weight="700" fill="${col}" text-anchor="middle" dominant-baseline="central" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(code)}</text>`});
+  return`<g pointer-events="none" data-tk>${s}</g>`}
+function tkOverlay(){const svg=$('#planBox svg');if(!svg)return;svg.querySelector('[data-tk]')?.remove();if(!TECH.show||S.view!=='2d')return;const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.innerHTML=techSVG(room());const n=g.firstElementChild;if(n)svg.appendChild(n)}
+
+/* ---------- Carte de l'onglet Pièce ---------- */
+const tkOpt=(o,v,f=x=>x[0])=>Object.entries(o).map(([k,x])=>`<option value="${k}"${k===v?' selected':''}>${esc(f(x))}</option>`).join('');
+const tkAppOpts=v=>`<option value="">Appareil : aucun</option>${tkOpt(TAPP,v)}`;
+function techRow(r,p,C){const free=tkFree(p),n=r.walls.length,num=(f,v,lab,u='cm')=>`<label class="f">${lab}<input type="number" inputmode="numeric" step="1" data-tkf="${f}" value="${esc(v)}"></label>`;
+  return`<div class="res" style="margin-top:8px;padding:10px 12px" data-tkrow="${esc(p.id)}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b><span style="color:${TK_COL[p.t]}">${esc(C.get(p.id))}</span> · ${esc(TK[p.t][0])}${p.n>1?` × ${p.n} spots`:''}${p.ex?' <span class="small">(existante)</span>':''}</b><button class="ghost" data-tkdel style="min-height:34px;padding:4px 10px" aria-label="Supprimer ${esc(C.get(p.id))}">✕</button></div>
+  ${p.note&&!p.ex?`<div class="small" style="margin:2px 0 6px">${esc(p.note)}</div>`:''}
+  <div class="row" style="margin-top:6px">${free?num('x',p.x,'x sur le plan')+num('y',p.y,'y sur le plan'):`<label class="f">Mur<select data-tkf="wall">${Array.from({length:n},(_,i)=>`<option value="${i}"${i===p.wall?' selected':''}>Mur ${L(i)} (coin ${i+1})</option>`).join('')}</select></label>${num('offset',p.offset,'Depuis le coin (cm)')}${TK[p.t][4]?'':num('h',p.h,'Hauteur (cm)')}`}
+  ${['spe','ef','ec','evac','prise','prise2'].includes(p.t)?`<label class="f">Pour<select data-tkf="app">${tkAppOpts(p.app)}</select></label>`:''}</div></div>`}
+function renderTech(){const el=$('#techCard');if(!el||!S)return;const r=room(),pts=techPts(r),C=techCodes(r),K=techChecks(r),B=techBoard(),g=k=>pts.filter(p=>TK[p.t][1]===k);
+  const nE=K.out.filter(c=>c.lv==='e').length,nW=K.out.filter(c=>c.lv==='w').length;
+  el.innerHTML=`<h3>Plan technique : électricité et plomberie</h3><p class="lead">Prises, interrupteurs, points lumineux, réseau, arrivées d'eau, évacuations et VMC, cotés sur les murs, avec des contrôles de base. Pour préparer le devis et en parler avec l'électricien et le plombier.</p>
+  <div class="msg w">Repères indicatifs inspirés de la NF C 15-100 et des règles courantes de plomberie. Ils ne remplacent ni l'étude ni le contrôle d'un électricien ou d'un plombier, ni l'attestation Consuel en rénovation complète.</div>
+  <div class="bar"><button data-tkauto>${pts.length?'Refaire la proposition':'Proposer un plan'} pour cette pièce</button><button class="ghost" data-tkall>Proposer pour toutes les pièces sans plan</button><button class="ghost" data-tkshow>${TECH.show?'Masquer':'Voir'} sur le plan</button></div>
+  <div class="row" style="margin-top:10px"><label class="f">Point à ajouter<select data-tktype>${['e','p'].map(gp=>`<optgroup label="${gp==='e'?'Électricité':'Plomberie et ventilation'}">${Object.entries(TK).filter(([,x])=>x[1]===gp).map(([k,x])=>`<option value="${k}"${TECH.type===k?' selected':''}>${esc(x[0])}</option>`).join('')}</optgroup>`).join('')}</select></label><label class="f">Pour<select data-tkappnew>${tkAppOpts(TECH.app)}</select></label></div>
+  <div class="bar" style="margin-top:0"><button data-tkplace>${TECH.place?'Touche le plan… (annuler)':'Placer en touchant le plan'}</button>${pts.length?'<button class="ghost" data-tkcopy>Copier pour l\'artisan</button><button class="ghost" data-tkclear>Tout effacer</button>':''}</div>
+  ${TECH.place?`<p class="small">Touche le plan près d'un mur pour poser « ${esc(TK[TECH.place][0])} »${TK[TECH.place][4]?' (point au plafond : touche l\'endroit voulu)':TECH.place==='evac'||TECH.place==='chute'?' ; loin des murs, il est posé au sol':''}.</p>`:''}
+  ${K.empty?'<p class="small" style="margin-top:10px">Aucun point pour l\'instant : « Proposer un plan » part des meubles (lit, bureau, télé, évier, plaques, douche, WC, lave-linge…), des portes et du plan d\'éclairage. Tout se corrige ensuite.</p>':`
+  <h4 style="margin:14px 0 4px">Contrôles · ${nE?`${nE} à corriger`:'rien d\'interdit repéré'}${nW?`, ${nW} à vérifier`:''}</h4>
+  ${K.out.map(c=>`<div class="msg ${c.lv}">${esc(c.t)}</div>`).join('')}
+  <details style="margin-top:12px"${g('e').length<=12?' open':''}><summary><b>Électricité · ${g('e').length} point${g('e').length>1?'s':''}</b></summary>${g('e').map(p=>techRow(r,p,C)).join('')}</details>
+  <details style="margin-top:8px"${g('p').length<=12?' open':''}><summary><b>Plomberie et ventilation · ${g('p').length} point${g('p').length>1?'s':''}</b></summary>${g('p').map(p=>techRow(r,p,C)).join('')||'<p class="small">Aucun point d\'eau dans cette pièce.</p>'}</details>
+  <p class="note">Sur le plan : rond orange prise (plus gros : double), rond rouge circuit spécialisé, carré violet interrupteur, ⊗ point lumineux, rond bleu canard RJ45 / TV, EF bleu, EC rouge, EV gris (pointillés jusqu'à la chute), carré noir chute, rond vert VMC. Contour rouge : point à corriger. Distances depuis le coin de départ de chaque mur, hauteurs à l'axe depuis le sol fini.</p>`}
+  ${boardHTML2(B)}`}
+function techSave(){save();renderTech();tkOverlay()}
+function techSetAuto(rs){const old=rs.map(r=>({r,t:JSON.parse(JSON.stringify(techOf(r)))}));let n=0;rs.forEach(r=>{const a=techAuto(r);if(a){r.tech={pts:a};n++}});techSave();return{n,undo:()=>{old.forEach(({r,t})=>r.tech=t);techSave()}}}
+{const dp=drawPlan,al=all;drawPlan=function(){dp();if(S.view!=='apt'){tkOverlay();renderTech()}};all=function(){al();renderTech()}}
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!S)return;
+  if(t.matches('[data-tktype]')){TECH.type=t.value;if(TECH.place)TECH.place=t.value;renderTech();return}
+  if(t.matches('[data-tkappnew]')){TECH.app=hasK(TAPP,t.value)?t.value:'';return}
+  if(!t.matches('[data-tkf]'))return;const row=t.closest('[data-tkrow]'),r=room(),p=row&&techOf(r).pts.find(x=>x.id===row.dataset.tkrow);if(!p)return;const f=t.dataset.tkf;
+  if(f==='app')p.app=hasK(TAPP,t.value)?t.value:'';else if(f==='wall'){const v=Math.round(+t.value);if(v>=0&&v<r.walls.length){p.wall=v;p.offset=Math.min(+p.offset||0,+r.walls[v].len||0)}}
+  else{const v=+t.value;if(t.value===''||!Number.isFinite(v))return renderTech();p[f]=Math.round(f==='h'?Math.max(0,Math.min(500,v)):f==='offset'?Math.max(0,Math.min(+r.walls[p.wall].len||0,v)):Math.max(-5000,Math.min(5000,v)))}
+  techSave()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tkauto],[data-tkall],[data-tkshow],[data-tkplace],[data-tkcopy],[data-tkclear],[data-tkdel]');if(!b||!S)return;const d=b.dataset,r=room();
+  const show2d=()=>{TECH.show=true;if(S.view!=='2d'){S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D()}};
+  if('tkauto' in d){const R=techSetAuto([r]);if(!R.n)return toast('Termine d\'abord le contour de la pièce (il doit se refermer).');show2d();techSave();toast(`Plan technique proposé : ${techPts(r).length} points`,R.undo);return}
+  if('tkall' in d){const rs=S.rooms.filter(x=>!techPts(x).length);if(!rs.length)return toast('Toutes les pièces ont déjà un plan technique.');const R=techSetAuto(rs);toast(R.n?`Plan technique proposé pour ${R.n} pièce${R.n>1?'s':''}`:'Aucune pièce au contour fermé.',R.n?R.undo:null);return}
+  if('tkshow' in d){if(TECH.show){TECH.show=false;tkOverlay();renderTech();return}show2d();tkOverlay();renderTech();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if('tkplace' in d){if(TECH.place){TECH.place='';renderTech();return}TECH.place=TECH.type&&hasK(TK,TECH.type)?TECH.type:'prise';show2d();tkOverlay();renderTech();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if('tkcopy' in d){copy(techText(r)+(techBoard()?'\n\n'+techAllText().split('\n\n────────\n\n').pop():'')).then(ok=>toast(ok?'Plan technique copié : colle-le dans un message ou une note.':'Copie impossible sur ce navigateur.'));return}
+  if('tkclear' in d){const old=techOf(r).pts.slice();r.tech={pts:[]};techSave();toast('Plan technique effacé',()=>{r.tech={pts:old};techSave()});return}
+  if('tkdel' in d){const row=b.closest('[data-tkrow]'),T=techOf(r),i=T.pts.findIndex(x=>x.id===row.dataset.tkrow);if(i<0)return;const[p]=T.pts.splice(i,1);techSave();toast('Point supprimé',()=>{T.pts.splice(i,0,p);techSave()})}});
+// poser un point en touchant le plan (avant le glisser des meubles)
+$('#planBox').addEventListener('pointerdown',e=>{if(!TECH.place||S.view!=='2d'||!S)return;const svg=$('#planBox svg');if(!svg)return;e.stopImmediatePropagation();e.preventDefault();
+  const r=room(),W=wallInfo(r),Pl=poly(r),pt=svgPt(svg,e),t=TECH.place,q=tkSnap(W,pt.x,pt.y),app=TECH.app;if(!q)return;
+  let p;if(TK[t][4]||((t==='evac'||t==='chute')&&q.d>30)){if(!inPoly(pt.x,pt.y,Pl))return toast('Touche l\'intérieur de la pièce.');p={id:uid(),t,x:Math.round(pt.x),y:Math.round(pt.y),h:TK[t][4]?(TK[t][3]??0):0,sol:!TK[t][4],app,ex:false,note:''}}
+  else{if(q.d>80)return toast('Touche plus près d\'un mur.');p={id:uid(),t,wall:q.wall,offset:q.offset,h:TK[t][3]??0,app,ex:false,sol:false,note:''}}
+  const T=techOf(r);T.pts.push(p);TECH.place='';TECH.show=true;techSave();toast(`${TK[t][0]} posé${/^(Prise|Applique|Arrivée|Évacuation|Chute|Bouche)/.test(TK[t][0])?'e':''} : ajuste sa cote dans la liste`,()=>{T.pts=T.pts.filter(x=>x!==p);techSave()})},true);
+Object.assign(window.__deco,{drawPlan:()=>drawPlan(),techAuto:()=>techAuto(room()),techChecks:()=>techChecks(room()),techBoard,techText:()=>techText(room()),techAllText,techCodes:()=>techCodes(room())});
 /* ---------- Démarrage ---------- */
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
