@@ -1,1 +1,6 @@
 tests/*.png
+# Clés de signature Android : jamais dans le dépôt
+*.keystore
+*.jks
+*.p12
+android/build/
