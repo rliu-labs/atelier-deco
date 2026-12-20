@@ -1505,7 +1505,7 @@ function extraClick2(b,d,r,P){
   if(d.delhist){const i=HIST.findIndex(x=>x.id===d.delhist),h=HIST.splice(i,1)[0];kvSet('hist',HIST);renderHist();toast('Version supprimée',()=>{HIST.splice(i,0,h);kvSet('hist',HIST);renderHist()});return true}
   return false}
 
-/* ---------- Rendus IA directs (API Gemini, clé de Richard gardée sur ce téléphone) ----------
+/* ---------- Rendus IA directs (API Gemini, clé de l'utilisateur gardée sur ce téléphone) ----------
    La clé est rangée à part (IndexedDB « gemkey »), jamais dans l'état S : elle ne part donc
    ni dans les sauvegardes, ni dans l'historique des versions, ni dans le dépôt. */
 const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/';
@@ -2463,7 +2463,7 @@ const CH_SOL={stratifie:['Parquet flottant ou stratifié',.35,.1,48],vinyle:['Vi
   carrelage:['Carrelage',.8,.1,24],peinture:['Peinture de sol',.1,0,12],renov:['Rénover le parquet (ponçage, vitrification)',.3,0,12]};
 const CH_PL={'':'Rien à faire',peindre:'Les repeindre',poser:'En poser des neuves'};
 const CH_WIRED=new Set(['plafonnier','suspension','applique']);
-let CH_OPEN=null;// volet « Travaux prévus » ouvert ou fermé par Richard (garde l'état entre deux affichages)
+let CH_OPEN=null;// volet « Travaux prévus » ouvert ou fermé par l'utilisateur (garde l'état entre deux affichages)
 function chState(r){if(!obj(r.chantier))r.chantier={};const c=r.chantier;if(!obj(c.done))c.done={};if(typeof c.start!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(c.start))c.start='';c.we=c.we===true;
   if(!obj(c.hide))c.hide={};if(!obj(c.works))c.works={};const w=c.works;
   if(!Object.prototype.hasOwnProperty.call(CH_SOL,w.sol))w.sol='';if(!Object.prototype.hasOwnProperty.call(CH_PL,w.pl))w.pl='';
@@ -3347,7 +3347,7 @@ Object.assign(window.__deco,{drawPlan:()=>drawPlan(),techAuto:()=>techAuto(room(
    cotes du plan, le séchage à respecter et les dépendances (on ne referme pas un mur avant
    l'électricien, on ne pose pas le parquet avant la dernière couche de peinture…).
    Ordonnancement : chaque corps de métier est une équipe qui ne fait qu'une chose à la fois,
-   Richard aussi (« moi ») ; les artisans travaillent du lundi au vendredi, Richard selon le
+   l'utilisateur aussi (« moi ») ; les artisans travaillent du lundi au vendredi, l'utilisateur selon le
    rythme choisi ; le séchage court en jours calendaires. Durées en demi-journées.
    Tout est gardé dans S.trav : début, rythme, délais de livraison, lots choisis par pièce,
    durées et intervenants modifiés, étapes faites, étapes ajoutées à la main. */
@@ -3378,7 +3378,7 @@ const TV_LOTS=[
   {k:'meubles',t:'Livraison, montage et placement des meubles',tr:'meub',dep:['nett'],dur:c=>c.mount,lead:'meub',d:'Montage près de leur place, puis placement selon le plan (PDF à l\'échelle).'},
   {k:'deco',t:'Déco : rideaux, tapis, cadres, plantes',tr:'meub',dep:['meubles','nett'],dur:()=>.5,d:''}];
 const TV_LOT=Object.fromEntries(TV_LOTS.map((l,i)=>[l.k,{...l,i}]));
-const TV_SELF=new Set(['peint','sol','nett','meub']);// par défaut faits par Richard ; le reste par un artisan
+const TV_SELF=new Set(['peint','sol','nett','meub']);// par défaut faits par l'utilisateur ; le reste par un artisan
 const TV_CAL={ouvres:'Jours ouvrés (lun. à ven.)',we:'Week-ends seulement',tous:'Tous les jours (congés)'};
 const isoDay=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const fmtJ=j=>`${(Math.round(j*2)/2).toLocaleString('fr-FR')} j`;
@@ -3757,7 +3757,7 @@ function rgFind(a,B){return B.find(x=>RG_K(x)===RG_K(a))||B.find(x=>a.inv&&x.inv
 const rgRot=(a,b)=>((((+b.rot||0)-(+a.rot||0))%360)+360)%360;
 const rgMoved=(a,b)=>Math.hypot((+a.x||0)-(+b.x||0),(+a.y||0)-(+b.y||0))>2||rgRot(a,b)!==0;
 const rgFixed=(r,it)=>rgO(r).fix.includes(RG_K(it));
-/* Décision pour un meuble de « Avant » : choisie par Richard, sinon déduite de « Après ». */
+/* Décision pour un meuble de « Avant » : choisie par l'utilisateur, sinon déduite de « Après ». */
 function rgDec(r,a,T){const d=rgO(r).dec[RG_K(a)],b=T?rgFind(a,rgIt(T)):null,auto=!T?'garder':!b?'vendre':rgMoved(a,b)?'deplacer':'garder';
   return{st:d&&d.st?d.st:auto,man:!!(d&&d.st),auto,price:d&&+d.price>0?+d.price:0,b}}
 

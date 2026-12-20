@@ -39,7 +39,7 @@ ok(T('Kitchenette', 'cuisine').start >= 5 * 14, 'la cuisine attend son délai de
 // une équipe ne fait qu'une chose à la fois
 const res = {}; P.tasks.forEach(x => { const k = x.who === 'moi' ? 'moi' : x.tr; (res[k] = res[k] || []).push(x); });
 ok(Object.values(res).every(L => L.sort((a, b) => a.start - b.start).every((x, i) => i === 0 || L[i - 1].end <= x.start)), 'aucun artisan (ni toi) sur deux tâches à la fois');
-// les artisans travaillent en semaine, Richard le week-end (début lundi 4 janvier 2027)
+// les artisans travaillent en semaine, l'utilisateur le week-end (début lundi 4 janvier 2027)
 const dow = s => (1 + Math.floor(s / 2)) % 7;
 ok(P.tasks.filter(x => x.who === 'pro').every(x => dow(x.start) >= 1 && dow(x.start) <= 5), 'artisans : débuts en semaine');
 ok(P.tasks.filter(x => x.who === 'moi').every(x => dow(x.start) === 0 || dow(x.start) === 6), 'toi : débuts le week-end (rythme « week-ends »)');
