@@ -5,8 +5,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f2a2e">
-<title>Atelier déco</title>
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121415" media="(prefers-color-scheme: dark)">
+<title>Pièce</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -14,38 +15,39 @@
 @font-face{font-family:Inter;font-style:normal;font-weight:400;font-display:swap;src:url(vendor/fonts/inter-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:Inter;font-style:normal;font-weight:500;font-display:swap;src:url(vendor/fonts/inter-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Inter;font-style:normal;font-weight:600;font-display:swap;src:url(vendor/fonts/inter-latin-600-normal.woff2) format('woff2')}
-@font-face{font-family:Archivo;font-style:normal;font-weight:600;font-display:swap;src:url(vendor/fonts/archivo-latin-600-normal.woff2) format('woff2')}
-@font-face{font-family:Archivo;font-style:normal;font-weight:700;font-display:swap;src:url(vendor/fonts/archivo-latin-700-normal.woff2) format('woff2')}
-/* VOICE  calme, précis, outil d'atelier personnel
-   IDEA   une planche d'architecte posée sur la table de travail
-   PICTURE le plan coté de la pièce, grand, en haut, qu'on manipule au doigt
-   COLOUR graphite #1f2a2e dominant, papier #fbfaf6, chêne #d9c3a0 en appui, bleu crayon #2f5bea pour l'action
-   TYPE   Archivo 700 titres, Inter texte ; LAYOUT une colonne mobile, barre d'onglets en bas */
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:600;font-display:swap;src:url(vendor/fonts/inter-tight-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter Tight';font-style:normal;font-weight:700;font-display:swap;src:url(vendor/fonts/inter-tight-latin-700-normal.woff2) format('woff2')}
+/* VOICE  calme, précis, épuré : l'app s'efface derrière le plan et les rendus
+   IDEA   une feuille blanche d'architecte, beaucoup d'air, un seul accent
+   PICTURE le plan coté de la pièce, grand, qu'on manipule au doigt
+   COLOUR fond #f6f5f2, surfaces blanches, encre #1a1c1e, accent vert sauge #3f6b57, chêne #d9c9ae en appui
+   TYPE   Inter Tight 700 titres, Inter texte, chiffres alignés ; LAYOUT une colonne mobile, 4 onglets en bas */
 :root{color-scheme:light dark;
---bg:light-dark(#efece5,#151b1d);--card:light-dark(#fbfaf6,#1f272a);--ink:light-dark(#1f2a2e,#ecebe6);
---mut:light-dark(#5f6a6c,#a3abab);--line:light-dark(#d9d4c8,#334044);--oak:light-dark(#d9c3a0,#7d6748);
---acc:light-dark(#2f5bea,#7d9bff);--accInk:#fff;--warn:light-dark(#b4441f,#ff9a73);--ok:light-dark(#2d7a4f,#7fd0a1);
---top:#1f2a2e}
+--bg:light-dark(#f6f5f2,#121415);--card:light-dark(#ffffff,#1b1e20);--ink:light-dark(#1a1c1e,#ecedea);
+--mut:light-dark(#5c6166,#a3a8ac);--line:light-dark(#e4e2dd,#2c3134);--oak:light-dark(#d9c9ae,#7d6748);
+--acc:light-dark(#3f6b57,#8fc2a6);--accInk:light-dark(#fff,#0e1a14);--accSoft:light-dark(#e3ece6,#1f2d26);--warn:light-dark(#b4441f,#ff9a73);--ok:light-dark(#2e6b4b,#7fd0a1);
+--top:#1a1c1e}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 button:disabled{opacity:.45;cursor:not-allowed}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
-h2{font-size:22px;margin:0 0 4px}h3{font-size:17px;margin:0 0 8px}
-header{background:var(--top);color:#f3f1ea;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;gap:12px;align-items:center;position:sticky;top:0;z-index:5}
-header h1{font-size:19px;flex:none}
-header h1 span{color:#d9c3a0}
-header select{margin-left:auto;max-width:58vw;background:#2c393e;color:#f3f1ea;border:1px solid #42525a}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:'Inter Tight',Inter,sans-serif;line-height:1.12;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:23px;margin:0 0 4px;letter-spacing:-.015em}h3{font-size:17px;margin:0 0 8px}
+header{background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);color:var(--ink);padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;gap:12px;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:21px;font-weight:700;letter-spacing:-.02em;flex:none;display:flex;align-items:center;gap:9px}
+header h1 svg{width:30px;height:30px;flex:none}
+header select{margin-left:auto;max-width:58vw;font-weight:600;border-radius:12px}
 main{max-width:860px;margin:0 auto;padding:14px max(12px,env(safe-area-inset-left))}
-section[data-tab]{display:none}section.on{display:block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+section[data-tab]{display:none;scroll-margin-top:72px}section.on{display:block}
+.subnav{display:flex;gap:8px;margin:2px 0 14px;flex-wrap:wrap}.subnav button{border-radius:999px;min-height:40px;padding:8px 16px;font-weight:500}.subnav button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.card{background:var(--card);border:1px solid light-dark(#ebe9e4,#262a2d);border-radius:20px;padding:18px;margin:0 0 14px}
 .lead{color:var(--mut);margin:0 0 12px;font-size:15px}
 .small{font-size:13px;color:var(--mut)}
 label.f{display:block;font-size:13px;color:var(--mut);margin:0 0 10px}
 label.f>input,label.f>select,label.f>textarea{display:block;width:100%;margin-top:4px}
-input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-height:44px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 11px;min-height:44px}
 textarea{min-height:90px;resize:vertical;width:100%}
 input[type=number]{font-variant-numeric:tabular-nums}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:1px}
@@ -55,7 +57,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px;font:inherit;font-size:15px;cursor:pointer}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 .chip.no{text-decoration:line-through;color:var(--warn);border-color:var(--warn)}
-button,.btn{font:inherit;font-weight:600;font-size:15px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button,.btn{font:inherit;font-weight:600;font-size:15px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .btn{position:relative}
 .pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
@@ -65,7 +67,7 @@ button,.btn{font:inherit;font-weight:600;font-size:15px;border-radius:10px;borde
 .sw{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);position:relative;padding:0}
 .sw b{position:absolute;right:-6px;top:-6px;background:var(--ink);color:var(--bg);border-radius:50%;width:20px;height:20px;font-size:12px;line-height:20px}
 input[type=color]{width:44px;height:44px;padding:2px;border-radius:10px}
-.sheet{background:#fbfaf6;border-radius:12px;border:1px solid var(--line);position:relative;overflow:hidden;touch-action:none}
+.sheet{background:#fdfdfb;border-radius:16px;border:1px solid var(--line);position:relative;overflow:hidden;touch-action:none}
 .sheet svg{display:block;width:100%;height:auto;max-height:62vh;margin:0 auto}
 #aptBox [data-room]:active{cursor:grabbing}
 .undoBar{display:flex;gap:4px;margin-left:auto}.undoBar button{min-width:40px;padding:0;font-size:20px}
@@ -75,9 +77,9 @@ input[type=color]{width:44px;height:44px;padding:2px;border-radius:10px}
 #three canvas{display:block;width:100%;height:100%}
 .sunbar{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .sunbar input[type=range]{padding:0;border:0;background:transparent;min-height:36px;accent-color:var(--acc)}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;border-radius:0;min-height:40px}
-.seg button.on{background:var(--ink);color:var(--bg)}
+.seg{display:inline-flex;background:light-dark(#eceae5,#24282b);border-radius:14px;padding:4px;gap:2px}
+.seg button{border:0;border-radius:10px;min-height:38px;background:transparent;color:var(--mut);font-weight:500}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .msg{border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0 0}
 .msg.w{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
@@ -87,7 +89,7 @@ table{border-collapse:collapse;width:100%}
 td,th{padding:6px 4px;text-align:left;vertical-align:middle}
 th{font-size:12px;color:var(--mut);font-weight:500}
 td input,td select{width:100%;padding:8px}
-.wl{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:28px}
+.wl{font-family:'Inter Tight',sans-serif;font-weight:700;font-size:18px;width:28px}
 .item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 10px}
 .item .top{display:flex;gap:10px;align-items:center;margin-bottom:8px}
 .item .top input{flex:1}
@@ -98,12 +100,12 @@ td input,td select{width:100%;padding:8px}
 .ph img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
 .ph .bar{margin:0;padding:6px;gap:6px}
 .ph .bar button{flex:1;min-height:38px;padding:6px;font-size:13px}
-.tag{position:absolute;left:8px;top:8px;background:var(--acc);color:#fff;font-size:12px;border-radius:6px;padding:2px 8px}
-nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:6}
-nav button{border:0;border-radius:0;background:transparent;flex-direction:column;gap:2px;font-size:11.5px;padding:6px 2px;font-weight:600;color:var(--mut);min-height:62px}
-nav button svg{width:22px;height:22px}
-nav button.on{color:var(--acc)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw;font-size:15px}
+.tag{position:absolute;left:8px;top:8px;background:var(--acc);color:var(--accInk);font-size:12px;border-radius:6px;padding:2px 8px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:4px max(8px,env(safe-area-inset-left)) env(safe-area-inset-bottom);z-index:6}
+nav button{border:0;border-radius:0;background:transparent;flex-direction:column;gap:3px;font-size:12px;padding:6px 2px;font-weight:500;color:var(--mut);min-height:64px}
+nav button svg{width:24px;height:24px;padding:0 14px;box-sizing:content-box;border-radius:999px;transition:background .15s}
+nav button.on{color:var(--acc);font-weight:600}nav button.on svg{background:var(--accSoft)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw;font-size:15px}
 #toast{pointer-events:none}#toast button{pointer-events:auto;min-height:34px;padding:4px 10px;background:transparent;color:var(--bg);border-color:var(--bg)}
 #modal{position:fixed;inset:0;background:rgba(10,14,16,.75);display:none;z-index:8;padding:20px;overflow:auto}
 #modal .card{max-width:640px;margin:0 auto}
@@ -131,7 +133,7 @@ nav button.on{color:var(--acc)}
 input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:transparent;accent-color:var(--acc)}
 .masonry{columns:2 150px;column-gap:10px}.masonry .ph{break-inside:avoid;margin:0 0 10px}.masonry .ph img{aspect-ratio:auto}
 .meter{height:14px;border-radius:7px;background:var(--line);overflow:hidden;display:flex}.meter i{display:block;height:100%}
-.big{font-family:Archivo,sans-serif;font-size:clamp(28px,8vw,40px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big{font-family:'Inter Tight',sans-serif;letter-spacing:-.02em;font-size:clamp(28px,8vw,40px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:8px 0 12px}
 .cmp{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .cmp .sheet svg{max-height:300px}
@@ -189,7 +191,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </style>
 </head>
 <body>
-<header><h1>Atelier <span>déco</span></h1><select id="roomSel" aria-label="Pièce"></select></header>
+<header><h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3f6b57"/><path d="M30 46H46V18H18V46H22M22 46V38" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Pièce</h1><select id="roomSel" aria-label="Pièce"></select></header>
 <main>
 <div class="card" id="bkBanner" role="status" hidden></div>
 <section data-tab="piece" class="on">
@@ -225,6 +227,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </section>
 
 <section data-tab="gouts">
+  <div class="subnav" role="group" aria-label="Style"><button data-go="gouts">Goûts</button><button data-go="photos">Images</button></div>
   <div class="card" id="quizCard"></div>
   <div class="card" id="styleCard"></div>
   <div class="card" id="colorCard"></div>
@@ -253,6 +256,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </section>
 
 <section data-tab="courses">
+  <div class="subnav" role="group" aria-label="Projet"><button data-go="courses">Budget et courses</button><button data-go="donnees">Données</button></div>
   <div class="card" id="bgCard"></div>
   <div class="card" id="allShopCard"></div>
   <div class="card" id="shopCard"></div>
@@ -267,13 +271,11 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </section>
 </main>
 
-<nav>
-  <button data-go="piece" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18v16H3zM3 12h8v8M11 4v5"/></svg>Pièce</button>
-  <button data-go="gouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.5" fill="currentColor"/><circle cx="12" cy="7.5" r="1.5" fill="currentColor"/><circle cx="15.5" cy="10" r="1.5" fill="currentColor"/><path d="M12 21c-2 0-2-3 0-4s2-3 0-3"/></svg>Goûts</button>
-  <button data-go="photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Images</button>
-  <button data-go="rendu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>Rendu</button>
-  <button data-go="courses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h3l2.5 11h10L21 7H7"/><circle cx="10" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></svg>Courses</button>
-  <button data-go="donnees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Données</button>
+<nav aria-label="Navigation principale">
+  <button data-go="piece" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 14h6v6M14 4v6h6"/></svg>Plan</button>
+  <button data-go="gouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.4" fill="currentColor"/><circle cx="14" cy="8.6" r="1.4" fill="currentColor"/><circle cx="15.2" cy="13.6" r="1.4" fill="currentColor"/></svg>Style</button>
+  <button data-go="rendu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2z"/><path d="M18.5 16.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg>Rendus</button>
+  <button data-go="courses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.4 12H6.4zM9 8a3 3 0 016 0"/></svg>Projet</button>
 </nav>
 <div id="toast" role="status"><span></span><button hidden>Annuler</button></div>
 <div id="arfUI" hidden><div class="arTop" aria-live="polite"><strong id="arfName"></strong><span id="arfTxt"></span></div><div class="arBot"><select id="arfSel" aria-label="Meuble à afficher"></select><button data-arfrot="15" aria-label="Tourner à gauche de 15°">⟲ 15°</button><button data-arfrot="-15" aria-label="Tourner à droite de 15°">15° ⟳</button><button data-arfrot="90" aria-label="Tourner de 90°">90°</button><button id="arfMove" data-arfmove>Déplacer</button><button class="w2" id="arfCol" data-arfcol>Couleur</button><button class="w2" id="arfPass" data-arfpass>Passage</button><button id="arfAdd" data-arfadd aria-label="Ajouter un autre meuble">＋ Autre</button><button id="arfDel" data-arfdel hidden>Retirer</button><button class="pri w2" data-arfend>Terminer</button></div></div>
