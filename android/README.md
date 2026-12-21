@@ -7,7 +7,7 @@ Toute mise à jour du site est visible dans l'appli sans réinstaller l'APK.
 | Élément | Valeur |
 |---|---|
 | Paquet Android | `io.github.rliulabs.atelierdeco` |
-| Version | 1.0.0 (code 1) |
+| Version | 1.0.1 (code 2) |
 | Android minimum | 7.0 (API 24), cible API 36 |
 | Certificat | `CN=rliu-labs, OU=rliu-labs, O=rliu-labs, C=FR` |
 | Empreinte SHA-256 | `BA:64:95:DB:1B:94:2E:37:BA:3D:96:CD:0C:57:18:D8:08:EC:D9:CB:1B:B4:A0:AA:91:C1:EA:D6:19:32:AB:DC` |
