@@ -1,7 +1,7 @@
 // Cache hors ligne : l'app, la librairie 3D et les polices sont servies depuis le site lui-même.
-const C='atelier-deco-v12',CORE=['./','index.html','app.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
+const C='atelier-deco-v13',CORE=['./','index.html','app.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
   'vendor/three/three.min.js','vendor/fonts/inter-latin-400-normal.woff2','vendor/fonts/inter-latin-500-normal.woff2',
-  'vendor/fonts/inter-latin-600-normal.woff2','vendor/fonts/archivo-latin-600-normal.woff2','vendor/fonts/archivo-latin-700-normal.woff2'];
+  'vendor/fonts/inter-latin-600-normal.woff2','vendor/fonts/inter-tight-latin-600-normal.woff2','vendor/fonts/inter-tight-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);

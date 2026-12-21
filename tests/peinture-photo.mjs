@@ -25,7 +25,7 @@ const photoB64 = await page.evaluate(([W, H]) => { const c = document.createElem
     if (y < 130) { r = 238; g = 236; b = 230 } else if (y > 450) { r = 150; g = 105; b = 70 } else if (X > 250 && X < 550 && y > 330) { r = 50; g = 70; b = 120 } else { r = 226; g = 214; b = 192 }
     d[i] = r * light + n; d[i + 1] = g * light + n; d[i + 2] = b * light + n; d[i + 3] = 255 }
   x.putImageData(im, 0, 0); return c.toDataURL('image/png').split(',')[1] }, [W, H]);
-await page.evaluate(() => document.querySelector('nav button[data-go="photos"]').click());
+await page.evaluate(() => document.querySelector('[data-go="photos"]').click());
 await page.locator('input[data-addphoto][multiple]').setInputFiles({ name: 'chambre.png', mimeType: 'image/png', buffer: Buffer.from(photoB64, 'base64') });
 await page.waitForSelector('[data-ptphoto]'); await page.locator('[data-ptphoto]').first().click();
 await page.waitForFunction(() => __deco.pt() && __deco.pt().out);
