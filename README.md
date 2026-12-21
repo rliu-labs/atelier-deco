@@ -1,6 +1,6 @@
-# Pièce
+# Mon intérieur
 
-Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite, pensée pour le Galaxy S24 Ultra (anciennement « Atelier déco » : l'adresse, le stockage et le format des sauvegardes n'ont pas changé).
+Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite, pensée pour le Galaxy S24 Ultra (anciennement « Atelier déco », puis « Pièce » : l'adresse, le stockage et le format des sauvegardes n'ont pas changé).
 
 ## Interface
 Style épuré clair (fond blanc cassé, accent vert sauge, titres Inter Tight), mode sombre automatique selon le téléphone. Quatre onglets en bas : **Plan** (pièce, 3D, appartement, mesures), **Style** (goûts et images), **Rendus** (prompts et rendus IA), **Projet** (budget, courses, travaux et données).

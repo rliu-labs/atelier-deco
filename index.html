@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121415" media="(prefers-color-scheme: dark)">
-<title>Pièce</title>
+<title>Mon intérieur</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -36,9 +36,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 h1,h2,h3{font-family:'Inter Tight',Inter,sans-serif;line-height:1.12;margin:0;text-wrap:balance;letter-spacing:-.01em}
 h2{font-size:23px;margin:0 0 4px;letter-spacing:-.015em}h3{font-size:17px;margin:0 0 8px}
 header{background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);color:var(--ink);padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;gap:12px;align-items:center;position:sticky;top:0;z-index:5}
-header h1{font-size:21px;font-weight:700;letter-spacing:-.02em;flex:none;display:flex;align-items:center;gap:9px}
+header h1{font-size:20px;white-space:nowrap;font-weight:700;letter-spacing:-.02em;flex:none;display:flex;align-items:center;gap:9px}
 header h1 svg{width:30px;height:30px;flex:none}
-header select{margin-left:auto;max-width:58vw;font-weight:600;border-radius:12px}
+header select{margin-left:auto;max-width:48vw;font-weight:600;border-radius:12px}
 main{max-width:860px;margin:0 auto;padding:14px max(12px,env(safe-area-inset-left))}
 section[data-tab]{display:none;scroll-margin-top:72px}section.on{display:block}
 .subnav{display:flex;gap:8px;margin:2px 0 14px;flex-wrap:wrap}.subnav button{border-radius:999px;min-height:40px;padding:8px 16px;font-weight:500}.subnav button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
@@ -191,7 +191,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </style>
 </head>
 <body>
-<header><h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3f6b57"/><path d="M30 46H46V18H18V46H22M22 46V38" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Pièce</h1><select id="roomSel" aria-label="Pièce"></select></header>
+<header><h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3f6b57"/><path d="M30 46H46V18H18V46H22M22 46V38" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Mon intérieur</h1><select id="roomSel" aria-label="Pièce"></select></header>
 <main>
 <div class="card" id="bkBanner" role="status" hidden></div>
 <section data-tab="piece" class="on">
