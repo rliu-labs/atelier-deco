@@ -1326,7 +1326,7 @@ async function exportPDF(){const r=room(),IT=r.items.filter(i=>!i.test),G=legend
   T.push(`q ${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${M} ${(PH-M-40-ih).toFixed(2)} cm /Im1 Do Q`);
   const bar=100*10/s*mm;T.push(`0.12 0.16 0.18 RG 1.5 w ${M} ${M+4} m ${(M+bar).toFixed(2)} ${M+4} l S ${M} ${M} m ${M} ${M+8} l S ${(M+bar).toFixed(2)} ${M} m ${(M+bar).toFixed(2)} ${M+8} l S`);txt(M+bar+6,M+1,8,'1 m');
   let x=M+aW+24,y=PH-M-8;const cw=PW-M-x;G.lines.forEach(([h,a])=>{if(!a.length||y<M+20)return;txt(x,y,11,h,1);y-=14;a.forEach(t=>wrapTxt(t,cw-6,8.5).forEach(l=>{if(y<M+14)return;txt(x+6,y,8.5,l);y-=11}));y-=8});
-  txt(x,M,7,`Pièce · ${new Date().toLocaleDateString('fr-FR')}`);return buildPDF(PW,PH,T.join('\n'),jpg,c.width,c.height)}
+  txt(x,M,7,`Mon intérieur · ${new Date().toLocaleDateString('fr-FR')}`);return buildPDF(PW,PH,T.join('\n'),jpg,c.width,c.height)}
 let EXP=null;
 async function offerExport(kind){toast('Préparation du fichier…');let blob;try{blob=kind==='pdf'?await exportPDF():S.view==='apt'?await aptPNG():await exportPNG()}catch(e){return toast('L\'export a échoué.')}
   const r=S.view==='apt'&&kind!=='pdf'?{name:'appartement'}:room(),name=`plan-${r.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'piece'}.${kind==='pdf'?'pdf':'png'}`,url=URL.createObjectURL(blob);EXP={blob,name};
@@ -1399,7 +1399,7 @@ async function exportDossier(){const r=room(),P=S.profile,IT=r.items.filter(i=>!
   const sc=r.scens.find(x=>x.id===r.scen),C=sc&&scenCost(r,sc.items);
   if(C&&C.L.length){y-=10;h2(`Coût de l'agencement${r.scens.length>1?` « ${sc.name} »`:''}`);C.L.forEach(l=>{need(13);txt(M+8,y-9.5,9.5,l.n);rgt(PW-M,y-9.5,9.5,l.p==null?l.why:eur(l.p),0,l.p==null?MUT:null);y-=13});if(C.keep)para(`${C.keep} meuble(s) existant(s) gardé(s), sans coût.`,8.5,8,MUT)}
 
-  pages.forEach((p,i)=>{T=p;txt(M,M-16,7.5,`Pièce · ${G.title} · ${date}`,0,MUT);rgt(PW-M,M-16,7.5,`${i+1} / ${pages.length}`,0,MUT)});
+  pages.forEach((p,i)=>{T=p;txt(M,M-16,7.5,`Mon intérieur · ${G.title} · ${date}`,0,MUT);rgt(PW-M,M-16,7.5,`${i+1} / ${pages.length}`,0,MUT)});
   return pdfDoc(PW,PGH,pages.map(p=>p.join('\n')),imgs)}
 async function offerDossier(){toast('Préparation du dossier PDF…');let blob;try{blob=await exportDossier()}catch(e){console.error(e);return toast('Le dossier PDF n\'a pas pu être créé.')}
   const r=room(),name=`dossier-${slug(r.name)}.pdf`,url=URL.createObjectURL(blob);EXP={blob,name};
@@ -2084,7 +2084,7 @@ async function restoreBackup(){const B=BKIN;BKIN=null;if(!B)return;await pushHis
   toast(`Sauvegarde restaurée (${B.photos.length} photo${B.photos.length>1?'s':''})`,()=>{S=old;save();all()})}
 function extraClick3(b,d){
   if('bkfull' in d){offerBackup();return true}
-  if('bkshare' in d&&BKF){const f=new File([BKF.text],BKF.txt,{type:'text/plain'});navigator.share({files:[f],title:'Sauvegarde Pièce'}).then(()=>{bkDone();$('#modal').style.display='none';toast('Sauvegarde envoyée')}).catch(e=>{if(e&&e.name!=='AbortError')toast('Partage impossible : utilise « Télécharger ».')});return true}
+  if('bkshare' in d&&BKF){const f=new File([BKF.text],BKF.txt,{type:'text/plain'});navigator.share({files:[f],title:'Sauvegarde Mon intérieur'}).then(()=>{bkDone();$('#modal').style.display='none';toast('Sauvegarde envoyée')}).catch(e=>{if(e&&e.name!=='AbortError')toast('Partage impossible : utilise « Télécharger ».')});return true}
   if('bksave' in d&&BKF){try{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([BKF.text],{type:'application/json'}));a.href=u;a.download=BKF.json;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);bkDone();toast('Téléchargement lancé : pense à copier le fichier sur Drive ou un ordinateur.')}catch(e){toast('Téléchargement impossible ici.')}return true}
   if('bksnooze' in d){BK.snooze=Date.now()+2*864e5;kvSet('backup',BK);renderBKBanner();toast('Rappel dans 2 jours');return true}
   if('bkrestore' in d){restoreBackup();return true}
@@ -3495,7 +3495,7 @@ function tvText(){const t=tvState(),tasks=tvTasks(),{base,days}=tvSchedule(tasks
 function tvICS(){const tasks=tvTasks(),{base}=tvSchedule(tasks),d8=d=>isoDay(d).replace(/-/g,''),e=s=>String(s).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n'),now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
   const ev=tasks.map(x=>['BEGIN:VEVENT',`UID:${x.key.replace(/[^\w:-]/g,'')}@atelier-deco`,`DTSTAMP:${now}`,`DTSTART;VALUE=DATE:${d8(tvDate(base,Math.floor(x.start/2)))}`,`DTEND;VALUE=DATE:${d8(tvDate(base,Math.floor((x.end-1)/2)+1))}`,
     `SUMMARY:${e(`${x.r?x.r.name+' · ':''}${x.t} (${TV_TR[x.tr][0]}${x.who==='moi'?', moi':''})`)}`,`DESCRIPTION:${e(`${fmtJ(x.j)}${x.lag?`, puis séchage ${x.lag} j`:''}. ${x.d||''}`)}`,'END:VEVENT'].join('\r\n'));
-  return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Piece//Planning de travaux//FR','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n')}
+  return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mon interieur//Planning de travaux//FR','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n')}
 function tvSetLot(rid,k,v){const t=tvState();if(!obj(t.rooms[rid]))t.rooms[rid]={};if(!obj(t.rooms[rid].lots))t.rooms[rid].lots={};t.rooms[rid].lots[k]=v}
 document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!S||!el.closest('#travauxCard'))return;const t=tvState(),ov=k=>obj(t.ov[k])?t.ov[k]:(t.ov[k]={});
   if(el.matches('[data-tvstart]')){t.start=/^\d{4}-\d{2}-\d{2}$/.test(el.value)?el.value:''}
