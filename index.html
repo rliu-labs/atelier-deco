@@ -143,10 +143,10 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 .rgmini svg{display:block;width:100%;max-height:260px}.rgstep.done{opacity:.55}.rgchk input,.rgfix input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}.rgchk{display:flex;gap:6px;align-items:center}.rgfix{display:flex;gap:8px;align-items:center;justify-content:space-between}
 #reagCard details{border-top:1px solid var(--line);padding:10px 0}#reagCard summary{cursor:pointer;min-height:32px}
 .mv{list-style:none;padding:0;margin:8px 0}.mv li{padding:9px 0;border-bottom:1px solid var(--line)}.mv input{width:22px;height:22px;min-height:0;vertical-align:-5px;margin-right:8px;accent-color:var(--acc)}
-#arUI{position:fixed;inset:0;z-index:30;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
-#arUI .arTop,#arUI .arBot{pointer-events:auto;background:rgba(20,26,28,.78);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-size:17px}
-#arUI .arTop span{font-size:20px;font-weight:600}
-#arUI .arBot{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:calc(14px + env(safe-area-inset-bottom))}#arUI select{flex:1 1 100%;background:#fff;color:#111}
+#arUI,#arsUI{position:fixed;inset:0;z-index:30;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
+#arUI .arTop,#arUI .arBot,#arsUI .arTop,#arsUI .arBot{pointer-events:auto;background:rgba(20,26,28,.78);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-size:17px}
+#arUI .arTop span,#arsUI .arTop span{font-size:20px;font-weight:600}
+#arUI .arBot,#arsUI .arBot{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:calc(14px + env(safe-area-inset-bottom))}#arUI select{flex:1 1 100%;background:#fff;color:#111}
 #arfUI{position:fixed;inset:0;z-index:30;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
 #arfUI .arTop,#arfUI .arBot{pointer-events:auto;background:rgba(20,26,28,.78);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;font-size:16px}
 #arfUI .arTop strong{display:block;font-size:19px;margin-bottom:4px}
@@ -233,6 +233,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
   <div class="card" id="colorCard"></div>
   <div class="card" id="boardCard"></div>
   <div class="card" id="budgetCard"></div>
+  <div class="card" id="ambCard"></div>
   <div class="card" id="invCard"></div>
 </section>
 
@@ -279,6 +280,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </nav>
 <div id="toast" role="status"><span></span><button hidden>Annuler</button></div>
 <div id="arfUI" hidden><div class="arTop" aria-live="polite"><strong id="arfName"></strong><span id="arfTxt"></span></div><div class="arBot"><select id="arfSel" aria-label="Meuble à afficher"></select><button data-arfrot="15" aria-label="Tourner à gauche de 15°">⟲ 15°</button><button data-arfrot="-15" aria-label="Tourner à droite de 15°">15° ⟳</button><button data-arfrot="90" aria-label="Tourner de 90°">90°</button><button id="arfMove" data-arfmove>Déplacer</button><button class="w2" id="arfCol" data-arfcol>Couleur</button><button class="w2" id="arfPass" data-arfpass>Passage</button><button id="arfAdd" data-arfadd aria-label="Ajouter un autre meuble">＋ Autre</button><button id="arfDel" data-arfdel hidden>Retirer</button><button class="pri w2" data-arfend>Terminer</button></div></div>
+<div id="arsUI" hidden><div class="arTop"><span id="arsTxt"></span></div><div class="arBot"><button class="pri" id="arsNext" hidden></button><button id="arsUndo" hidden>Annuler le dernier point</button><button id="arsEnd">Quitter</button></div></div>
 <div id="arUI" hidden><div class="arTop"><span id="arTxt"></span></div><div class="arBot"><select id="arTarget" aria-label="Cote à remplir"></select><button class="pri" id="arUse" data-aruse hidden>Utiliser cette mesure</button><button data-arend>Terminer</button></div></div>
 <div id="pm" hidden role="dialog" aria-modal="true" aria-labelledby="pmTitle"><div class="pmTop"><div style="flex:1"><h2 id="pmTitle"></h2><p id="pmTxt" aria-live="polite"></p></div><button data-pmclose aria-label="Fermer la mesure sur photo">Fermer</button></div><div id="pmWrap"><canvas id="pmCv"></canvas><canvas id="pmLoupe" hidden></canvas><div class="pmZ"><button data-pmzoom="1.6" aria-label="Zoomer">＋</button><button data-pmzoom="0.625" aria-label="Dézoomer">－</button><button data-pmzoom="0" aria-label="Photo entière">⤢</button></div></div><div id="pmPanel"></div></div>
 <div id="pt" hidden role="dialog" aria-modal="true" aria-labelledby="ptTitle"><div class="pmTop"><div style="flex:1"><h2 id="ptTitle">Essayer une peinture sur la photo</h2><p id="ptTxt" aria-live="polite"></p></div><button data-ptclose aria-label="Fermer l'essai de peinture">Fermer</button></div><div id="ptWrap"><canvas id="ptCv"></canvas></div><div id="ptPanel"></div></div>
