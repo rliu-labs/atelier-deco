@@ -989,15 +989,15 @@ function renderAll(){const el=$('#allShopCard');if(!el||!S)return;const T=totals
   const grp=POSTES.map(([k,n])=>{const g=L.filter(l=>l.p===k);if(!g.length)return'';const s=g.reduce((a,l)=>a+l.u*l.q,0);
     return`<h3 style="margin:14px 0 6px">${n} <span class="small">· ${fmt(s)} €</span></h3>${g.map(l=>{const x=l.x,id=`${esc(l.r.id)}:${esc(x.id)}`;
       return`<div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)"><input type="checkbox" data-bgbuy="${id}" ${x.bought?'checked':''} aria-label="Acheté : ${esc(x.name||'Article')}" style="width:22px;min-height:22px;flex:none;margin-top:2px">
-      <div style="flex:1;min-width:0"><div style="${x.bought?'text-decoration:line-through;opacity:.6':''}">${esc(x.name||'Article')}${l.q>1?` × ${l.q}`:''}</div><div class="small">${esc(l.r.name)}${+x.w&&+x.d?` · ${fmt(+x.w)} × ${fmt(+x.d)}${+x.h?` × ${fmt(+x.h)}`:''} cm`:''}${x.auto?' · suit le plan':''}${/^https:\/\//.test(x.url||'')?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">lien</a>`:''}</div></div>
+      <div style="flex:1;min-width:0"><div style="${x.bought?'text-decoration:line-through;opacity:.6':''}">${esc(x.name||'Article')}${l.q>1?` × ${l.q}`:''}</div><div class="small">${esc(l.r.name)}${+x.w&&+x.d?` · ${fmt(+x.w)} × ${fmt(+x.d)}${+x.h?` × ${fmt(+x.h)}`:''} cm`:''}${x.store?` · ${esc(x.store)}`:''}${x.auto?' · suit le plan':''}${/^https:\/\//.test(x.url||'')?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">lien</a>`:''}</div></div>
       <div style="text-align:right;white-space:nowrap">${l.u?`${fmt(l.u*l.q)} €`:'<span class="small" style="color:var(--warn)">prix ?</span>'}${l.q>1&&l.u?`<div class="small">${fmt(l.u)} € l'unité</div>`:''}</div></div>`}).join('')}`}).join('');
   el.innerHTML=`<h2>Liste de courses complète</h2><p class="lead">Tous les articles de toutes les pièces, rangés par poste. Coche ce qui est acheté ; les détails se modifient dans la liste de la pièce, plus bas.</p>
   <div class="chips"><button class="chip ${LEFT?'':'on'}" data-bgleft="0">Tout (${T.L.length})</button><button class="chip ${LEFT?'on':''}" data-bgleft="1">Reste à acheter (${T.L.length-nb})</button></div>
   ${grp||`<p class="small">${LEFT&&T.L.length?'Tout est acheté.':'Liste vide pour l\'instant.'}</p>`}
   <div class="bar"><button data-bgcopy>Copier la liste</button><button data-bgcsv>Exporter (tableur)</button></div>`}
-function listText(){const T=totals();return['Liste de courses',...POSTES.flatMap(([k,n])=>{const g=T.L.filter(l=>l.p===k&&!l.x.bought);return g.length?['',`${n.toUpperCase()}`,...g.map(l=>`☐ ${l.x.name||'Article'}${l.q>1?` × ${l.q}`:''} (${l.r.name})${+l.x.w&&+l.x.d?` ${fmt(+l.x.w)}×${fmt(+l.x.d)}${+l.x.h?`×${fmt(+l.x.h)}`:''} cm`:''}${l.u?` : ${fmt(l.u*l.q)} €`:''}${/^https:\/\//.test(l.x.url||'')?` ${l.x.url}`:''}`)]:[]}),'',`Reste à acheter : ${fmt(T.t-T.b)} € (prévu ${fmt(T.t)} €, budget ${fmt(T.total||T.alloc)} €)`].join('\n')}
-function listCSV(){const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;return'﻿'+[['Poste','Pièce','Article','Largeur (cm)','Profondeur (cm)','Hauteur (cm)','Quantité','Prix unitaire (€)','Total (€)','Acheté','Lien'],
-  ...totals().L.map(l=>[PN[l.p],l.r.name,l.x.name,l.x.w,l.x.d,l.x.h,l.q,l.u||'',l.u?l.u*l.q:'',l.x.bought?'oui':'non',l.x.url||''])].map(r=>r.map(q).join(';')).join('\r\n')}
+function listText(){const T=totals();return['Liste de courses',...POSTES.flatMap(([k,n])=>{const g=T.L.filter(l=>l.p===k&&!l.x.bought);return g.length?['',`${n.toUpperCase()}`,...g.map(l=>`☐ ${l.x.name||'Article'}${l.q>1?` × ${l.q}`:''} (${l.r.name}${l.x.store?`, ${l.x.store}`:''})${+l.x.w&&+l.x.d?` ${fmt(+l.x.w)}×${fmt(+l.x.d)}${+l.x.h?`×${fmt(+l.x.h)}`:''} cm`:''}${l.u?` : ${fmt(l.u*l.q)} €`:''}${/^https:\/\//.test(l.x.url||'')?` ${l.x.url}`:''}`)]:[]}),'',`Reste à acheter : ${fmt(T.t-T.b)} € (prévu ${fmt(T.t)} €, budget ${fmt(T.total||T.alloc)} €)`].join('\n')}
+function listCSV(){const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;return'﻿'+[['Poste','Pièce','Article','Magasin','Largeur (cm)','Profondeur (cm)','Hauteur (cm)','Quantité','Prix unitaire (€)','Total (€)','Acheté','Lien'],
+  ...totals().L.map(l=>[PN[l.p],l.r.name,l.x.name,l.x.store||'',l.x.w,l.x.d,l.x.h,l.q,l.u||'',l.u?l.u*l.q:'',l.x.bought?'oui':'non',l.x.url||''])].map(r=>r.map(q).join(';')).join('\r\n')}
 
 /* Sélecteur de poste et repère « suit le plan » sur chaque ligne de la liste de la pièce. */
 function decorateShop(){const r=room();$$('#shopCard .item').forEach(it=>{const cb=it.querySelector('[data-b$=".bought"]');if(!cb)return;const id=cb.dataset.b.split('.')[1],x=(r.shop||[]).find(s=>s.id===id),g=it.querySelector('.row3');if(!x||!g||g.querySelector('[data-bgposte]'))return;
@@ -1068,7 +1068,7 @@ function refToInv(x){let v=S.inv.find(z=>z.ref===x.id);if(v)return v;
   v={id:uid(),ref:x.id,name:x.name,w:+x.w||'',d:+x.d||'',h:+x.h||'',finish:x.note||'',photo:null,status:'acheter',cat:CATS[x.cat]||'',price:+x.price||'',url:/^https:\/\//.test(x.url||'')?x.url:'',ouv:x.ouv||''};S.inv.push(v);return v}
 
 /* ---------- Branchements sur l'app ---------- */
-const _rs=renderShop;renderShop=function(){if(S&&syncAll())save();_rs.apply(this,arguments);decorateShop();renderBG()};
+const _rs=renderShop;renderShop=function(){if(S&&syncAll())save();_rs.apply(this,arguments);decorateShop();renderBG();decorateProducts()};
 const _ri=renderInv;renderInv=function(){_ri.apply(this,arguments);const c=$('#invCard');if(c&&!c.querySelector('[data-refopen]')){const b=document.createElement('button');b.dataset.refopen='';b.textContent='Meubles du commerce (cotes réelles)';b.style.marginLeft='8px';c.appendChild(b)}};
 const _rit=renderItems;renderItems=function(){_rit.apply(this,arguments);const bar=$('#itemCard [data-detopen]');if(bar&&!$('#itemCard [data-refopen]')){const b=document.createElement('button');b.dataset.refopen='';b.textContent='Meubles du commerce';bar.parentNode.appendChild(b)}};
 const _cs=cleanState;cleanState=function(raw){const o=_cs.apply(this,arguments);if(!o)return o;
@@ -1102,7 +1102,112 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   if('bgcopy' in d){toast(await copy(listText())?'Liste copiée':'Copie impossible sur ce navigateur');return}
   if('bgcsv' in d){const u=URL.createObjectURL(new Blob([listCSV()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='liste-de-courses.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return}});
 
-setTimeout(()=>Object.assign(window.__deco||(window.__deco={}),{budget:totals,syncShop:syncAll,guessPoste,refs,listText,listCSV,REF}));// après la création de __deco, plus bas
+/* ---------- Produits réels : magasin, vérification d'encombrement et impact sur le budget ----------
+   Tout se calcule dans le téléphone. L'import d'un lien n'appelle aucun site : l'app lit l'adresse
+   (magasin, nom, cotes parfois présentes dans l'adresse) et, si tu colles le texte ou le code de la
+   fiche produit, y repère prix, cotes et marque. Rien n'est envoyé nulle part. */
+const STORES={ikea:'IKEA','leroymerlin':'Leroy Merlin',castorama:'Castorama',conforama:'Conforama',but:'BUT',maisonsdumonde:'Maisons du Monde',alinea:'Alinéa',fly:'Fly',habitat:'Habitat',darty:'Darty',bricodepot:'Brico Dépôt','brico-depot':'Brico Dépôt',manomano:'ManoMano',amazon:'Amazon',cdiscount:'Cdiscount',lapeyre:'Lapeyre',gifi:'Gifi',action:'Action',decathlon:'Decathlon',laredoute:'La Redoute',westwing:'Westwing',leboncoin:'Leboncoin',vinted:'Vinted',ebay:'eBay',electrodepot:'Electro Dépôt',boulanger:'Boulanger'};
+function storeOf(url){try{const u=new URL(url);if(u.protocol!=='https:')return'';const p=u.hostname.replace(/^www\./,'').split('.'),dom=(p.length>2&&p.at(-2).length<=3?p.at(-3):p.at(-2))||'';return STORES[dom]||(dom?dom[0].toUpperCase()+dom.slice(1):'')}catch(e){return''}}
+function nameFromUrl(url){try{const segs=new URL(url).pathname.split('/').map(s=>{try{return decodeURIComponent(s)}catch(e){return s}}).filter(s=>/[a-zA-Z]{3}/.test(s)&&!/^(fr|fr-fr|p|produit|produits|product|products|dp|catalogue|article|fiche)$/i.test(s));
+  let s=(segs.sort((a,b)=>b.replace(/\d/g,'').length-a.replace(/\d/g,'').length)[0]||'').replace(/\.[a-z]{2,5}$/i,'').replace(/[-_+]+/g,' ').replace(/\s+(?:[a-z]{0,2})?\d{5,}.*$/i,'').replace(/\s+\d{6,}\b/g,'').trim();
+  return s?s[0].toUpperCase()+s.slice(1):''}catch(e){return''}}
+const toCm=(v,u)=>{v=parseFloat(String(v).replace(',','.'));if(!Number.isFinite(v))return'';u=(u||'cm').toLowerCase();const c=u==='mm'?v/10:u==='m'?v*100:v;return c>0&&c<1000?Math.round(c*10)/10:''};
+function dimsFrom(t){const o={},tx=String(t||'').replace(/\s+/g,' '),G=(re)=>{const m=tx.match(re);return m?toCm(m[1],m[2]):''};
+  const N='(\\d+(?:[.,]\\d+)?)',U='\\s*(mm|cm|m)?\\b';
+  o.w=G(new RegExp(`largeur[^\\d]{0,24}${N}${U}`,'i'));o.d=G(new RegExp(`profondeur[^\\d]{0,24}${N}${U}`,'i'));o.h=G(new RegExp(`hauteur[^\\d]{0,24}${N}${U}`,'i'));
+  const len=G(new RegExp(`longueur[^\\d]{0,24}${N}${U}`,'i'));if(!o.w&&len)o.w=len;else if(o.w&&!o.d&&len)o.d=len;
+  if(!o.w||!o.d){const m=tx.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*[x×]\s*(\d+(?:[.,]\d+)?))?\s*(mm|cm|m)\b/i);
+    if(m){const a=[m[1],m[2],m[3]].filter(Boolean).map(v=>toCm(v,m[4]));if(!o.w)o.w=a[0];if(!o.d)o.d=a[1];if(!o.h&&a[2])o.h=a[2]}}
+  return o}
+function priceFrom(t){const tx=String(t||''),m=tx.match(/(\d[\d\s\u00a0.]{0,8}(?:[,.]\d{1,2})?)\s*(?:€|eur\b)/i)||tx.match(/€\s*(\d[\d\s\u00a0.]{0,8}(?:[,.]\d{1,2})?)/i);if(!m)return'';
+  const n=parseFloat(m[1].replace(/[\s\u00a0]/g,'').replace(/\.(?=\d{3}\b)/g,'').replace(',','.'));return Number.isFinite(n)&&n>0&&n<1e6?Math.round(n*100)/100:''}
+function ldProducts(t){const out=[],re=/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi;let m;
+  const walk=v=>{if(Array.isArray(v))return v.forEach(walk);if(!v||typeof v!=='object')return;if(/product/i.test([].concat(v['@type']||'').join(' ')))out.push(v);if(v['@graph'])walk(v['@graph'])};
+  while((m=re.exec(t||''))&&out.length<5){try{walk(JSON.parse(m[1]))}catch(e){}}return out}
+function meta(t,k){const m=String(t||'').match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']*)["']`,'i'))||String(t||'').match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${k}["']`,'i'));return m?m[1].replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'"):''}
+/* Lit une adresse et, facultativement, le texte ou le code collé de la fiche produit. */
+function parseProduct(url,text){url=String(url||'').trim();const t=String(text||''),found=[],P={url:'',store:'',name:'',price:'',w:'',d:'',h:''};
+  if(url){if(!/^https:\/\/[^\s]+$/i.test(url))return{err:'Le lien doit commencer par https://'};P.url=url.slice(0,500);P.store=storeOf(url);P.name=nameFromUrl(url);
+    const du=dimsFrom(decodeURIComponent((()=>{try{return new URL(url).pathname.replace(/[-_]/g,' ')}catch(e){return''}})()).replace(/(\d)\s*x\s*(\d)/gi,'$1 x $2')+' cm');
+    ['w','d','h'].forEach(k=>{if(du[k])P[k]=du[k]})}
+  const ld=ldProducts(t)[0];
+  if(ld){if(ld.name)P.name=String(ld.name).slice(0,120);const b=ld.brand&&(ld.brand.name||ld.brand);if(b&&typeof b==='string'&&!P.store)P.store=b.slice(0,60);
+    const of=[].concat(ld.offers||[])[0]||{},pr=+(of.price??of.lowPrice);if(pr>0&&pr<1e6)P.price=Math.round(pr*100)/100;
+    const q=k=>{const v=ld[k];if(v==null)return'';const x=typeof v==='object'?v.value:v,u=typeof v==='object'?(/mm|MMT/i.test(v.unitCode||v.unitText||'')?'mm':/\bm\b|MTR/i.test(v.unitCode||v.unitText||'')?'m':'cm'):'cm';return toCm(x,u)};
+    const w=q('width'),d=q('depth'),h=q('height');if(w)P.w=w;if(d)P.d=d;if(h)P.h=h}
+  if(t){const og=meta(t,'og:title');if(!ld&&og)P.name=og.slice(0,120);
+    if(!P.price){const mp=meta(t,'product:price:amount')||meta(t,'og:price:amount');const n=parseFloat(String(mp).replace(',','.'));P.price=n>0?Math.round(n*100)/100:priceFrom(t.replace(/<[^>]+>/g,' '))}
+    const plain=t.replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&times;/g,'×'),dt=dimsFrom(plain);
+    ['w','d','h'].forEach(k=>{if(!P[k]&&dt[k])P[k]=dt[k]});
+    if(!P.name&&!/[<>{]/.test(t.trim().split('\n')[0]))P.name=t.trim().split('\n')[0].slice(0,120)}
+  if(P.name)found.push('nom');if(P.store)found.push('magasin');if(P.price)found.push('prix');if(P.w&&P.d)found.push('cotes');
+  if(!P.name&&!P.url&&!t.trim())return{err:'Colle un lien ou le texte de la fiche produit.'};
+  return{p:P,found}}
+
+/* ---------- Vérifications d'une ligne ---------- */
+const eur=n=>`${fmt(Math.round(n*100)/100)} €`;
+function roomFor(r,x){const own=o=>o.shop===x.id||(x.inv&&o.inv===x.inv);return{...r,items:r.items.filter(o=>!o.test&&!own(o))}}
+/* Rentre-t-il seul ? Puis, article après article, avec tous les autres achats non cochés posés dans la pièce. */
+function shopFits(r){const out=new Map(),list=(r.shop||[]).filter(x=>+x.w>0&&+x.d>0);
+  const own=o=>list.some(x=>!x.bought&&(o.shop===x.id||(x.inv&&o.inv===x.inv)));
+  let cur=r.items.filter(o=>!o.test&&!own(o));
+  list.forEach(x=>{let alone;try{alone=fitTest(roomFor(r,x),x)}catch(e){alone=null}
+    const res={alone,all:null};
+    if(!x.bought){const rr={...r,items:cur};let ok=0,tight=0,fail=0;
+      for(let k=0;k<Math.min(10,Math.max(1,+x.qty||1));k++){const pr={id:'fit-'+x.id+k,name:x.name||'Article',w:+x.w,d:+x.d,h:+x.h||0,x:0,y:0,rot:0};let C;try{C=candidates(rr,pr,cur)}catch(e){C=null}
+        const b=C&&C.all.slice().sort((a,c)=>a.score-c.score).find(c=>!c.e);
+        if(!b){fail++;continue}b.wn?tight++:ok++;cur=[...cur,{...pr,x:b.x,y:b.y,rot:b.rot}]}
+      res.all={ok,tight,fail,n:ok+tight+fail}}
+    out.set(x.id,res)});
+  return out}
+function budgetImpact(r,x){const T=totals(),cost=(+x.price||0)*Math.max(1,+x.qty||1),Bt=T.total||T.alloc,po=posteOf(x),cap=+B().postes[po]||0,po_t=T.by[po].t;
+  return{cost,T,Bt,po,cap,po_t,after:T.t,pct:Bt&&cost?Math.round(cost/Bt*100):0}}
+function checkHTML(r,x,F){const rows=[];
+  if(!(+x.w>0&&+x.d>0))rows.push(`<div class="msg w">Dimensions manquantes : saisis largeur et profondeur pour vérifier qu'il rentre.</div>`);
+  else if(F&&F.alone){const a=F.alone,v=a.verdict,cl=v.c==='k'?'k':v.c==='w'?'w':'e';
+    rows.push(`<div class="msg ${cl}"><strong>${v.c==='k'?'Rentre':v.c==='w'?'Rentre, avec des compromis':'Ne rentre pas sans gêner'}</strong> dans « ${esc(r.name)} » : ${esc(v.s)}</div>`);
+    a.msgs.forEach(m=>rows.push(`<div class="msg ${m.ok?'k':'e'}">${esc(m.t)}</div>`));
+    const al=F.all;if(al&&al.n&&al.fail&&v.c!=='e')rows.push(`<div class="msg e">Avec les autres achats de la liste posés dans la pièce, ${al.fail>1||al.n>1?`${al.fail} exemplaire${al.fail>1?'s':''} sur ${al.n} ne trouve${al.fail>1?'nt':''}`:'il ne trouve'} plus de place.</div>`);
+    else if(al&&al.n&&al.tight&&v.c==='k')rows.push(`<div class="msg w">Avec les autres achats de la liste, la place devient juste (passage étroit).</div>`)}
+  const I=budgetImpact(r,x);
+  if(!(+x.price>0))rows.push(`<div class="msg w">Prix manquant : l'impact sur le budget n'est pas compté.</div>`);
+  else{const left=I.Bt-I.after,over=I.Bt&&left<0,pover=I.cap&&I.po_t>I.cap;
+    rows.push(`<div class="msg ${over||pover?'e':'k'}"><strong>${eur(I.cost)}</strong>${+x.qty>1?` (${+x.qty} × ${eur(+x.price)})`:''}${I.pct?` : ${I.pct} % du budget`:''}.${I.Bt?` Total prévu ${eur(I.after)} sur ${eur(I.Bt)} : ${over?`dépasse de ${eur(-left)}`:`reste ${eur(left)}`}.`:' Pas de budget total renseigné (onglet Style ou Projet).'}${I.cap?` Poste ${esc(PN[I.po])} : ${eur(I.po_t)} sur ${eur(I.cap)}${pover?` (dépasse de ${eur(I.po_t-I.cap)})`:''}.`:''}</div>`)}
+  return rows.join('')}
+function summaryHTML(r,fits){const L=(r.shop||[]).filter(x=>!x.bought);if(!L.length)return'';let ok=0,tight=0,no=0,nod=0,nop=0;
+  L.forEach(x=>{if(!(+x.w>0&&+x.d>0)){nod++;return}const F=fits.get(x.id),c=F&&F.alone?F.alone.verdict.c:'k',al=F&&F.all;(c==='e'||(al&&al.fail))?no++:(c==='w'||(al&&al.tight))?tight++:ok++;});
+  L.forEach(x=>{if(!(+x.price>0))nop++});
+  const bad=no>0;return`<div class="msg ${bad?'e':tight||nod||nop?'w':'k'}" style="margin:10px 0 0"><strong>Vérification de la liste</strong> : ${ok} rentre${ok>1?'nt':''} sans souci${tight?`, ${tight} avec des compromis`:''}${no?`, ${no} ne rentre${no>1?'nt':''} pas`:''}${nod?`, ${nod} sans dimensions`:''}${nop?`, ${nop} sans prix`:''}.</div>`}
+
+/* ---------- Affichage sur la liste de la pièce ---------- */
+const LI={url:'',txt:'',msg:'',sc:0};
+function decorateProducts(){const card=$('#shopCard');if(!card||!S)return;const r=room();let fits;try{fits=shopFits(r)}catch(e){fits=new Map()}
+  $$('#shopCard .item').forEach(it=>{const cb=it.querySelector('[data-b$=".bought"]');if(!cb)return;const id=cb.dataset.b.split('.')[1],x=(r.shop||[]).find(s=>s.id===id),g=it.querySelector('.row3');if(!x||!g)return;
+    if(!g.querySelector('[data-b$=".store"]')){const lb=document.createElement('label');lb.className='f';lb.innerHTML=`Magasin<input data-b="shop.${esc(id)}.store" value="${esc(x.store||'')}" placeholder="ex. IKEA" maxlength="60">`;g.appendChild(lb);
+      const pl=[...g.querySelectorAll('label.f')].find(l=>/Prix cible/.test(l.textContent));if(pl)pl.firstChild.textContent='Prix unitaire (€)'}
+    let c=it.querySelector('.prodcheck');if(!c){c=document.createElement('div');c.className='prodcheck';c.dataset.pid=id;it.insertBefore(c,it.querySelector('.bar'))}
+    c.innerHTML=checkHTML(r,x,fits.get(id))});
+  const sum=card.querySelector('#shopSum')||(()=>{const d=document.createElement('div');d.id='shopSum';const t=card.querySelector('#shopTot');t&&t.after(d);return d})();sum.innerHTML=summaryHTML(r,fits);
+  if(!card.querySelector('#linkImp')){const bar=card.querySelector('[data-addshop]');if(bar){const d=document.createElement('div');d.id='linkImp';d.className='item';
+    d.innerHTML=`<h3 style="margin:0 0 4px">Ajouter un produit réel</h3><p class="small" style="margin:0 0 8px">Colle le lien de la fiche produit. L'app en tire le magasin et le nom, sans aller sur le site. Pour récupérer aussi prix et dimensions, colle en plus le texte de la fiche (copier-coller de la page) : tout est lu dans ton téléphone.</p>
+    <label class="f">Lien du produit<input id="liUrl" type="url" inputmode="url" placeholder="https://www.ikea.com/fr/fr/p/…" value="${esc(LI.url)}"></label>
+    <label class="f">Texte ou code de la fiche (facultatif)<textarea id="liTxt" placeholder="Colle ici le texte copié depuis la page produit : prix, largeur, profondeur, hauteur…">${esc(LI.txt)}</textarea></label>
+    <div class="bar" style="margin:0"><button class="pri" data-liadd>Ajouter à la liste</button><button class="ghost" data-liclear>Vider</button></div><div id="liMsg" aria-live="polite">${LI.msg}</div>`;bar.parentNode.before(d)}}}
+let ckT=null;const refreshChecks=()=>{clearTimeout(ckT);ckT=setTimeout(()=>{const card=$('#shopCard');if(!card||!S||document.activeElement&&document.activeElement.id==='liTxt')return;const r=room();let fits;try{fits=shopFits(r)}catch(e){fits=new Map()}
+  $$('#shopCard .prodcheck').forEach(c=>{const x=(r.shop||[]).find(s=>s.id===c.dataset.pid);if(x)c.innerHTML=checkHTML(r,x,fits.get(x.id))});const s=$('#shopSum');if(s)s.innerHTML=summaryHTML(r,fits)},300)};
+document.addEventListener('input',e=>{const el=e.target;if(!S||!el)return;
+  if(el.id==='liUrl')LI.url=el.value;if(el.id==='liTxt')LI.txt=el.value;
+  if(el.dataset&&el.dataset.b&&/^shop\./.test(el.dataset.b)&&/\.(w|d|h|price|qty)$/.test(el.dataset.b))refreshChecks()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(!b||!S)return;const d=b.dataset;
+  if('liclear' in d){LI.url='';LI.txt='';LI.msg='';const u=$('#liUrl'),t=$('#liTxt'),m=$('#liMsg');if(u)u.value='';if(t)t.value='';if(m)m.innerHTML='';return}
+  if('liadd' in d){const R=parseProduct($('#liUrl').value,$('#liTxt').value),m=$('#liMsg');
+    if(R.err){LI.msg=`<div class="msg e">${esc(R.err)}</div>`;m.innerHTML=LI.msg;return}
+    const r=room(),P=R.p,line={id:uid(),name:P.name||'Article',w:P.w,d:P.d,h:P.h,price:P.price,qty:1,url:P.url,store:P.store,bought:false};r.shop=r.shop||[];r.shop.push(line);
+    const miss=[!P.price&&'le prix',!(P.w&&P.d)&&'les dimensions'].filter(Boolean);
+    Object.assign(LI,{url:'',txt:'',msg:`<div class="msg ${miss.length?'w':'k'}">Ajouté : ${esc(line.name)}${P.store?` (${esc(P.store)})`:''}. ${miss.length?`À compléter sur la ligne : ${miss.join(' et ')}.`:'Prix et dimensions repérés : vérifie-les sur la fiche.'}</div>`});
+    save();renderShop();const mm=$('#liMsg');if(mm)mm.innerHTML=LI.msg;LI.msg='';return}},true);
+
+setTimeout(()=>Object.assign(window.__deco||(window.__deco={}),{budget:totals,syncShop:syncAll,guessPoste,refs,listText,listCSV,REF,parseProduct,shopFits,budgetImpact}));// après la création de __deco, plus bas
 })();
 
 /* ---------- Palette depuis une photo ---------- */
@@ -1389,7 +1494,7 @@ async function exportDossier(){const r=room(),P=S.profile,IT=r.items.filter(i=>!
   np();h1('Liste de courses et budget');const list=r.shop||[],{t,b}=shopTot(r),B=+P.budget||0;
   if(!list.length)para('Liste vide pour l\'instant (onglet Projet).',10,0,MUT);
   else{const cx=[M,M+225,M+320,M+352,M+418,CW+M],hd=()=>{need(36);T.push(`0.94 0.92 0.88 rg ${M} ${(y-18).toFixed(1)} ${CW} 18 re f`);[['Article',0],['Dimensions (cm)',1]].forEach(([h,i])=>txt(cx[i]+4,y-12.5,8.5,h,1));rgt(cx[3]-4,y-12.5,8.5,'Qté',1);rgt(cx[4]-4,y-12.5,8.5,'Prix',1);rgt(cx[5]-46,y-12.5,8.5,'Total',1);rgt(cx[5]-4,y-12.5,8.5,'Acheté',1);y-=22};hd();
-    list.forEach(x=>{const nm=wrapW(x.name||'Article',cx[1]-cx[0]-8,9.5),dom=/^https:\/\//.test(x.url||'')?(()=>{try{return new URL(x.url).hostname.replace(/^www\./,'')}catch(e){return''}})():'',rh=nm.length*12.5+(dom?10:0)+6;if(y-rh<M+24){np();hd()}
+    list.forEach(x=>{const nm=wrapW(x.name||'Article',cx[1]-cx[0]-8,9.5),dom0=/^https:\/\//.test(x.url||'')?(()=>{try{return new URL(x.url).hostname.replace(/^www\./,'')}catch(e){return''}})():'',dom=[x.store,dom0].filter(Boolean).join(' · '),rh=nm.length*12.5+(dom?10:0)+6;if(y-rh<M+24){np();hd()}
       nm.forEach((l,i)=>txt(cx[0]+4,y-10-i*12.5,9.5,l,0));if(dom)txt(cx[0]+4,y-10-nm.length*12.5+1,7.5,dom,0,MUT);
       const dims=+x.w&&+x.d?`${fmt(x.w)} × ${fmt(x.d)}${+x.h?` × ${fmt(x.h)}`:''}`:'–',q=+x.qty||1,p=+x.price||0;txt(cx[1]+4,y-10,9.5,dims);rgt(cx[3]-4,y-10,9.5,String(q));rgt(cx[4]-4,y-10,9.5,p?eur(p):'–');rgt(cx[5]-46,y-10,9.5,p?eur(p*q):'–',1);rgt(cx[5]-4,y-10,9.5,x.bought?'oui':'',0,'0.180 0.490 0.322');
       y-=rh;T.push(`0.88 0.86 0.81 RG 0.4 w ${M} ${y.toFixed(1)} m ${PW-M} ${y.toFixed(1)} l S`);y-=2});
