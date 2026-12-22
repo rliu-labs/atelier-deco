@@ -7,6 +7,9 @@ Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite,
 ## Interface
 Style épuré clair (fond blanc cassé, accent vert sauge, titres Inter Tight), mode sombre automatique selon le téléphone. Quatre onglets en bas : **Plan** (pièce, 3D, appartement, mesures), **Style** (goûts et images), **Rendus** (prompts et rendus IA), **Projet** (budget, courses, travaux et données).
 
+## Langue
+L'app est en français par défaut et disponible en anglais : choix **FR** / **EN** en haut de l'écran, mémorisé sur l'appareil seulement, sans service externe. `i18n.js` gère la traduction, `lang-en.js` contient les textes anglais (la clé est le texte français). Pour ajouter un texte à l'app : l'écrire en français dans `$t('…')` ou `$h`…``, puis ajouter sa ligne dans `lang-en.js` ; `node tests/langues.mjs` signale les oublis.
+
 ## Ce qu'elle fait
 - **Pièce** : saisie guidée des murs au mètre ruban (rectangle en un geste ou mur par mur avec angles), contrôle de fermeture du contour et contrôle d'équerre par la diagonale, portes / fenêtres / porte-fenêtres / radiateurs / prises cotés depuis un coin, plan 2D coté avec meubles déplaçables au doigt, vue 3D (three.js) orientable.
 - **Plan de l'appartement** (vue « Appartement ») : les pièces sont reliées par leurs portes communes ; la pièce voisine se cale toute seule de l'autre côté de la cloison (épaisseur réglable), le plan suit les cotes modifiées, on fait glisser ou tourner un groupe de pièces, contrôle des portes qui ne tombent pas face à face et des pièces qui se chevauchent, export en image avec la liste des pièces. Le prompt Gemini indique avec quelles pièces la pièce communique.
@@ -64,11 +67,12 @@ Style épuré clair (fond blanc cassé, accent vert sauge, titres Inter Tight), 
 - **Sauvegarde hors du téléphone** : un fichier complet (profil, pièces, meubles **et photos**) envoyé par le menu de partage Android vers Google Drive, un autre cloud ou un e-mail, ou téléchargé. Rappel réglable (3 jours à 1 mois, ou jamais) qui n'apparaît que s'il y a eu des changements. À l'import, chaque photo est vérifiée (type, taille, signature d'image réelle) et l'état actuel part d'abord dans l'historique. Aucun serveur, aucune connexion Google dans l'app : la CSP est inchangée.
 
 ## Fichiers
-`index.html` (page et styles), `app.js` (toute la logique), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Inter Tight copiés localement : l'app ne charge rien depuis un autre site).
+`index.html` (page et styles), `app.js` (toute la logique), `i18n.js` et `lang-en.js` (langues), `manifest.webmanifest`, `sw.js` (cache hors ligne), `icon.svg`, `icon-192.png`, `icon-512.png`, et `vendor/` (three.js et polices Inter / Inter Tight copiés localement : l'app ne charge rien depuis un autre site).
 
 ## Tests
 Depuis la racine du dépôt, avec Playwright et Chromium installés :
 - tout lancer d'un coup : `for t in tests/*.mjs; do node "$t" /tmp/captures || break; done` (s'arrête au premier test en échec).
+- `node tests/langues.mjs [dossier]` : chaque texte existe en français et en anglais, français par défaut, choix mémorisé, projet intact après la bascule, aucun service externe.
 - `node tests/annuler-glisser.mjs` : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
 - `node tests/ambiances.mjs` : création et modification d'ambiances, coût (peinture, sol, extra), comparaison côte à côte, application et annulation, nettoyage des données, conservation après rechargement.
 - `node tests/peinture.mjs` : surfaces nettes, litres, combinaison de pots, plafond, couleurs, ajout aux courses, conservation après rechargement.
