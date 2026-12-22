@@ -499,7 +499,7 @@ function renderWalls(){const r=room();
   $('#wallCard').innerHTML=`<h3>1. Les murs, au mètre ruban</h3><p class="lead">Mesure chaque mur au ras du sol, de coin à coin, au centimètre. Tourne dans la pièce en partant du coin 1 : le mur A va du coin 1 au coin 2, et ainsi de suite.</p>
   <p class="small" style="margin:0 0 4px">Pièce rectangulaire ? Remplis tout d'un coup :</p><div class="row3" style="margin:0 0 12px;align-items:end"><label class="f" style="margin:0">Longueur<input type="number" inputmode="decimal" id="rl" placeholder="380"></label><label class="f" style="margin:0">Largeur<input type="number" inputmode="decimal" id="rw" placeholder="320"></label><button data-rect>Appliquer</button></div>
   <div class="scroll"><table><thead><tr><th style="width:28px"></th><th style="width:26%">Longueur (cm)</th><th style="width:36%">Puis tourner à</th><th>Repère</th></tr></thead><tbody>${r.walls.map((w,i)=>`<tr><td class="wl">${L(i)}</td><td><input type="number" inputmode="decimal" data-b="room.walls.${i}.len" value="${esc(w.len)}"></td><td><select data-b="room.walls.${i}.turn" data-n>${[[90,'droite 90°'],[-90,'gauche 90°'],[45,'droite 45°'],[-45,'gauche 45°'],[135,'droite 135°'],[-135,'gauche 135°'],[0,'tout droit']].map(([v,t])=>`<option value="${v}"${+w.turn===v?' selected':''}>${t}</option>`).join('')}</select></td><td><input data-b="room.walls.${i}.label" value="${esc(w.label)}" placeholder="ex. mur fenêtre"></td></tr>`).join('')}</tbody></table></div>
-  <div class="bar"><button data-ar class="pri">Mesurer en réalité augmentée</button><button data-pmopen>Mesurer sur une photo</button></div><p class="note">La RA du S24 donne une mesure à quelques centimètres près. Sur une photo, il faut une porte ou une feuille A4 comme repère : l'app propose les cotes, tu les confirmes au mètre ruban.</p>
+  <div class="bar"><button data-arscan class="pri">Scanner la pièce avec la caméra</button><button data-ar>Mesurer un mur en RA</button><button data-pmopen>Mesurer sur une photo</button></div><p class="note">« Scanner la pièce » : tu touches chaque coin au sol en faisant le tour, l'app dessine les murs, la hauteur et les portes. La RA du S24 donne une mesure à quelques centimètres près. Sur une photo, il faut une porte ou une feuille A4 comme repère : l'app propose les cotes, tu les confirmes au mètre ruban.</p>
   <div class="bar"><button data-addwall>Ajouter un mur</button><button data-delwall class="danger"${r.walls.length<=3?' disabled':''}>Retirer le dernier mur</button></div>
   <label class="f" style="margin-top:12px">Contrôle d'équerre (pièce à 4 murs) : diagonale mesurée du coin 1 au coin 3, en cm<input type="number" inputmode="decimal" data-b="room.diag" value="${esc(r.diag||'')}" placeholder="facultatif"></label>`}
 function renderOps(){const r=room();
@@ -1224,6 +1224,78 @@ function arUse(){if(!AR||AR.pts.length<2)return;const v=Math.round(AR.dist),t=$(
   if(t[0]==='w'){const i=+t.slice(1);r.walls[i].len=v;lab=`Mur ${L(i)}`}else if(t==='h'){r.height=v;lab='Hauteur'}else if(t==='d'){r.diag=v;lab='Diagonale'}else{$('#arTxt').textContent=`${fmt(v)} cm`;return}
   save();$('#arTxt').textContent=`${lab} = ${fmt(v)} cm enregistré. Mesure la cote suivante.`;const sel=$('#arTarget');if(sel.selectedIndex<sel.options.length-1)sel.selectedIndex++}
 $('#arUI').querySelectorAll('.arTop,.arBot').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
+/* ---------- Scanner la pièce en RA, coin par coin (WebXR / ARCore) ----------
+   On fait le tour de la pièce en touchant chaque coin au sol (au pied du mur), puis on repasse sur le
+   premier coin : l'écart mesure la dérive de la RA et il est réparti sur tout le contour. Ensuite la
+   hauteur (un point au sol, un au plafond) et, si on veut, la largeur de chaque porte. Le contour
+   passe par l'aperçu « Scan importé » : on le vérifie, puis il remplace les murs ou crée une pièce.
+   Tout est calculé dans le téléphone, aucune image n'est enregistrée ni envoyée. */
+const ARS_TOL=20,ARS_SNAP=3.5;// cm : points confondus ; ° : écart toléré pour redresser un rectangle
+function arScanPlan(P,o){o=o||{};let q=[];(P||[]).forEach(p=>{const c=[p[0]*100,p[1]*100];if(!q.length||Math.hypot(c[0]-q.at(-1)[0],c[1]-q.at(-1)[1])>=ARS_TOL)q.push(c)});
+  if(q.length>1&&Math.hypot(q[0][0]-q.at(-1)[0],q[0][1]-q.at(-1)[1])<ARS_TOL)q.pop();
+  if(q.length<3)throw new Error('murs');
+  let drift=null;
+  if(o.close){const e=[o.close[0]*100-q[0][0],o.close[1]*100-q[0][1]];drift=Math.hypot(e[0],e[1]);
+    const cum=[0];for(let i=1;i<q.length;i++)cum.push(cum[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));const tot=cum.at(-1)+Math.hypot(q[0][0]-q.at(-1)[0],q[0][1]-q.at(-1)[1])||1;
+    q=q.map((p,i)=>[p[0]-e[0]*cum[i]/tot,p[1]-e[1]*cum[i]/tot])}
+  const tn=turnsOf(q),info=[];let snapped=false;
+  if(q.length===4&&tn.every(t=>Math.abs(Math.abs(t)-90)<=ARS_SNAP)){
+    const l=q.map((p,i)=>Math.hypot(q[(i+1)%4][0]-p[0],q[(i+1)%4][1]-p[1]));
+    if(Math.abs(l[0]-l[2])<=8&&Math.abs(l[1]-l[3])<=8){const a=(l[0]+l[2])/2,b=(l[1]+l[3])/2,d=[q[1][0]-q[0][0],q[1][1]-q[0][1]],n=Math.hypot(d[0],d[1])||1,u=[d[0]/n,d[1]/n],sg=area(q)>=0?1:-1,v=[-u[1]*sg,u[0]*sg];
+      q=[q[0],[q[0][0]+u[0]*a,q[0][1]+u[1]*a],[q[0][0]+u[0]*a+v[0]*b,q[0][1]+u[1]*a+v[1]*b],[q[0][0]+v[0]*b,q[0][1]+v[1]*b]];snapped=true}}
+  if(snapped)info.push(`Angles à ${tn.map(t=>Math.round(Math.abs(t)*10)/10).join(', ')}° mesurés : redressés à 90° (pièce rectangulaire, côtés opposés moyennés).`);
+  else info.push(`Angles mesurés : ${tn.map(t=>Math.round(Math.abs(t))).join(', ')}°. Un angle qui n'est pas à 90° est gardé tel quel : vérifie-le avec une équerre si la pièce te semble droite.`);
+  let H=250,ceil=false;if(o.floorY!=null&&o.ceilY!=null&&o.ceilY-o.floorY>1.5&&o.ceilY-o.floorY<6){H=Math.round((o.ceilY-o.floorY)*100);ceil=true}
+  const ops=(o.doors||[]).filter(d=>d&&d.a&&d.b).map(d=>{const a=[d.a[0]*100,d.a[1]*100],b=[d.b[0]*100,d.b[1]*100];return{type:'porte',c:[(a[0]+b[0])/2,(a[1]+b[1])/2],w:Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])),h:204,sill:0}}).filter(d=>d.w>=50&&d.w<=300);
+  const grade=drift==null?'moyenne':drift>10?'faible':'bonne',u=Math.round((3+(drift==null?10:drift)/3)*10)/10;
+  info.push(drift==null?'Contour non bouclé : repasse sur le coin 1 pour mesurer la dérive de la RA.':`Boucle fermée à ${fmt1(drift)} cm près${drift>10?' : c\'est beaucoup, refais un tour plus lentement ou mesure au ruban':' (dérive répartie sur le contour)'}.`);
+  return{poly:q,H,ceil,ops,n:q.length,src:'RA',u,fall:false,grade,drift,info,snapped}}
+function arScanFallback(){modal(`<h3>Scanner la pièce</h3><p>La RA n'est pas disponible ici. Elle fonctionne dans <strong>Chrome sur Android</strong> (ARCore, ton S24 est compatible), en ouvrant l'app depuis <strong>https://rliu-labs.github.io/atelier-deco/</strong>, pas dans un aperçu ni dans un autre navigateur. Si Chrome le demande, installe ou mets à jour « Services Google Play pour la RA ».</p>
+  <p><strong>Sans RA :</strong> prends une photo de la pièce avec un objet de taille connue sur le même mur (porte, feuille A4) : « Mesurer sur une photo » en tire les cotes à confirmer au ruban. Le plus fiable reste « Mesures fiables » au mètre laser.</p>
+  <div class="bar"><button data-close data-pmopen>Mesurer sur une photo</button><button data-close data-mzopen>Mesures fiables</button><button data-close>Fermer</button></div>`)}
+let ARS=null;
+async function startARScan(){
+  if(!await arSupported())return arScanFallback();
+  try{await loadThree()}catch(e){return toast('Impossible de charger le moteur 3D (connexion ?).')}
+  const T=THREE,ui=$('#arsUI');ui.hidden=false;
+  const ren=new T.WebGLRenderer({alpha:true,antialias:true});ren.setPixelRatio(devicePixelRatio);ren.setSize(innerWidth,innerHeight);ren.xr.enabled=true;ren.domElement.style.cssText='position:fixed;inset:0;z-index:19';document.body.appendChild(ren.domElement);
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera();sc.add(new T.HemisphereLight(0xffffff,0x444444,1));
+  const ret=new T.Mesh(new T.RingGeometry(.025,.035,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x2f5bea}));ret.matrixAutoUpdate=false;ret.visible=false;sc.add(ret);
+  let session;try{session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:ui}})}catch(e){ui.hidden=true;ren.domElement.remove();return toast('La réalité augmentée a été refusée ou a échoué.')}
+  ren.xr.setReferenceSpaceType('local');await ren.xr.setSession(session);
+  const vs=await session.requestReferenceSpace('viewer'),hs=await session.requestHitTestSource({space:vs});
+  const st={session,step:'corners',pts:[],ys:[],close:null,fy:null,cy:null,doors:[],half:null,done:false,hint:''};ARS=st;
+  const mk=(c,r)=>{const m=new T.Mesh(new T.SphereGeometry(r,16,16),new T.MeshBasicMaterial({color:c}));sc.add(m);return m},marks=[];let line=null;
+  const lineMat=new T.LineBasicMaterial({color:0xff7a1a});
+  const redraw=(live)=>{if(line){sc.remove(line);line.geometry.dispose();line=null}const v=[...st.pts.map((p,i)=>new T.Vector3(p[0],st.ys[i],p[1]))];if(live)v.push(live);if(st.close)v.push(v[0].clone());if(v.length>1){line=new T.Line(new T.BufferGeometry().setFromPoints(v),lineMat);sc.add(line)}};
+  const txt=$('#arsTxt'),nx=$('#arsNext'),un=$('#arsUndo');
+  const upd=(live)=>{const n=st.pts.length;let t='',b='';
+    if(st.step==='corners'){const cur=live&&n?Math.hypot(live.x-st.pts[n-1][0],live.z-st.pts[n-1][1])*100:null;
+      t=n===0?'1/3 · Les coins. Place-toi dans un coin, bouge doucement le téléphone pour détecter le sol, vise le sol au pied du mur, dans le coin 1, puis touche l\'écran.':`1/3 · ${n} coin${n>1?'s':''} posé${n>1?'s':''}${cur!=null?` · mur ${L(n-1)} : ${fmt(Math.round(cur))} cm`:''}. Vise le coin ${n+1}${n>=3?', ou repasse sur le coin 1 pour fermer et mesurer la dérive':''}.`;
+      if(st.close)t=`Contour fermé (${n} coins). Passe à la hauteur.`;b=n>=3?'Suite : hauteur':'';}
+    else if(st.step==='height'){t=st.fy==null?'2/3 · La hauteur. Vise le sol contre un mur et touche l\'écran.':st.cy==null?'Vise maintenant le plafond, juste au-dessus, et touche l\'écran.':`Hauteur sous plafond : ${fmt(Math.round((st.cy-st.fy)*100))} cm.`;b=st.cy==null?'Passer la hauteur':'Suite : portes'}
+    else{t=st.half?'3/3 · Portes. Vise l\'autre bord de la porte (au sol) et touche l\'écran.':`3/3 · Portes${st.doors.length?` (${st.doors.length} mesurée${st.doors.length>1?'s':''})`:''}. Vise un bord de la porte, au sol, et touche l\'écran. Facultatif.`;b='Terminer et voir le plan'}
+    if(st.hint)t=st.hint+' '+t;txt.textContent=t;nx.textContent=b;nx.hidden=!b;un.hidden=!(st.pts.length||st.fy!=null||st.half||st.doors.length)};
+  const hitPose=()=>{if(!ret.visible)return null;const e=ret.matrix.elements;return{p:new T.Vector3().setFromMatrixPosition(ret.matrix),up:e[5]}};
+  session.addEventListener('select',()=>{const h=hitPose();st.hint='';if(!h){st.hint='Rien de détecté : bouge doucement le téléphone.';return upd()}
+    if(st.step==='corners'){if(st.close)return;if(h.up<.9){st.hint='Vise le sol, au pied du mur.';return upd()}
+      const n=st.pts.length;
+      if(n>=3&&Math.hypot(h.p.x-st.pts[0][0],h.p.z-st.pts[0][1])*100<=ARS_TOL+30){st.close=[h.p.x,h.p.z];redraw();return upd()}
+      st.pts.push([h.p.x,h.p.z]);st.ys.push(h.p.y);const m=mk(0xff7a1a,.012);m.position.copy(h.p);marks.push(m);redraw()}
+    else if(st.step==='height'){if(st.fy==null){if(h.up<.9){st.hint='Vise d\'abord le sol.';return upd()}st.fy=h.p.y}else if(st.cy==null){if(h.p.y-st.fy<1.5){st.hint='Ce point est trop bas : vise le plafond.';return upd()}st.cy=h.p.y}}
+    else{if(h.up<.9){st.hint='Vise le sol, au bord de la porte.';return upd()}
+      if(!st.half)st.half=[h.p.x,h.p.z];else{st.doors.push({a:st.half,b:[h.p.x,h.p.z]});st.half=null}}
+    upd()});
+  nx.addEventListener('click',()=>{if(st.step==='corners'&&st.pts.length>=3){st.step='height';st.hint='';redraw()}else if(st.step==='height'){st.step='doors';st.hint=''}else if(st.step==='doors'){st.done=true;session.end()}upd()});
+  un.addEventListener('click',()=>{st.hint='';if(st.step==='corners'){if(st.close)st.close=null;else{st.pts.pop();st.ys.pop();const m=marks.pop();if(m)sc.remove(m)}redraw()}else if(st.step==='height'){if(st.cy!=null)st.cy=null;else st.fy=null}else{if(st.half)st.half=null;else st.doors.pop()}upd()});
+  $('#arsEnd').addEventListener('click',()=>session.end());
+  session.addEventListener('end',()=>{ren.setAnimationLoop(null);ren.domElement.remove();ui.hidden=true;ARS=null;
+    if(!st.done)return;
+    try{const R=arScanPlan(st.pts,{close:st.close,floorY:st.fy,ceilY:st.cy,doors:st.doors});R.name='scan caméra (RA)';R.scale=1;SCAN=R;scanShow()}catch(e){toast('Il faut au moins 3 coins pour dessiner la pièce.')}});
+  let k=0;ren.setAnimationLoop((t,frame)=>{let live=null;if(frame){const hr=frame.getHitTestResults(hs);if(hr.length){const pose=hr[0].getPose(ren.xr.getReferenceSpace());ret.visible=true;ret.matrix.fromArray(pose.transform.matrix);live=new T.Vector3().setFromMatrixPosition(ret.matrix)}else ret.visible=false}
+    if(++k%6===0&&st.step==='corners'&&!st.close){redraw(live&&st.pts.length?live:null);upd(live)}ren.render(sc,cam)});
+  upd()}
+{const u=$('#arsUI');if(u)u.querySelectorAll('.arTop,.arBot').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()))}
 /* ---------- Voir un meuble en réalité augmentée, à taille réelle (WebXR / ARCore) ---------- */
 const ARF_COL=[['Bois clair','#c49a63'],['Bois foncé','#6b4a2f'],['Blanc','#efece4'],['Gris','#8d969b'],['Noir','#2b2b2b'],['Vert sauge','#a3b1a0'],['Bleu','#4f6d8f'],['Terracotta','#b8653f']];
 function arfColIdx(t){t=(t||'').toLowerCase();const k=[[/noyer|wengé|wenge|fonc|chêne fumé|acajou/,1],[/blanc|écru|ecru|crème|creme/,2],[/gris|béton|beton|anthracite/,3],[/noir/,4],[/vert|sauge/,5],[/bleu|marine/,6],[/terracotta|rouille|orange/,7]];for(const[re,i]of k)if(re.test(t))return i;return 0}
@@ -1489,6 +1561,7 @@ async function restoreHist(id){const h=HIST.find(x=>x.id===id);if(!h)return;awai
 function extraClick2(b,d,r,P){
   if(arfClick(d))return true;
   if('ar' in d){startAR();return true}
+  if('arscan' in d){startARScan();return true}
   if('aruse' in d){arUse();return true}
   if('arend' in d){if(AR)AR.session.end();return true}
   if('exppng' in d){offerExport('png');return true}
@@ -3699,12 +3772,12 @@ async function scanFile(f){if(!f)return;if(f.size>250e6)return toast('Fichier tr
 function scanShow(){const R=SCAN,W=scanWalls(R),P=W.P,xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0,pad=Math.max(w,h)*.12,r=room(),a=Math.abs(area(P))/1e4;
   modal(`<h3>Scan importé · ${esc(R.name)}</h3><svg viewBox="${x0-pad} ${y0-pad} ${w+2*pad} ${h+2*pad}" style="width:100%;max-height:44vh;background:#fbfaf6;border-radius:10px;border:1px solid var(--line)" role="img" aria-label="Contour de la pièce scannée"><polygon points="${P.map(p=>p.join(',')).join(' ')}" fill="#d9c3a0" fill-opacity=".35" stroke="#1f2a2e" stroke-width="${Math.max(w,h)/150}"/>${P.map((p,i)=>{const q=P[(i+1)%P.length];return`<text x="${(p[0]+q[0])/2}" y="${(p[1]+q[1])/2}" font-size="${Math.max(w,h)/22}" text-anchor="middle" fill="#2f5bea" font-family="Inter Tight,sans-serif" font-weight="700">${L(i)}</text>`}).join('')}${W.ops.map(o=>{const p=P[o.wall],q=P[(o.wall+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,u=[(q[0]-p[0])/l,(q[1]-p[1])/l],A=[p[0]+u[0]*o.offset,p[1]+u[1]*o.offset],B=[A[0]+u[0]*o.width,A[1]+u[1]*o.width];return`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${o.type==='porte'?'#b4441f':'#2f5bea'}" stroke-width="${Math.max(w,h)/60}"/>`}).join('')}</svg>
   <p class="small">${W.walls.length} murs : ${W.walls.map((x,i)=>`${L(i)} ${f1(x.len)}`).join(', ')} cm · hauteur ${fmt(W.height)} cm${R.ceil?'':' (plafond peu visible dans le scan : vérifie-la)'} · ${fmt1(a)} m²${W.ops.length?` · ${W.ops.filter(o=>o.type==='porte').length} porte(s), ${W.ops.filter(o=>o.type==='fenetre').length} fenêtre(s)`:''}.</p>
-  <div class="msg ${R.fall?'w':'k'}">${R.fall?'Contour mal fermé (porte ouverte, vitre, zone non scannée) : l\'app a pris le rectangle qui englobe les murs. Marge d\'environ ± 8 cm : reprends les cotes au laser.':`Précision attendue : ± ${R.u} cm environ (LiDAR). Les cotes sont recalées sur la surface des murs.`}${R.src!=='RoomPlan'?' Portes et fenêtres ne sont pas lues dans un maillage : ajoute-les ensuite.':''}</div>
+  <div class="msg ${R.fall||R.grade==='faible'?'w':'k'}">${R.src==='RA'?`Relevé à la caméra : précision attendue ± ${R.u} cm par mur (RA du téléphone, sans LiDAR). ${esc(R.info.join(' '))} Confirme les cotes au mètre ruban ou laser avant d'acheter ou de commander.`:R.fall?'Contour mal fermé (porte ouverte, vitre, zone non scannée) : l\'app a pris le rectangle qui englobe les murs. Marge d\'environ ± 8 cm : reprends les cotes au laser.':`Précision attendue : ± ${R.u} cm environ (LiDAR). Les cotes sont recalées sur la surface des murs.`}${R.src!=='RoomPlan'&&R.src!=='RA'?' Portes et fenêtres ne sont pas lues dans un maillage : ajoute-les ensuite.':''}</div>
   ${R.pts?`<label class="f" style="margin-top:10px">Axe vertical du scan (si le plan paraît couché)<select data-scanup><option value="1"${R.up===1?' selected':''}>Y vers le haut</option><option value="2"${R.up===2?' selected':''}>Z vers le haut</option><option value="0"${R.up===0?' selected':''}>X vers le haut</option></select></label>`:''}
   <label class="f" style="margin-top:10px">Recaler l'échelle (scan photo sans LiDAR) : longueur réelle du mur A mesurée au laser, en cm<input type="text" inputmode="decimal" data-scanref placeholder="${f1(W.walls[0].len)}"></label>
   <div class="bar"><button class="pri" data-scanapply="cur">Remplacer les murs de « ${esc(r.name)} »</button><button data-scanapply="new">Créer une nouvelle pièce</button><button data-close>Annuler</button></div>
   <p class="note">Le S24 Ultra n'a pas de capteur LiDAR : le scan se fait sur un iPhone ou iPad Pro (apps de scan qui exportent en OBJ, PLY ou RoomPlan JSON), ou en photogrammétrie sur Android (moins précis : recale alors l'échelle avec une cote mesurée).</p>`)}
-function scanApply(where){const W=scanWalls(SCAN),now={tool:'scan',t:Date.now(),uw:W.walls.map(()=>SCAN.u),uh:SCAN.ceil?SCAN.u:null,ua:null,src:SCAN.src,grade:SCAN.fall?'faible':'bonne'};
+function scanApply(where){const W=scanWalls(SCAN),now={tool:'scan',t:Date.now(),uw:W.walls.map(()=>SCAN.u),uh:SCAN.ceil?SCAN.u:null,ua:null,src:SCAN.src,grade:SCAN.grade||(SCAN.fall?'faible':'bonne')};
   if(where==='new'){const r={id:uid(),name:`Pièce ${S.rooms.length+1} (scan)`,type:'Chambre',height:W.height,diag:'',walls:W.walls,ops:W.ops,items:[],photo:null,extra:'',mes:now};S.rooms.push(r);S.cur=r.id;S.sel=null;save();$('#modal').style.display='none';all();go('piece');toast('Nouvelle pièce créée depuis le scan : donne-lui un nom et son type.');return}
   const r=room(),old=JSON.stringify({walls:r.walls,ops:r.ops,height:r.height,diag:r.diag,mes:r.mes});r.walls=W.walls;r.height=W.height;r.diag='';r.mes=now;
   if(W.ops.length)r.ops=[...W.ops,...r.ops.filter(o=>!['porte','fenetre','porte-fenetre'].includes(o.type)&&o.wall<W.walls.length)];else r.ops=r.ops.filter(o=>o.wall<W.walls.length);
@@ -3730,7 +3803,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   c.querySelectorAll('select[data-b$=".turn"]').forEach(s=>{const i=+s.dataset.b.split('.')[2],v=+r.walls[i].turn;if(![...s.options].some(o=>+o.value===v)){const o=new Option(`${v>=0?'droite':'gauche'} ${f1(Math.abs(v))}° (mesuré)`,String(v),true,true);s.add(o,0)}});
   const bar=c.querySelector('[data-ar]');if(bar)bar.parentElement.insertAdjacentHTML('afterbegin','<button class="pri" data-mzopen>Mesures fiables (laser, scan)</button>'),bar.classList.remove('pri');
   const m=r.mes;if(obj(m)&&Array.isArray(m.uw)){const t=m.tool==='scan'?`scan ${m.src||'3D'}`:(MZ_TOOLS[m.tool]||['mesure'])[0].toLowerCase();c.querySelector('h3').insertAdjacentHTML('afterend',`<div class="msg ${m.grade==='faible'||m.grade==='moyenne'?'w':'k'}" style="margin:0 0 10px">Cotes prises au ${esc(t)} le ${new Date(+m.t||Date.now()).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})} : ± ${fmm(Math.max(...m.uw.map(Number).filter(Number.isFinite),0))} par mur${m.ua?`, surface ± ${m.ua<.01?'moins de 0,01':(Math.round(m.ua*100)/100).toLocaleString('fr-FR')} m²`:''}. Une cote modifiée à la main n'a plus cette garantie.</div>`)}}}
-window.__deco.mz={open:mzOpen,state:()=>MZ,analyse:()=>mzAnalyse(),parse:mzParse,quadFit,meshPlan,roomPlanPlan,scanWalls,plyPts,objPts,put:mzPut,scan:()=>SCAN,scanFile};
+window.__deco.ars={plan:arScanPlan,show:R=>{R.name=R.name||'scan';R.scale=1;SCAN=R;scanShow()}};window.__deco.mz={open:mzOpen,state:()=>MZ,analyse:()=>mzAnalyse(),parse:mzParse,quadFit,meshPlan,roomPlanPlan,scanWalls,plyPts,objPts,put:mzPut,scan:()=>SCAN,scanFile};
 /* ---------- Réagencer l'existant ----------
    Pour une pièce déjà meublée : la disposition actuelle devient « Avant » et une copie « Après »
    sert aux essais. Inventaire de l'existant (garder, déplacer, vendre, remplacer), contraintes
