@@ -67,7 +67,7 @@ function cleanState(raw){
     r.ops=arr(r.ops).filter(x=>obj(x)&&x.id&&Object.prototype.hasOwnProperty.call(OPS,x.type)&&typeof x.wall==='number'&&x.wall>=0&&x.wall<r.walls.length);
     r.items=items(r.items);r.shop=arr(r.shop).filter(x=>obj(x)&&x.id);
     if(Array.isArray(r.scens))r.scens=r.scens.filter(s=>obj(s)&&s.id).map(s=>({...s,name:typeof s.name==='string'?s.name:'Scénario',items:items(s.items)}));
-    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);r.tech=cleanTech(r.tech,r.walls.length);
+    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);r.ambs=arr(r.ambs).slice(0,6).map(a=>cleanAmb(a,r.walls.length)).filter(Boolean);r.tech=cleanTech(r.tech,r.walls.length);
     if(typeof r.name!=='string')r.name='Pièce';if(typeof r.type!=='string')r.type=RTYPES[0];if(typeof r.extra!=='string')r.extra='';
     return r});
   if(!o.rooms.length||!obj(o.profile))return null;
@@ -694,7 +694,7 @@ function toast(m,undo){const t=$('#toast');t.querySelector('span').textContent=m
 $('#toast button').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('#toast').style.display='none'};
 function modal(h,wide){$('#modalBody').innerHTML=h;$('#modalBody').classList.remove('bafs');$('#modal').classList.remove('bafs');$('#modalBody').classList.toggle('wide',!!wide);$('#modal').style.display='block'}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))$('#modal').style.display='none'});
-function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderQuiz();renderStyles();renderColors();renderBudget();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
+function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderQuiz();renderStyles();renderColors();renderBudget();renderAmb();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
 const GRP={piece:'piece',gouts:'style',photos:'style',rendu:'rendu',courses:'projet',donnees:'projet'},grp=t=>GRP[t]||'piece';
 function go(t){if(!GRP[t])t='piece';S.tab=t;const g=grp(t);$$('section[data-tab]').forEach(s=>s.classList.toggle('on',grp(s.dataset.tab)===g));$$('nav button').forEach(b=>b.classList.toggle('on',grp(b.dataset.go)===g));$$('.subnav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===t));if(g==='rendu'){renderRendu();renderGal()}if(g==='projet'){renderShop();renderData()}if(t==='piece'&&S.view==='3d')show3D();if(t==='photos'||t==='donnees')$(`section[data-tab="${t}"]`).scrollIntoView();else scrollTo(0,0);save()}
 function find(path){const[k,id]=path.split('.');const r=room();if(k==='room')return r;if(k==='profile')return S.profile;if(k==='inv')return S.inv.find(v=>v.id===id);if(k==='op')return r.ops.find(o=>o.id===id);if(k==='item')return r.items.find(o=>o.id===id);if(k==='shop')return r.shop.find(o=>o.id===id);if(k==='scen')return r.scens.find(x=>x.id===r.scen);if(k==='fit')return S.fit}
@@ -4373,6 +4373,103 @@ $('#planBox').addEventListener('pointerup',stEnd,true);$('#planBox').addEventLis
 
 window.__deco.evalTxt=()=>evaluate(room()).map(x=>x.t);window.__deco.evalAll=()=>evaluate(room());window.__deco.buildPrompt=()=>buildPrompt();window.__deco.drawPlan=()=>drawPlan();
 window.__deco.studio={partsOf,partSpans,partRects,partIssues,zoneAuto,zoneReport,altItem,setOpen,applyMoment,moment,twoStateIssues,opMode,zones:r=>zones(r),demoStudio,SM};
+/* ---------- Ambiances : variantes de décoration d'une pièce, comparées avec leur coût ----------
+   Une ambiance = couleurs des murs, finition, sol, disposition des meubles (un scénario) et luminaires.
+   Le coût s'appuie sur les calculs existants : peinture (peCalc), sol (solCalc), meubles du scénario (scenCost).
+   Tout est gardé sur l'appareil, dans la pièce (r.ambs). */
+const AMB_MAX=6,AMB_CMP=3;
+const AMB_LAMP_PRICE={plafonnier:40,suspension:70,lampadaire:60,poser:30,chevet:25,applique:35};
+const AMB_FLOORCOL={chene:'#d9bd8f',noyer:'#6e4a30',carrelage:'#e6e2da',ciment:'#bdb3a3',beton:'#a9a9a6',moquette:'#cdbfa6'};
+const ambsOf=r=>(r.ambs=Array.isArray(r.ambs)?r.ambs:[]);
+const ambNum=(v,min,max)=>{const n=+v;return Number.isFinite(n)?Math.max(min,Math.min(max,n)):0};
+function cleanAmb(a,nWalls){if(!obj(a)||!a.id)return null;
+  return{id:String(a.id),name:typeof a.name==='string'&&a.name.trim()?a.name.slice(0,60):'Ambiance',paint:cleanPaint(a.paint,nWalls),
+    floor:Object.prototype.hasOwnProperty.call(FLOORS,a.floor)?a.floor:'',wallFin:Object.prototype.hasOwnProperty.call(WALLF,a.wallFin)?a.wallFin:'peinture',
+    newFloor:a.newFloor===true,solMat:Object.prototype.hasOwnProperty.call(SOL_MAT,a.solMat)?a.solMat:'parquet',
+    lamps:cleanLamps(a.lamps),buyLamps:a.buyLamps!==false,scen:typeof a.scen==='string'?a.scen:'',extra:ambNum(a.extra,0,100000),
+    colors:arr(a.colors).filter(isHex).slice(0,6)}}
+const ambSnap=(r,name)=>({id:uid(),name,paint:cleanPaint(JSON.parse(JSON.stringify(r.paint||{})),r.walls.length),floor:floorOf(r),wallFin:wallFinOf(r),
+  newFloor:false,solMat:solState(r).mat,lamps:cleanLamps(JSON.parse(JSON.stringify(lampsOf(r)))),buyLamps:true,scen:r.scen||'',extra:0,colors:[]});
+// Pièce « virtuelle » avec les réglages d'une ambiance : sert à réutiliser les calculs existants sans toucher à la vraie pièce.
+function ambRoom(r,a){peRoom(r);const s=solState(r);
+  return{...r,paint:a.paint,floor:a.floor||floorOf(r),wallFin:a.wallFin,lamps:a.lamps,sol:{...s,mat:a.solMat},peinture:r.peinture}}
+function ambCost(r,a){const rc=ambRoom(r,a),sc=r.scens.find(x=>x.id===a.scen)||r.scens.find(x=>x.id===r.scen)||r.scens[0];
+  const furn=scenCost(r,sc.items),paint=painted(rc)?peCalc(rc):null,sol=a.newFloor?solCalc(rc):null,
+    lamps=a.buyLamps?a.lamps.map(l=>({t:l.type,p:AMB_LAMP_PRICE[l.type]||0})):[];
+  const cP=paint?paint.tot.cost:0,cS=sol?sol.total:0,cL=lamps.reduce((s,l)=>s+l.p,0),cF=furn.t,cX=+a.extra||0;
+  return{paint,sol,furn,sc,lamps,cP,cS,cL,cF,cX,t:cP+cS+cL+cF+cX,miss:furn.miss}}
+const ambCols=(r,a)=>{const rc=ambRoom(r,a),n=r.walls.length;return[0,1,2].map(i=>wallColor(rc,Math.min(i,n-1)))}
+function ambMini(r,a){const [c0,c1,c2]=ambCols(r,a),f=AMB_FLOORCOL[a.floor||floorOf(r)]||'#d9bd8f',lamp=a.lamps.some(l=>l.on);
+  return`<svg viewBox="0 0 200 124" style="width:100%;display:block;border-radius:8px" role="img" aria-label="Aperçu des couleurs : murs ${esc(cname(c0))}, sol ${esc(FLOORS[a.floor||floorOf(r)])}">
+  <rect width="200" height="124" fill="#e9e5dc"/><polygon points="30,14 170,14 170,84 30,84" fill="${c0}"/><polygon points="6,2 30,14 30,84 6,108" fill="${c1}"/><polygon points="194,2 170,14 170,84 194,108" fill="${c2}"/>
+  <polygon points="6,108 30,84 170,84 194,108 194,124 6,124" fill="${f}"/><polygon points="6,2 30,14 170,14 194,2" fill="#f7f4ee"/>
+  ${lamp?'<circle cx="100" cy="14" r="5" fill="#ffd98a"/><line x1="100" y1="14" x2="100" y2="2" stroke="#8a8372" stroke-width="1"/>':''}
+  <polygon points="6,108 30,84 170,84 194,108" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="1"/></svg>`}
+function ambLampTxt(a){const m={};a.lamps.forEach(l=>{m[l.type]=(m[l.type]||0)+1});const s=Object.entries(m).map(([k,n])=>`${n} ${LAMPS[k][0].toLowerCase()}${n>1&&!/s$/.test(LAMPS[k][0])?'s':''}`).join(', ');return s?`${s} (${fmt(a.lamps.filter(l=>l.on).reduce((x,l)=>x+l.lm,0))} lm)`:'Aucun luminaire'}
+let AMBSEL='',AMBCMP=[];
+function renderAmb(){const el=$('#ambCard');if(!el||!S)return;const r=room(),A=ambsOf(r);if(!A.some(x=>x.id===AMBSEL))AMBSEL=A[0]?A[0].id:'';
+  const a=A.find(x=>x.id===AMBSEL),B=+S.profile.budget||0;
+  let ed='';
+  if(a){const c=ambCost(r,a),cols=ambCols(r,a),n=r.walls.length,accWall=(a.paint.walls||[]).findIndex(h=>h),acc=accWall>=0?a.paint.walls[accWall]:'#a3b1a0';
+    ed=`<div class="item" style="margin-top:12px"><div class="row" style="align-items:end"><label class="f" style="margin:0">Nom<input data-ambf="name" value="${esc(a.name)}" maxlength="60"></label><label class="f" style="margin:0">Autres dépenses (€)<input type="number" inputmode="numeric" min="0" data-ambf="extra" value="${a.extra||''}" placeholder="rideaux, textiles, déco…"></label></div>
+    <div class="row" style="margin-top:8px;align-items:end"><label class="f" style="margin:0">Couleur des murs<input type="color" data-ambf="wall" value="${esc(a.paint.all||cols[0])}" style="min-height:44px"></label>
+    <label class="f" style="margin:0">Mur d'accent<select data-ambf="accwall"><option value="">Aucun</option>${r.walls.map((_,i)=>`<option value="${i}"${i===accWall?' selected':''}>Mur ${L(i)}</option>`).join('')}</select></label>${accWall>=0?`<label class="f" style="margin:0">Couleur d'accent<input type="color" data-ambf="acc" value="${esc(acc)}" style="min-height:44px"></label>`:''}</div>
+    ${S.profile.palette.length?`<div class="chips" style="margin-top:6px" aria-label="Couleurs de ta palette">${S.profile.palette.map(h=>`<button class="chip" data-ambpal="${esc(h)}" title="Murs en ${esc(cname(h))}"><i style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${esc(h)};border:1px solid #0003;vertical-align:-2px"></i> ${esc(cname(h))}</button>`).join('')}</div>`:''}
+    <div class="row" style="margin-top:8px"><label class="f" style="margin:0">Finition des murs<select data-ambf="wallFin">${Object.entries(WALLF).map(([k,v])=>`<option value="${k}"${k===a.wallFin?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0">Sol (rendu 3D)<select data-ambf="floor">${Object.entries(FLOORS).map(([k,v])=>`<option value="${k}"${k===(a.floor||floorOf(r))?' selected':''}>${esc(v)}</option>`).join('')}</select></label></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-ambf="newFloor"${a.newFloor?' checked':''} style="width:20px;min-height:20px"> Poser un nouveau revêtement de sol (compté dans le coût)</label>
+    ${a.newFloor?`<label class="f" style="margin-top:6px">Revêtement<select data-ambf="solMat">${Object.entries(SOL_MAT).map(([k,v])=>`<option value="${k}"${k===a.solMat?' selected':''}>${esc(v.n)}</option>`).join('')}</select></label>`:''}
+    <label class="f" style="margin-top:8px">Disposition des meubles<select data-ambf="scen">${r.scens.map(x=>`<option value="${esc(x.id)}"${x.id===(a.scen||r.scen)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <p class="small" style="margin:6px 0 0">Luminaires : ${esc(ambLampTxt(a))}. <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-ambf="buyLamps"${a.buyLamps?' checked':''} style="width:18px;min-height:18px"> à acheter</label></p>
+    <div class="bar" style="margin-top:10px"><button class="pri" data-amb="apply">Voir dans la pièce</button><button data-amb="refresh">Reprendre l'état de la pièce</button><button data-amb="dup"${A.length>=AMB_MAX?' disabled':''}>Dupliquer</button><button class="danger" data-amb="del">Supprimer</button></div>
+    <p class="note">« Voir dans la pièce » applique cette ambiance (murs, sol 3D, luminaires, disposition) et se défait d'un appui. « Reprendre l'état de la pièce » enregistre ce que tu as réglé dans les onglets Pièce et 3D.</p></div>`}
+  el.innerHTML=`<div class="head" style="margin:0 0 8px"><h3 style="margin:0">Ambiances de ${esc(r.name)}</h3><button class="ghost" data-amb="cmp"${A.length<2?' disabled':''}>Comparer côte à côte</button></div>
+  <p class="lead">Garde plusieurs variantes (couleurs, sol, meubles, éclairage) et compare leur coût total${B?` face à ton budget de ${fmt(B)} €`:''}.</p>
+  <div class="chips">${A.map(x=>{const t=ambCost(r,x).t;return`<button class="chip ${x.id===AMBSEL?'on':''}" data-ambsel="${esc(x.id)}" aria-pressed="${x.id===AMBSEL}">${esc(x.name)} · ${fmt(t)} €</button>`}).join('')}<button class="chip" data-amb="new"${A.length>=AMB_MAX?' disabled':''}>＋ Nouvelle depuis la pièce</button></div>
+  ${a?`<div style="max-width:260px;margin-top:10px">${ambMini(r,a)}</div>`:'<p class="small" style="margin-top:10px">Aucune ambiance pour l\'instant : règle la pièce (couleurs, sol, lampes) puis enregistre-la, change ce que tu veux, et enregistre une deuxième ambiance.</p>'}${ed}`}
+function ambCompare(){const r=room(),A=ambsOf(r),B=+S.profile.budget||0;AMBCMP=AMBCMP.filter(id=>A.some(x=>x.id===id));
+  if(!AMBCMP.length)AMBCMP=[AMBSEL,...A.map(x=>x.id).filter(id=>id!==AMBSEL)].slice(0,AMB_CMP);
+  const sel=A.filter(x=>AMBCMP.includes(x.id)),C=new Map(sel.map(x=>[x.id,ambCost(r,x)]));
+  let sum='';if(sel.length>1){const o=[...sel].sort((p,q)=>C.get(p.id).t-C.get(q.id).t),lo=o[0],hi=o[o.length-1],d=C.get(hi.id).t-C.get(lo.id).t,inc=sel.some(x=>C.get(x.id).miss),fit=B?sel.filter(x=>C.get(x.id).t<=B):sel;
+    sum=`<div class="msg ${inc?'w':'k'}" style="margin:0 0 12px">${d?`<strong>« ${esc(lo.name)} »</strong> est la moins chère : ${fmt(d)} € de moins que « ${esc(hi.name)} ».`:'Même coût pour les ambiances comparées.'}${B?` ${fit.length===sel.length?'Toutes tiennent dans le budget.':fit.length?`Dans le budget : ${fit.map(x=>`« ${esc(x.name)} »`).join(', ')}.`:'Aucune ne tient dans le budget.'}`:''}${inc?' Attention, certains meubles n\'ont pas de prix : les totaux sont incomplets.':''}</div>`}
+  const pick=A.length>AMB_CMP?`<p class="small" style="margin:0 0 4px">Ambiances à comparer (${AMB_CMP} au maximum) :</p><div class="chips" style="margin-bottom:10px">${A.map(x=>`<button class="chip ${AMBCMP.includes(x.id)?'on':''}" data-ambcmptog="${esc(x.id)}" aria-pressed="${AMBCMP.includes(x.id)}">${esc(x.name)}</button>`).join('')}</div>`:'';
+  const min=Math.min(...sel.map(x=>C.get(x.id).t));
+  const line=(n,v,d)=>v?`<tr><td>${n}${d?`<div class="small">${d}</div>`:''}</td><td style="text-align:right;white-space:nowrap">${fmt(v)} €</td></tr>`:'';
+  modal(`<h3>Comparer les ambiances de « ${esc(r.name)} »</h3>${pick}${sum}<div class="cmp">${sel.map(x=>{const c=C.get(x.id),over=B&&c.t>B,pb=B?Math.min(100,c.t/Math.max(B,c.t)*100):0,cols=[...new Set(ambCols(r,x))];
+    return`<div>${ambMini(r,x)}<h3 style="margin:8px 0 2px">${esc(x.name)}</h3>
+    <p class="small" style="margin:0 0 6px">${cols.map(h=>`<span class="wchip"><i style="background:${esc(h)}"></i>${esc(cname(h))}</span>`).join(' ')}<br>${esc(FLOORS[x.floor||floorOf(r)])} · murs ${esc(WALLF[x.wallFin].toLowerCase())}<br>Meubles : ${esc(c.sc.name)} (${c.furn.keep} gardé${c.furn.keep>1?'s':''})<br>${esc(ambLampTxt(x))}</p>
+    <div class="cost"><div class="small">Coût total${c.miss?' (incomplet)':''}</div><div class="big" style="color:var(--${over?'warn':'ink'})">${fmt(c.t)} €</div>
+    ${sel.length>1?`<div class="small">${c.t===min?'Le moins cher':`+ ${fmt(c.t-min)} € face à la moins chère`}</div>`:''}
+    ${B?`<div class="small" style="color:var(--${over?'warn':'ok'})">${over?`Dépasse le budget de ${fmt(c.t-B)} €`:`Reste ${fmt(B-c.t)} € sur ${fmt(B)} €`}</div><div class="meter" role="img" aria-label="Coût ${fmt(c.t)} €, budget ${fmt(B)} €" style="margin:6px 0"><i style="width:${pb}%;background:var(--${over?'warn':'acc'})"></i></div>`:'<div class="small">Pas de budget renseigné (onglet Style).</div>'}</div>
+    <table class="small" style="width:100%;margin:6px 0"><tbody>${line('Peinture',c.cP,c.paint?`${fmt1(c.paint.tot.need)} L, ${fmtM2(c.paint.tot.a)}`:'')}${line('Sol',c.cS,c.sol?esc(c.sol.M.n):'')}${line('Meubles',c.cF,c.furn.miss?`${c.furn.miss} sans prix`:'')}${line('Luminaires',c.cL,c.lamps.length?`${c.lamps.length} à acheter`:'')}${line('Autres',c.cX,'')}${c.t?'':'<tr><td class="small">Rien à acheter : pièce inchangée.</td><td></td></tr>'}</tbody></table>
+    <button data-ambapply="${esc(x.id)}" data-close>Voir dans la pièce</button></div>`}).join('')}</div><p class="small">Peinture et sol calculés avec tes réglages (onglets Peinture et Revêtement de sol), meubles d'après la liste de courses ou le catalogue, luminaires à un prix indicatif. À vérifier en magasin.</p><div class="bar"><button data-close>Fermer</button></div>`,true)}
+function ambApply(r,a){const old=JSON.parse(JSON.stringify({paint:r.paint,floor:r.floor,wallFin:r.wallFin,lamps:r.lamps,scen:r.scen,solMat:solState(r).mat}));
+  r.paint=cleanPaint(JSON.parse(JSON.stringify(a.paint)),r.walls.length);r.floor=a.floor||floorOf(r);r.wallFin=a.wallFin;r.lamps=cleanLamps(JSON.parse(JSON.stringify(a.lamps)));
+  if(r.scens.some(x=>x.id===a.scen))r.scen=a.scen;if(a.newFloor)solState(r).mat=a.solMat;migrateRoom(r);S.sel=null;save();all();
+  toast(`Ambiance « ${a.name} » affichée`,()=>{Object.assign(r,{paint:cleanPaint(old.paint,r.walls.length),floor:old.floor,wallFin:old.wallFin,lamps:cleanLamps(old.lamps),scen:old.scen});solState(r).mat=old.solMat;migrateRoom(r);save();all()})}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-amb],[data-ambsel],[data-ambpal],[data-ambapply],[data-ambcmptog]');if(!b||!S)return;
+  const r=room(),A=ambsOf(r),a=A.find(x=>x.id===AMBSEL),d=b.dataset;
+  if(d.ambsel){AMBSEL=d.ambsel;renderAmb();return}
+  if(d.ambpal&&a){a.paint={all:d.ambpal,walls:a.paint.walls.map(h=>h)};save();renderAmb();return}
+  if(d.ambcmptog){const k=AMBCMP.indexOf(d.ambcmptog);if(k>=0){if(AMBCMP.length>1)AMBCMP.splice(k,1);else toast('Garde au moins une ambiance.')}else if(AMBCMP.length>=AMB_CMP)toast(`${AMB_CMP} ambiances au maximum : retires-en une d'abord.`);else AMBCMP.push(d.ambcmptog);ambCompare();return}
+  if(d.ambapply){const x=A.find(o=>o.id===d.ambapply);if(x){AMBSEL=x.id;ambApply(r,x)}return}
+  switch(d.amb){
+    case'new':{if(A.length>=AMB_MAX)return;const x=ambSnap(r,`Ambiance ${A.length+1}`);A.push(x);AMBSEL=x.id;save();renderAmb();toast(`« ${x.name} » enregistrée depuis la pièce : modifie-la ci-dessous.`,()=>{A.splice(A.indexOf(x),1);save();renderAmb()});return}
+    case'dup':{if(!a||A.length>=AMB_MAX)return;const x={...JSON.parse(JSON.stringify(a)),id:uid(),name:`${a.name} (copie)`.slice(0,60)};A.push(x);AMBSEL=x.id;save();renderAmb();return}
+    case'del':{if(!a)return;const i=A.indexOf(a);A.splice(i,1);AMBSEL='';save();renderAmb();toast(`« ${a.name} » supprimée`,()=>{A.splice(i,0,a);AMBSEL=a.id;save();renderAmb()});return}
+    case'refresh':{if(!a)return;const s=ambSnap(r,a.name),old={...a};Object.assign(a,{paint:s.paint,floor:s.floor,wallFin:s.wallFin,lamps:s.lamps});save();renderAmb();toast('Ambiance mise à jour d\'après la pièce',()=>{Object.assign(a,old);save();renderAmb()});return}
+    case'apply':{if(a)ambApply(r,a);return}
+    case'cmp':{AMBCMP=[];ambCompare();return}}});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matches('[data-ambf]')||!S)return;const r=room(),a=ambsOf(r).find(x=>x.id===AMBSEL);if(!a)return;const k=t.dataset.ambf,n=r.walls.length;
+  if(k==='name')a.name=t.value.trim().slice(0,60)||'Ambiance';
+  else if(k==='extra')a.extra=ambNum(t.value,0,100000);
+  else if(k==='wall'){a.paint={all:t.value.toLowerCase(),walls:a.paint.walls.map(h=>h)}}
+  else if(k==='accwall'){const w=a.paint.walls.slice();while(w.length<n)w.push('');for(let i=0;i<w.length;i++)w[i]='';if(t.value!==''){w[+t.value]=(a.paint.walls.find(h=>h)||'#a3b1a0')}a.paint={all:a.paint.all,walls:w}}
+  else if(k==='acc'){const w=a.paint.walls.map(h=>h?t.value.toLowerCase():'');a.paint={all:a.paint.all,walls:w}}
+  else if(k==='newFloor'||k==='buyLamps')a[k]=t.checked;
+  else if(k==='scen'||k==='solMat'||k==='floor'||k==='wallFin')a[k]=t.value;
+  a.paint=cleanPaint(a.paint,n);save();renderAmb()});
+Object.assign(window.__deco||(window.__deco={}),{amb:{cost:ambCost,apply:ambApply,snap:ambSnap,list:()=>ambsOf(room()),clean:cleanAmb}});
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
   await loadHist();if(!HIST.length)pushHist('Première version');await loadBK();
