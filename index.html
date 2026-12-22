@@ -39,6 +39,7 @@ header{background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-
 header h1{font-size:20px;white-space:nowrap;font-weight:700;letter-spacing:-.02em;flex:none;display:flex;align-items:center;gap:9px}
 header h1 svg{width:30px;height:30px;flex:none}
 header select{margin-left:auto;max-width:48vw;font-weight:600;border-radius:12px}
+header #langSel{margin-left:8px;flex:none;width:auto}
 main{max-width:860px;margin:0 auto;padding:14px max(12px,env(safe-area-inset-left))}
 section[data-tab]{display:none;scroll-margin-top:72px}section.on{display:block}
 .subnav{display:flex;gap:8px;margin:2px 0 14px;flex-wrap:wrap}.subnav button{border-radius:999px;min-height:40px;padding:8px 16px;font-weight:500}.subnav button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
@@ -191,7 +192,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 </style>
 </head>
 <body>
-<header><h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3f6b57"/><path d="M30 46H46V18H18V46H22M22 46V38" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Mon intérieur</h1><select id="roomSel" aria-label="Pièce"></select></header>
+<header><h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3f6b57"/><path d="M30 46H46V18H18V46H22M22 46V38" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Mon intérieur</h1><select id="roomSel" aria-label="Pièce"></select><select id="langSel" aria-label="Langue"><option value="fr" lang="fr" aria-label="Français">FR</option><option value="en" lang="en" aria-label="English">EN</option></select></header>
 <main>
 <div class="card" id="bkBanner" role="status" hidden></div>
 <section data-tab="piece" class="on">
@@ -286,6 +287,8 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 <div id="pt" hidden role="dialog" aria-modal="true" aria-labelledby="ptTitle"><div class="pmTop"><div style="flex:1"><h2 id="ptTitle">Essayer une peinture sur la photo</h2><p id="ptTxt" aria-live="polite"></p></div><button data-ptclose aria-label="Fermer l'essai de peinture">Fermer</button></div><div id="ptWrap"><canvas id="ptCv"></canvas></div><div id="ptPanel"></div></div>
 <div id="modal"><div class="card" id="modalBody"></div></div>
 
+<script src="lang-en.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

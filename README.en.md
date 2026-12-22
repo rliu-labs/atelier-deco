@@ -4,10 +4,13 @@
 
 Installable web app (PWA) to decorate and rearrange your home, 100% free, designed for the Galaxy S24 Ultra (formerly "Atelier déco", then "Pièce": the address, the storage and the backup format have not changed).
 
-> The user interface of the app is in French. This document is a faithful translation of the French [README.md](README.md); feature names are given in English, with the French label in quotation marks where it appears on screen.
+> The app is available in French (default) and English: choose **FR** or **EN** at the top of the screen. The choice is stored on the device only, and no external service is involved. This document is a faithful translation of the French [README.md](README.md); feature names are given in English, with the French label in quotation marks where it appears on screen.
 
 ## Interface
 Clean light style (off-white background, sage-green accent, Inter Tight headings), automatic dark mode following the phone. Four tabs at the bottom: **Plan** (room, 3D, apartment, measurements), **Style** (tastes and images), **Rendus** (renders: prompts and AI renders), **Projet** (budget, shopping, works and data).
+
+## Language
+French by default, English available: **FR** / **EN** selector at the top of the screen, remembered on the device only, no external service. `i18n.js` handles translation, `lang-en.js` holds the English texts (the key is the French text). To add a text: write it in French inside `$t('…')` or `$h`…``, then add its line to `lang-en.js`; `node tests/langues.mjs` reports anything missing.
 
 ## What it does
 - **Room**: guided entry of the walls with a tape measure (a rectangle in one gesture, or wall by wall with angles), closure check of the outline and squareness check by the diagonal, doors / windows / French windows / radiators / sockets dimensioned from a corner, dimensioned 2D plan with furniture draggable by finger, orbitable 3D view (three.js).
@@ -66,11 +69,12 @@ Clean light style (off-white background, sage-green accent, Inter Tight headings
 - **Backup outside the phone**: a complete file (profile, rooms, furniture **and photos**) sent through the Android share menu to Google Drive, another cloud or an e-mail, or downloaded. Adjustable reminder (3 days to 1 month, or never) which appears only if there have been changes. On import, each photo is checked (type, size, real image signature) and the current state goes first into the history. No server, no Google sign-in in the app: the CSP is unchanged.
 
 ## Files
-`index.html` (page and styles), `app.js` (all the logic), `manifest.webmanifest`, `sw.js` (offline cache), `icon.svg`, `icon-192.png`, `icon-512.png`, and `vendor/` (three.js and Inter / Inter Tight fonts copied locally: the app loads nothing from another site).
+`index.html` (page and styles), `app.js` (all the logic), `i18n.js` and `lang-en.js` (languages), `manifest.webmanifest`, `sw.js` (offline cache), `icon.svg`, `icon-192.png`, `icon-512.png`, and `vendor/` (three.js and Inter / Inter Tight fonts copied locally: the app loads nothing from another site).
 
 ## Tests
 From the repository root, with Playwright and Chromium installed:
 - run everything at once: `for t in tests/*.mjs; do node "$t" /tmp/captures || break; done` (stops at the first failing test).
+- `node tests/langues.mjs [folder]`: every text exists in French and English, French by default, choice remembered, project intact after switching, no external service.
 - `node tests/annuler-glisser.mjs`: 412 px screen in touch mode, finger drag, short press, stop against the wall, undo / redo, keyboard, persistence after reload.
 - `node tests/ambiances.mjs`: creating and editing moods, cost (paint, floor, extra), side-by-side comparison, applying and undoing, data clean-up, persistence after reload.
 - `node tests/peinture.mjs`: net areas, litres, combination of tins, ceiling, colours, adding to the shopping list, persistence after reload.
