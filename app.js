@@ -67,7 +67,7 @@ function cleanState(raw){
     r.ops=arr(r.ops).filter(x=>obj(x)&&x.id&&Object.prototype.hasOwnProperty.call(OPS,x.type)&&typeof x.wall==='number'&&x.wall>=0&&x.wall<r.walls.length);
     r.items=items(r.items);r.shop=arr(r.shop).filter(x=>obj(x)&&x.id);
     if(Array.isArray(r.scens))r.scens=r.scens.filter(s=>obj(s)&&s.id).map(s=>({...s,name:typeof s.name==='string'?s.name:'Scénario',items:items(s.items)}));
-    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);r.tech=cleanTech(r.tech,r.walls.length);
+    r.paint=cleanPaint(r.paint,r.walls.length);r.lamps=cleanLamps(r.lamps);r.ambs=arr(r.ambs).slice(0,6).map(a=>cleanAmb(a,r.walls.length)).filter(Boolean);r.tech=cleanTech(r.tech,r.walls.length);
     if(typeof r.name!=='string')r.name='Pièce';if(typeof r.type!=='string')r.type=RTYPES[0];if(typeof r.extra!=='string')r.extra='';
     return r});
   if(!o.rooms.length||!obj(o.profile))return null;
@@ -499,7 +499,7 @@ function renderWalls(){const r=room();
   $('#wallCard').innerHTML=`<h3>1. Les murs, au mètre ruban</h3><p class="lead">Mesure chaque mur au ras du sol, de coin à coin, au centimètre. Tourne dans la pièce en partant du coin 1 : le mur A va du coin 1 au coin 2, et ainsi de suite.</p>
   <p class="small" style="margin:0 0 4px">Pièce rectangulaire ? Remplis tout d'un coup :</p><div class="row3" style="margin:0 0 12px;align-items:end"><label class="f" style="margin:0">Longueur<input type="number" inputmode="decimal" id="rl" placeholder="380"></label><label class="f" style="margin:0">Largeur<input type="number" inputmode="decimal" id="rw" placeholder="320"></label><button data-rect>Appliquer</button></div>
   <div class="scroll"><table><thead><tr><th style="width:28px"></th><th style="width:26%">Longueur (cm)</th><th style="width:36%">Puis tourner à</th><th>Repère</th></tr></thead><tbody>${r.walls.map((w,i)=>`<tr><td class="wl">${L(i)}</td><td><input type="number" inputmode="decimal" data-b="room.walls.${i}.len" value="${esc(w.len)}"></td><td><select data-b="room.walls.${i}.turn" data-n>${[[90,'droite 90°'],[-90,'gauche 90°'],[45,'droite 45°'],[-45,'gauche 45°'],[135,'droite 135°'],[-135,'gauche 135°'],[0,'tout droit']].map(([v,t])=>`<option value="${v}"${+w.turn===v?' selected':''}>${t}</option>`).join('')}</select></td><td><input data-b="room.walls.${i}.label" value="${esc(w.label)}" placeholder="ex. mur fenêtre"></td></tr>`).join('')}</tbody></table></div>
-  <div class="bar"><button data-ar class="pri">Mesurer en réalité augmentée</button><button data-pmopen>Mesurer sur une photo</button></div><p class="note">La RA du S24 donne une mesure à quelques centimètres près. Sur une photo, il faut une porte ou une feuille A4 comme repère : l'app propose les cotes, tu les confirmes au mètre ruban.</p>
+  <div class="bar"><button data-arscan class="pri">Scanner la pièce avec la caméra</button><button data-ar>Mesurer un mur en RA</button><button data-pmopen>Mesurer sur une photo</button></div><p class="note">« Scanner la pièce » : tu touches chaque coin au sol en faisant le tour, l'app dessine les murs, la hauteur et les portes. La RA du S24 donne une mesure à quelques centimètres près. Sur une photo, il faut une porte ou une feuille A4 comme repère : l'app propose les cotes, tu les confirmes au mètre ruban.</p>
   <div class="bar"><button data-addwall>Ajouter un mur</button><button data-delwall class="danger"${r.walls.length<=3?' disabled':''}>Retirer le dernier mur</button></div>
   <label class="f" style="margin-top:12px">Contrôle d'équerre (pièce à 4 murs) : diagonale mesurée du coin 1 au coin 3, en cm<input type="number" inputmode="decimal" data-b="room.diag" value="${esc(r.diag||'')}" placeholder="facultatif"></label>`}
 function renderOps(){const r=room();
@@ -694,7 +694,7 @@ function toast(m,undo){const t=$('#toast');t.querySelector('span').textContent=m
 $('#toast button').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('#toast').style.display='none'};
 function modal(h,wide){$('#modalBody').innerHTML=h;$('#modalBody').classList.remove('bafs');$('#modal').classList.remove('bafs');$('#modalBody').classList.toggle('wide',!!wide);$('#modal').style.display='block'}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))$('#modal').style.display='none'});
-function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderQuiz();renderStyles();renderColors();renderBudget();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
+function all(){S.rooms.forEach(migrateRoom);S.inv.forEach(v=>{if(!v.status)v.status='garder'});renderRoomSel();renderScen();renderFit();renderShop();renderMood();renderGal();renderRoom();renderWalls();renderOps();renderItems();renderQuiz();renderStyles();renderColors();renderBudget();renderAmb();renderInv();renderPhotos();renderRendu();renderData();if(S.view==='3d'&&S.tab==='piece')show3D();else drawPlan()}
 const GRP={piece:'piece',gouts:'style',photos:'style',rendu:'rendu',courses:'projet',donnees:'projet'},grp=t=>GRP[t]||'piece';
 function go(t){if(!GRP[t])t='piece';S.tab=t;const g=grp(t);$$('section[data-tab]').forEach(s=>s.classList.toggle('on',grp(s.dataset.tab)===g));$$('nav button').forEach(b=>b.classList.toggle('on',grp(b.dataset.go)===g));$$('.subnav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===t));if(g==='rendu'){renderRendu();renderGal()}if(g==='projet'){renderShop();renderData()}if(t==='piece'&&S.view==='3d')show3D();if(t==='photos'||t==='donnees')$(`section[data-tab="${t}"]`).scrollIntoView();else scrollTo(0,0);save()}
 function find(path){const[k,id]=path.split('.');const r=room();if(k==='room')return r;if(k==='profile')return S.profile;if(k==='inv')return S.inv.find(v=>v.id===id);if(k==='op')return r.ops.find(o=>o.id===id);if(k==='item')return r.items.find(o=>o.id===id);if(k==='shop')return r.shop.find(o=>o.id===id);if(k==='scen')return r.scens.find(x=>x.id===r.scen);if(k==='fit')return S.fit}
@@ -1329,6 +1329,78 @@ function arUse(){if(!AR||AR.pts.length<2)return;const v=Math.round(AR.dist),t=$(
   if(t[0]==='w'){const i=+t.slice(1);r.walls[i].len=v;lab=`Mur ${L(i)}`}else if(t==='h'){r.height=v;lab='Hauteur'}else if(t==='d'){r.diag=v;lab='Diagonale'}else{$('#arTxt').textContent=`${fmt(v)} cm`;return}
   save();$('#arTxt').textContent=`${lab} = ${fmt(v)} cm enregistré. Mesure la cote suivante.`;const sel=$('#arTarget');if(sel.selectedIndex<sel.options.length-1)sel.selectedIndex++}
 $('#arUI').querySelectorAll('.arTop,.arBot').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
+/* ---------- Scanner la pièce en RA, coin par coin (WebXR / ARCore) ----------
+   On fait le tour de la pièce en touchant chaque coin au sol (au pied du mur), puis on repasse sur le
+   premier coin : l'écart mesure la dérive de la RA et il est réparti sur tout le contour. Ensuite la
+   hauteur (un point au sol, un au plafond) et, si on veut, la largeur de chaque porte. Le contour
+   passe par l'aperçu « Scan importé » : on le vérifie, puis il remplace les murs ou crée une pièce.
+   Tout est calculé dans le téléphone, aucune image n'est enregistrée ni envoyée. */
+const ARS_TOL=20,ARS_SNAP=3.5;// cm : points confondus ; ° : écart toléré pour redresser un rectangle
+function arScanPlan(P,o){o=o||{};let q=[];(P||[]).forEach(p=>{const c=[p[0]*100,p[1]*100];if(!q.length||Math.hypot(c[0]-q.at(-1)[0],c[1]-q.at(-1)[1])>=ARS_TOL)q.push(c)});
+  if(q.length>1&&Math.hypot(q[0][0]-q.at(-1)[0],q[0][1]-q.at(-1)[1])<ARS_TOL)q.pop();
+  if(q.length<3)throw new Error('murs');
+  let drift=null;
+  if(o.close){const e=[o.close[0]*100-q[0][0],o.close[1]*100-q[0][1]];drift=Math.hypot(e[0],e[1]);
+    const cum=[0];for(let i=1;i<q.length;i++)cum.push(cum[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));const tot=cum.at(-1)+Math.hypot(q[0][0]-q.at(-1)[0],q[0][1]-q.at(-1)[1])||1;
+    q=q.map((p,i)=>[p[0]-e[0]*cum[i]/tot,p[1]-e[1]*cum[i]/tot])}
+  const tn=turnsOf(q),info=[];let snapped=false;
+  if(q.length===4&&tn.every(t=>Math.abs(Math.abs(t)-90)<=ARS_SNAP)){
+    const l=q.map((p,i)=>Math.hypot(q[(i+1)%4][0]-p[0],q[(i+1)%4][1]-p[1]));
+    if(Math.abs(l[0]-l[2])<=8&&Math.abs(l[1]-l[3])<=8){const a=(l[0]+l[2])/2,b=(l[1]+l[3])/2,d=[q[1][0]-q[0][0],q[1][1]-q[0][1]],n=Math.hypot(d[0],d[1])||1,u=[d[0]/n,d[1]/n],sg=area(q)>=0?1:-1,v=[-u[1]*sg,u[0]*sg];
+      q=[q[0],[q[0][0]+u[0]*a,q[0][1]+u[1]*a],[q[0][0]+u[0]*a+v[0]*b,q[0][1]+u[1]*a+v[1]*b],[q[0][0]+v[0]*b,q[0][1]+v[1]*b]];snapped=true}}
+  if(snapped)info.push(`Angles à ${tn.map(t=>Math.round(Math.abs(t)*10)/10).join(', ')}° mesurés : redressés à 90° (pièce rectangulaire, côtés opposés moyennés).`);
+  else info.push(`Angles mesurés : ${tn.map(t=>Math.round(Math.abs(t))).join(', ')}°. Un angle qui n'est pas à 90° est gardé tel quel : vérifie-le avec une équerre si la pièce te semble droite.`);
+  let H=250,ceil=false;if(o.floorY!=null&&o.ceilY!=null&&o.ceilY-o.floorY>1.5&&o.ceilY-o.floorY<6){H=Math.round((o.ceilY-o.floorY)*100);ceil=true}
+  const ops=(o.doors||[]).filter(d=>d&&d.a&&d.b).map(d=>{const a=[d.a[0]*100,d.a[1]*100],b=[d.b[0]*100,d.b[1]*100];return{type:'porte',c:[(a[0]+b[0])/2,(a[1]+b[1])/2],w:Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])),h:204,sill:0}}).filter(d=>d.w>=50&&d.w<=300);
+  const grade=drift==null?'moyenne':drift>10?'faible':'bonne',u=Math.round((3+(drift==null?10:drift)/3)*10)/10;
+  info.push(drift==null?'Contour non bouclé : repasse sur le coin 1 pour mesurer la dérive de la RA.':`Boucle fermée à ${fmt1(drift)} cm près${drift>10?' : c\'est beaucoup, refais un tour plus lentement ou mesure au ruban':' (dérive répartie sur le contour)'}.`);
+  return{poly:q,H,ceil,ops,n:q.length,src:'RA',u,fall:false,grade,drift,info,snapped}}
+function arScanFallback(){modal(`<h3>Scanner la pièce</h3><p>La RA n'est pas disponible ici. Elle fonctionne dans <strong>Chrome sur Android</strong> (ARCore, ton S24 est compatible), en ouvrant l'app depuis <strong>https://rliu-labs.github.io/atelier-deco/</strong>, pas dans un aperçu ni dans un autre navigateur. Si Chrome le demande, installe ou mets à jour « Services Google Play pour la RA ».</p>
+  <p><strong>Sans RA :</strong> prends une photo de la pièce avec un objet de taille connue sur le même mur (porte, feuille A4) : « Mesurer sur une photo » en tire les cotes à confirmer au ruban. Le plus fiable reste « Mesures fiables » au mètre laser.</p>
+  <div class="bar"><button data-close data-pmopen>Mesurer sur une photo</button><button data-close data-mzopen>Mesures fiables</button><button data-close>Fermer</button></div>`)}
+let ARS=null;
+async function startARScan(){
+  if(!await arSupported())return arScanFallback();
+  try{await loadThree()}catch(e){return toast('Impossible de charger le moteur 3D (connexion ?).')}
+  const T=THREE,ui=$('#arsUI');ui.hidden=false;
+  const ren=new T.WebGLRenderer({alpha:true,antialias:true});ren.setPixelRatio(devicePixelRatio);ren.setSize(innerWidth,innerHeight);ren.xr.enabled=true;ren.domElement.style.cssText='position:fixed;inset:0;z-index:19';document.body.appendChild(ren.domElement);
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera();sc.add(new T.HemisphereLight(0xffffff,0x444444,1));
+  const ret=new T.Mesh(new T.RingGeometry(.025,.035,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x2f5bea}));ret.matrixAutoUpdate=false;ret.visible=false;sc.add(ret);
+  let session;try{session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:ui}})}catch(e){ui.hidden=true;ren.domElement.remove();return toast('La réalité augmentée a été refusée ou a échoué.')}
+  ren.xr.setReferenceSpaceType('local');await ren.xr.setSession(session);
+  const vs=await session.requestReferenceSpace('viewer'),hs=await session.requestHitTestSource({space:vs});
+  const st={session,step:'corners',pts:[],ys:[],close:null,fy:null,cy:null,doors:[],half:null,done:false,hint:''};ARS=st;
+  const mk=(c,r)=>{const m=new T.Mesh(new T.SphereGeometry(r,16,16),new T.MeshBasicMaterial({color:c}));sc.add(m);return m},marks=[];let line=null;
+  const lineMat=new T.LineBasicMaterial({color:0xff7a1a});
+  const redraw=(live)=>{if(line){sc.remove(line);line.geometry.dispose();line=null}const v=[...st.pts.map((p,i)=>new T.Vector3(p[0],st.ys[i],p[1]))];if(live)v.push(live);if(st.close)v.push(v[0].clone());if(v.length>1){line=new T.Line(new T.BufferGeometry().setFromPoints(v),lineMat);sc.add(line)}};
+  const txt=$('#arsTxt'),nx=$('#arsNext'),un=$('#arsUndo');
+  const upd=(live)=>{const n=st.pts.length;let t='',b='';
+    if(st.step==='corners'){const cur=live&&n?Math.hypot(live.x-st.pts[n-1][0],live.z-st.pts[n-1][1])*100:null;
+      t=n===0?'1/3 · Les coins. Place-toi dans un coin, bouge doucement le téléphone pour détecter le sol, vise le sol au pied du mur, dans le coin 1, puis touche l\'écran.':`1/3 · ${n} coin${n>1?'s':''} posé${n>1?'s':''}${cur!=null?` · mur ${L(n-1)} : ${fmt(Math.round(cur))} cm`:''}. Vise le coin ${n+1}${n>=3?', ou repasse sur le coin 1 pour fermer et mesurer la dérive':''}.`;
+      if(st.close)t=`Contour fermé (${n} coins). Passe à la hauteur.`;b=n>=3?'Suite : hauteur':'';}
+    else if(st.step==='height'){t=st.fy==null?'2/3 · La hauteur. Vise le sol contre un mur et touche l\'écran.':st.cy==null?'Vise maintenant le plafond, juste au-dessus, et touche l\'écran.':`Hauteur sous plafond : ${fmt(Math.round((st.cy-st.fy)*100))} cm.`;b=st.cy==null?'Passer la hauteur':'Suite : portes'}
+    else{t=st.half?'3/3 · Portes. Vise l\'autre bord de la porte (au sol) et touche l\'écran.':`3/3 · Portes${st.doors.length?` (${st.doors.length} mesurée${st.doors.length>1?'s':''})`:''}. Vise un bord de la porte, au sol, et touche l\'écran. Facultatif.`;b='Terminer et voir le plan'}
+    if(st.hint)t=st.hint+' '+t;txt.textContent=t;nx.textContent=b;nx.hidden=!b;un.hidden=!(st.pts.length||st.fy!=null||st.half||st.doors.length)};
+  const hitPose=()=>{if(!ret.visible)return null;const e=ret.matrix.elements;return{p:new T.Vector3().setFromMatrixPosition(ret.matrix),up:e[5]}};
+  session.addEventListener('select',()=>{const h=hitPose();st.hint='';if(!h){st.hint='Rien de détecté : bouge doucement le téléphone.';return upd()}
+    if(st.step==='corners'){if(st.close)return;if(h.up<.9){st.hint='Vise le sol, au pied du mur.';return upd()}
+      const n=st.pts.length;
+      if(n>=3&&Math.hypot(h.p.x-st.pts[0][0],h.p.z-st.pts[0][1])*100<=ARS_TOL+30){st.close=[h.p.x,h.p.z];redraw();return upd()}
+      st.pts.push([h.p.x,h.p.z]);st.ys.push(h.p.y);const m=mk(0xff7a1a,.012);m.position.copy(h.p);marks.push(m);redraw()}
+    else if(st.step==='height'){if(st.fy==null){if(h.up<.9){st.hint='Vise d\'abord le sol.';return upd()}st.fy=h.p.y}else if(st.cy==null){if(h.p.y-st.fy<1.5){st.hint='Ce point est trop bas : vise le plafond.';return upd()}st.cy=h.p.y}}
+    else{if(h.up<.9){st.hint='Vise le sol, au bord de la porte.';return upd()}
+      if(!st.half)st.half=[h.p.x,h.p.z];else{st.doors.push({a:st.half,b:[h.p.x,h.p.z]});st.half=null}}
+    upd()});
+  nx.addEventListener('click',()=>{if(st.step==='corners'&&st.pts.length>=3){st.step='height';st.hint='';redraw()}else if(st.step==='height'){st.step='doors';st.hint=''}else if(st.step==='doors'){st.done=true;session.end()}upd()});
+  un.addEventListener('click',()=>{st.hint='';if(st.step==='corners'){if(st.close)st.close=null;else{st.pts.pop();st.ys.pop();const m=marks.pop();if(m)sc.remove(m)}redraw()}else if(st.step==='height'){if(st.cy!=null)st.cy=null;else st.fy=null}else{if(st.half)st.half=null;else st.doors.pop()}upd()});
+  $('#arsEnd').addEventListener('click',()=>session.end());
+  session.addEventListener('end',()=>{ren.setAnimationLoop(null);ren.domElement.remove();ui.hidden=true;ARS=null;
+    if(!st.done)return;
+    try{const R=arScanPlan(st.pts,{close:st.close,floorY:st.fy,ceilY:st.cy,doors:st.doors});R.name='scan caméra (RA)';R.scale=1;SCAN=R;scanShow()}catch(e){toast('Il faut au moins 3 coins pour dessiner la pièce.')}});
+  let k=0;ren.setAnimationLoop((t,frame)=>{let live=null;if(frame){const hr=frame.getHitTestResults(hs);if(hr.length){const pose=hr[0].getPose(ren.xr.getReferenceSpace());ret.visible=true;ret.matrix.fromArray(pose.transform.matrix);live=new T.Vector3().setFromMatrixPosition(ret.matrix)}else ret.visible=false}
+    if(++k%6===0&&st.step==='corners'&&!st.close){redraw(live&&st.pts.length?live:null);upd(live)}ren.render(sc,cam)});
+  upd()}
+{const u=$('#arsUI');if(u)u.querySelectorAll('.arTop,.arBot').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()))}
 /* ---------- Voir un meuble en réalité augmentée, à taille réelle (WebXR / ARCore) ---------- */
 const ARF_COL=[['Bois clair','#c49a63'],['Bois foncé','#6b4a2f'],['Blanc','#efece4'],['Gris','#8d969b'],['Noir','#2b2b2b'],['Vert sauge','#a3b1a0'],['Bleu','#4f6d8f'],['Terracotta','#b8653f']];
 function arfColIdx(t){t=(t||'').toLowerCase();const k=[[/noyer|wengé|wenge|fonc|chêne fumé|acajou/,1],[/blanc|écru|ecru|crème|creme/,2],[/gris|béton|beton|anthracite/,3],[/noir/,4],[/vert|sauge/,5],[/bleu|marine/,6],[/terracotta|rouille|orange/,7]];for(const[re,i]of k)if(re.test(t))return i;return 0}
@@ -1594,6 +1666,7 @@ async function restoreHist(id){const h=HIST.find(x=>x.id===id);if(!h)return;awai
 function extraClick2(b,d,r,P){
   if(arfClick(d))return true;
   if('ar' in d){startAR();return true}
+  if('arscan' in d){startARScan();return true}
   if('aruse' in d){arUse();return true}
   if('arend' in d){if(AR)AR.session.end();return true}
   if('exppng' in d){offerExport('png');return true}
@@ -1623,10 +1696,19 @@ const GEM_VAR=['Variante fidèle : reste au plus près de mes consignes et de ma
   'Variante plus audacieuse : ose davantage sur les couleurs et les matières, toujours dans ma palette et mon budget.',
   'Variante épurée : moins d\'objets, des surfaces dégagées, une ambiance très calme.',
   'Variante chaleureuse : davantage de textiles, de bois et de lumières d\'appoint.'];
-let GEM={key:'',model:GEM_MODELS[0].id,n:3,size:'1K',furn:true},GEMST={},GEMRUN=null,GEMAV=null;
-async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s}catch(e){}}
-function gemCfgSave(){kvSet('gemcfg',{model:GEM.model,n:GEM.n,size:GEM.size,furn:GEM.furn})}
-const gemPrice=(m,s)=>{const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:null};
+/* Fournisseurs d'images : Gemini (par défaut) ou OpenAI. Chaque clé est rangée à part dans IndexedDB
+   (« gemkey », « oaikey »), jamais dans l'état S, les sauvegardes, l'historique ni le dépôt. */
+const OAI_API='https://api.openai.com/v1/';
+const PROVIDERS={gemini:{name:'Google Gemini (Nano Banana)',keyUrl:'https://aistudio.google.com/apikey',ph:'AIza…',re:/^[A-Za-z0-9_\-]{20,80}$/,kv:'gemkey'},
+  openai:{name:'OpenAI (gpt-image)',keyUrl:'https://platform.openai.com/api-keys',ph:'sk-…',re:/^[A-Za-z0-9_\-]{20,200}$/,kv:'oaikey',model:'gpt-image-1'}};
+let GEM={key:'',okey:'',provider:'gemini',omodel:'gpt-image-1',model:GEM_MODELS[0].id,n:3,size:'1K',furn:true,guide:true},GEMST={},GEMRUN=null,GEMAV=null;
+const gemCurKey=()=>GEM.provider==='openai'?GEM.okey:GEM.key;
+async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s}catch(e){}}
+function gemCfgSave(){kvSet('gemcfg',{provider:GEM.provider,omodel:GEM.omodel,model:GEM.model,n:GEM.n,size:GEM.size,furn:GEM.furn,guide:GEM.guide})}
+const gemPrice=(m,s)=>{if(GEM.provider!=='gemini')return null;const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:null};
+const curModel=()=>GEM.provider==='openai'?GEM.omodel:GEM.model;
+// Consignes de mesures ajoutées à chaque envoi : l'IA ne doit pas modifier la géométrie de la pièce.
+const GEM_GEO='Contraintes de mesures, impératives : garde exactement la géométrie de la pièce. Ne déplace, n\'agrandis et ne supprime ni mur, ni porte, ni fenêtre, ni radiateur, ni prise. Garde le cadrage, la perspective et les proportions de l\'image 1. Les meubles ajoutés ou remplacés doivent tenir aux dimensions indiquées dans la demande, sans dépasser sur une porte ou une fenêtre, et garder un passage libre. En cas de doute, change la décoration (couleurs, matières, textiles, luminaires, objets) plutôt que la structure.';
 const usd=(v,d=2)=>v.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:d})+' $';
 const gemMonth=()=>new Date().toISOString().slice(0,7);
 function gemInputs(){const r=room(),out=[];let base=null;
@@ -1634,17 +1716,19 @@ function gemInputs(){const r=room(),out=[];let base=null;
   const mo=moods(r).filter(p=>p.use).slice(0,3).map(p=>({blob:p.blob,what:'une image d\'inspiration (ambiance, couleurs, matières seulement)'}));
   const fu=GEM.furn?r.items.filter(it=>!it.test&&it.inv&&invStatus(it.inv)==='garder').map(it=>{const v=S.inv.find(x=>x.id===it.inv),p=v&&v.photo&&PH.get(v.photo);return p?{blob:p.blob,what:`mon meuble à garder « ${it.name} » (${fmt(it.w)} × ${fmt(it.d)} cm), à reproduire tel quel`}:null}).filter(Boolean).slice(0,3):[];
   return{base,extra:[...fu,...mo]}}
-function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=GEM.model,pr=gemPrice(m,GEM.size),st=GEMST[gemMonth()]||{n:0,usd:0};
-  if(!GEM.key){el.innerHTML=`<h2>Rendus IA dans l'app</h2><p class="lead">Avec ta propre clé Gemini, l'app envoie la photo, le plan coté et tes goûts directement à l'IA et range les variantes dans ta galerie. Compte environ ${usd(.034,3)} par image avec le modèle recommandé.</p>
-    <ol class="steps small"><li>Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio, page des clés</a> et crée une clé. La génération d'images n'a pas d'offre gratuite : active la facturation et fixe une alerte de budget (ex. 5 $ par mois).</li><li>Conseillé : dans Google Cloud, limite la clé à « Generative Language API » et au site de l'app (ex. <code>https://rliu-labs.github.io/*</code>).</li><li>Colle-la ci-dessous. Elle reste dans ce téléphone : elle n'est ni dans le dépôt, ni dans les sauvegardes.</li></ol>
-    <div class="row" style="align-items:end"><label class="f" style="margin:0;flex:1">Clé API Gemini<input id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…"></label><button class="pri" data-gemsave>Enregistrer la clé</button></div>`;return}
+function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=curModel(),pr=gemPrice(m,GEM.size),st=GEMST[gemMonth()]||{n:0,usd:0};
+  const PV=PROVIDERS[GEM.provider],provSel=`<label class="f">Fournisseur d'images<select id="gemProv">${Object.entries(PROVIDERS).map(([k,v])=>`<option value="${k}" ${k===GEM.provider?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`;
+  if(!gemCurKey()){el.innerHTML=`<h2>Rendus IA dans l'app</h2><p class="lead">Avec ta propre clé, l'app envoie la photo, le plan coté et tes goûts au fournisseur choisi et range les variantes dans ta galerie.</p>${provSel}
+    <ol class="steps small"><li>Ouvre <a href="${PV.keyUrl}" target="_blank" rel="noopener">la page des clés de ${GEM.provider==='openai'?'OpenAI':'Google AI Studio'}</a> et crée une clé. La génération d'images est payante : active la facturation et fixe une alerte de budget (ex. 5 $ par mois).</li>${GEM.provider==='gemini'?`<li>Conseillé : dans Google Cloud, limite la clé à « Generative Language API » et au site de l'app (ex. <code>https://rliu-labs.github.io/*</code>).</li>`:'<li>Conseillé : crée une clé avec des droits restreints et une limite de dépense mensuelle.</li>'}<li>Colle-la ci-dessous. Elle reste dans ce téléphone : elle n'est ni dans le dépôt, ni dans les sauvegardes.</li></ol>
+    <div class="row" style="align-items:end"><label class="f" style="margin:0;flex:1">Clé API<input id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="${PV.ph}"></label><button class="pri" data-gemsave>Enregistrer la clé</button></div>`;return}
   const {base,extra}=gemInputs(),noBase=S.mode==='photo'&&!base,agc=S.mode==='agencement',busy=!!GEMRUN;
-  el.innerHTML=`<h2>Rendus IA dans l'app</h2><p class="lead">Envoie la demande ci-dessus à Gemini et reçois ${GEM.n>1?`${GEM.n} variantes`:'une image'} directement dans ta galerie.</p>
-  <div class="row"><label class="f">Modèle<select id="gemModel">${GEM_MODELS.map(x=>`<option value="${x.id}" ${x.id===m?'selected':''}>${esc(x.name)}${GEMAV&&!GEMAV.includes(x.id)?' (indisponible avec ta clé)':''}</option>`).join('')}${GEM_MODELS.some(x=>x.id===m)?'':`<option value="${esc(m)}" selected>${esc(m)}</option>`}</select></label>
+  el.innerHTML=`<h2>Rendus IA dans l'app</h2><p class="lead">Envoie la demande ci-dessus à ${GEM.provider==='openai'?'OpenAI':'Gemini'} et reçois ${GEM.n>1?`${GEM.n} variantes`:'une image'} directement dans ta galerie.</p>${provSel}
+  <div class="row">${GEM.provider==='openai'?`<label class="f">Modèle (identifiant)<input id="oaiModel" value="${esc(GEM.omodel)}" maxlength="60" autocomplete="off" spellcheck="false"></label>`:`<label class="f">Modèle<select id="gemModel">${GEM_MODELS.map(x=>`<option value="${x.id}" ${x.id===m?'selected':''}>${esc(x.name)}${GEMAV&&!GEMAV.includes(x.id)?' (indisponible avec ta clé)':''}</option>`).join('')}${GEM_MODELS.some(x=>x.id===m)?'':`<option value="${esc(m)}" selected>${esc(m)}</option>`}</select></label>`}
   <label class="f">Définition<select id="gemSize"><option value="1K" ${GEM.size==='1K'?'selected':''}>1K (téléphone)</option><option value="2K" ${GEM.size==='2K'?'selected':''}>2K (impression)</option></select></label></div>
   <div class="chips" role="group" aria-label="Nombre de variantes">${[1,2,3,4].map(k=>`<button class="chip ${GEM.n===k?'on':''}" data-gemn="${k}">${k} variante${k>1?'s':''}</button>`).join('')}</div>
   <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px"><input type="checkbox" id="gemFurn" ${GEM.furn?'checked':''}> Joindre les photos de mes meubles à garder</label>
-  <p class="small">Envoi : ${S.mode==='plan3d'?'la vue 3D de la pièce':base?'la photo choisie':'aucune photo'}${extra.length?` + ${extra.length} image${extra.length>1?'s':''} (meubles, inspirations)`:''}. Coût estimé : <strong>${pr!=null?`${usd(pr*GEM.n)}`:'inconnu pour ce modèle'}</strong>${pr!=null?` (${usd(pr,3)} par image)`:''}. Ce mois-ci : ${st.n} image${st.n>1?'s':''}, environ ${usd(st.usd||0)}.</p>
+  <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px"><input type="checkbox" id="gemGuide" ${GEM.guide?'checked':''}> Joindre la vue 3D cotée comme guide des mesures (photo)</label>
+  <p class="small">Envoi : ${S.mode==='plan3d'?'la vue 3D de la pièce':base?'la photo choisie':'aucune photo'}${extra.length?` + ${extra.length} image${extra.length>1?'s':''} (meubles, inspirations)`:''}. Coût estimé : <strong>${pr!=null?`${usd(pr*GEM.n)}`:'inconnu pour ce modèle (voir la grille tarifaire du fournisseur)'}</strong>${pr!=null?` (${usd(pr,3)} par image)`:''}. Ce mois-ci : ${st.n} image${st.n>1?'s':''}, environ ${usd(st.usd||0)}.</p>
   ${agc?'<div class="msg w">Le mode « Idées d\'agencement » donne du texte : choisis « Redécorer ma photo » ou « Depuis la vue 3D » pour générer des images.</div>':''}
   ${noBase?'<div class="msg w">Choisis d\'abord une photo de la pièce dans l\'onglet Style › Images.</div>':''}
   <div class="bar">${busy?'<button class="danger" data-gemstop>Arrêter</button>':`<button class="pri" data-gemgo ${agc||noBase?'disabled':''}>Générer ${GEM.n>1?`${GEM.n} variantes`:'le rendu'}</button>`}<button data-gemtest>Vérifier la clé</button><button class="ghost" data-gemforget>Oublier la clé</button></div>
@@ -1652,14 +1736,20 @@ function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=GEM.mod
 function gemStatus(h){const o=$('#gemOut');if(o)o.innerHTML=h}
 function b64(blob){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(blob)})}
 function unb64(s,type){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:type||'image/png'})}
-async function gemFetch(url,opt){return fetch(url,{...opt,referrerPolicy:'origin',headers:{...(opt&&opt.headers||{}),'x-goog-api-key':GEM.key}})}
+async function gemFetch(url,opt){const h={...(opt&&opt.headers||{})};if(GEM.provider==='openai')h.Authorization='Bearer '+GEM.okey;else h['x-goog-api-key']=GEM.key;return fetch(url,{...opt,referrerPolicy:'origin',headers:h})}
 function gemErr(status,j){const m=(j&&j.error&&j.error.message)||'';
+  if(GEM.provider==='openai'){if(status===401)return'Clé refusée par OpenAI : vérifie-la ou crée-en une nouvelle.';if(status===403)return'Accès refusé : l\'organisation doit peut-être être vérifiée pour ce modèle d\'images.';if(status===404)return'Ce modèle n\'existe pas avec ta clé : vérifie son identifiant.';if(status===429)return'Quota atteint ou crédit épuisé. Vérifie la facturation puis réessaie.';if(status>=500)return'OpenAI est momentanément indisponible, réessaie dans un instant.';return`Erreur ${status}${m?` : ${m.slice(0,200)}`:''}`}
   if(status===400&&/API key/i.test(m))return'Clé refusée par Google : vérifie-la ou crée-en une nouvelle.';
   if(status===403)return'Accès refusé : la clé est peut-être limitée à un autre site ou à une autre API.';
   if(status===404)return'Ce modèle n\'est pas disponible avec ta clé : appuie sur « Vérifier la clé » puis choisis-en un autre.';
   if(status===429)return'Quota atteint ou facturation non activée (la génération d\'images n\'est pas gratuite). Réessaie dans une minute ou vérifie la facturation dans AI Studio.';
   if(status>=500)return'Google est momentanément indisponible, réessaie dans un instant.';
   return`Erreur ${status}${m?` : ${m.slice(0,200)}`:''}`}
+async function oaiOne(text,blobs,signal){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size','1536x1024');
+  blobs.slice(0,16).forEach((b,i)=>fd.append('image[]',b,`image${i+1}.jpg`));
+  const res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd});let j=null;try{j=await res.json()}catch(e){}
+  if(!res.ok)throw new Error(gemErr(res.status,j));const d=j&&j.data&&j.data[0];
+  if(!d||!d.b64_json)throw new Error('OpenAI n\'a pas renvoyé d\'image cette fois.');return{img:unb64(d.b64_json,'image/png'),txt:''}}
 async function gemOne(parts,signal){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE']}};
   const res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let j=null;try{j=await res.json()}catch(e){}if(!res.ok)throw new Error(gemErr(res.status,j));
@@ -1671,37 +1761,40 @@ async function gemOne(parts,signal){const body={contents:[{role:'user',parts}],g
 async function gemGenerate(){if(GEMRUN)return;const r=room(),{base,extra}=gemInputs();let main=base;
   try{if(S.mode==='plan3d')main={blob:await snap3D(),what:mock3D()}}catch(e){return toast('La vue 3D n\'a pas pu être capturée.')}
   if(!main)return toast('Choisis d\'abord une photo de la pièce.');
-  const imgs=[main,...extra],prompt=$('#prompt')?$('#prompt').value:buildPrompt(),n=GEM.n,ctl=new AbortController();GEMRUN=ctl;renderIA();
+  let guide=null;if(GEM.guide&&S.mode==='photo'){try{guide={blob:await snap3D(),what:'le plan 3D coté de la pièce, uniquement pour respecter les dimensions et l\'emplacement des murs, portes, fenêtres et meubles (ne recopie pas son style graphique)'}}catch(e){}}
+  const imgs=[main,...(guide?[guide]:[]),...extra],prompt=($('#prompt')?$('#prompt').value:buildPrompt())+'\n\n'+GEM_GEO,n=GEM.n,ctl=new AbortController();GEMRUN=ctl;renderIA();
   gemStatus(`<p class="small">Préparation des images…</p>`);
-  let enc;try{enc=await Promise.all(imgs.map(async x=>{const b=x.blob.size>1.5e6||x.blob.type!=='image/jpeg'?await shrink(x.blob,2048):x.blob;return{inline_data:{mime_type:'image/jpeg',data:await b64(b)}}}))}catch(e){GEMRUN=null;renderIA();return toast('Une image n\'a pas pu être préparée.')}
+  let blobs,enc;try{blobs=await Promise.all(imgs.map(x=>x.blob.size>1.5e6||x.blob.type!=='image/jpeg'?shrink(x.blob,2048):x.blob));enc=GEM.provider==='gemini'?await Promise.all(blobs.map(async b=>({inline_data:{mime_type:'image/jpeg',data:await b64(b)}}))):null}catch(e){GEMRUN=null;renderIA();return toast('Une image n\'a pas pu être préparée.')}
   const intro=`Images jointes, dans l'ordre : ${imgs.map((x,i)=>`image ${i+1} = ${x.what}`).join(' ; ')}.`,size=`Format : même cadrage et même proportion que l'image 1, définition ${GEM.size}.`;
   let done=0;const tick=()=>gemStatus(`<p class="small">Génération en cours : ${done} / ${n} reçue${done>1?'s':''}. Compte 10 à 40 secondes par image.</p>`);tick();
-  const jobs=Array.from({length:n},(_,k)=>gemOne([{text:[prompt,'',intro,size,n>1?GEM_VAR[k%GEM_VAR.length]:''].filter(Boolean).join('\n')},...enc],ctl.signal).then(async o=>{done++;tick();
-    const blob=await shrink(o.img,2048).catch(()=>o.img),p={id:uid(),room:r.id,inv:null,blob,date:Date.now()+k,kind:'render',before:r.photo,scen:r.scen,mode:S.mode,fav:false,ai:GEM.model,txt:o.txt};
+  const jobs=Array.from({length:n},(_,k)=>{const txt=[prompt,'',intro,size,n>1?GEM_VAR[k%GEM_VAR.length]:''].filter(Boolean).join('\n');return(GEM.provider==='openai'?oaiOne(txt,blobs,ctl.signal):gemOne([{text:txt},...enc],ctl.signal))}).map((pr,k)=>pr.then(async o=>{done++;tick();
+    const blob=await shrink(o.img,2048).catch(()=>o.img),p={id:uid(),room:r.id,inv:null,blob,date:Date.now()+k,kind:'render',before:r.photo,scen:r.scen,mode:S.mode,fav:false,ai:curModel(),txt:o.txt};
     await phPut(p);addPhotoMem(p);renderGal();return p}));
   const res=await Promise.allSettled(jobs);GEMRUN=null;
   const ok=res.filter(x=>x.status==='fulfilled').map(x=>x.value),ko=res.filter(x=>x.status==='rejected').map(x=>x.reason);
-  if(ok.length){const mth=gemMonth(),st=GEMST[mth]||{n:0,usd:0};st.n+=ok.length;st.usd=Math.round(((st.usd||0)+(gemPrice(GEM.model,GEM.size)||0)*ok.length)*1000)/1000;GEMST[mth]=st;kvSet('gemstats',GEMST)}
+  if(ok.length){const mth=gemMonth(),st=GEMST[mth]||{n:0,usd:0};st.n+=ok.length;st.usd=Math.round(((st.usd||0)+(gemPrice(curModel(),GEM.size)||0)*ok.length)*1000)/1000;GEMST[mth]=st;kvSet('gemstats',GEMST)}
   renderIA();
   const aborted=ctl.signal.aborted,err=[...new Set(ko.map(e=>e&&e.name==='AbortError'?'Génération arrêtée.':(e&&e.message)||'Erreur inconnue.'))];
   gemStatus(`${ok.length?`<div class="msg k">${ok.length} variante${ok.length>1?'s':''} ajoutée${ok.length>1?'s':''} à ta galerie ci-dessous.</div>`:''}${err.length?`<div class="msg w">${err.map(esc).join('<br>')}</div>`:''}
     ${ok.length?`<div class="grid" style="margin-top:10px">${ok.map(p=>`<div class="ph"><img src="${p.url}" alt="Variante générée" data-ba="${esc(p.id)}" style="cursor:zoom-in"><div class="bar"><button data-ba="${esc(p.id)}">Avant / après</button>${p.txt?`<button data-gemtxt="${esc(p.id)}">Liste et prix</button>`:''}</div></div>`).join('')}</div>`:''}`);
   if(ok.length)toast(`${ok.length} rendu${ok.length>1?'s':''} reçu${ok.length>1?'s':''}`);else if(!aborted&&err.length)toast(err[0])}
-async function gemTest(){gemStatus('<p class="small">Vérification de la clé…</p>');try{const res=await gemFetch(GEM_API.replace(/\/$/,'')+'?pageSize=1000',{});let j=null;try{j=await res.json()}catch(e){}
+async function gemTest(){gemStatus('<p class="small">Vérification de la clé…</p>');if(GEM.provider==='openai'){try{const res=await gemFetch(OAI_API+'models',{});let j=null;try{j=await res.json()}catch(e){}if(!res.ok)return gemStatus(`<div class="msg w">${esc(gemErr(res.status,j))}</div>`);return gemStatus('<div class="msg k">Clé valide.</div><p class="note">La vérification est gratuite ; seule la génération d\'images est facturée.</p>')}catch(e){return gemStatus('<div class="msg w">Pas de réponse d\'OpenAI : vérifie la connexion.</div>')}}try{const res=await gemFetch(GEM_API.replace(/\/$/,'')+'?pageSize=1000',{});let j=null;try{j=await res.json()}catch(e){}
   if(!res.ok)return gemStatus(`<div class="msg w">${esc(gemErr(res.status,j))}</div>`);
   const ids=((j&&j.models)||[]).map(x=>String(x.name||'').replace(/^models\//,'')).filter(x=>/image|banana/.test(x)&&!/imagen/.test(x));GEMAV=ids;renderIA();
   gemStatus(`<div class="msg k">Clé valide. Modèles d'images disponibles : ${ids.length?ids.map(esc).join(', '):'aucun listé'}.</div>${ids.length&&!ids.includes(GEM.model)?`<div class="msg w">Le modèle choisi (${esc(GEM.model)}) n'apparaît pas dans la liste : choisis-en un autre.</div>`:''}<p class="note">La vérification est gratuite ; seule la génération d'images est facturée.</p>`)}catch(e){gemStatus('<div class="msg w">Pas de réponse de Google : vérifie la connexion.</div>')}}
 function gemClick(b,d){
-  if('gemsave' in d){const v=($('#gemKey').value||'').trim();if(!/^[A-Za-z0-9_\-]{20,80}$/.test(v))return toast('Cette clé ne ressemble pas à une clé Gemini (« AIza… »).'),true;GEM.key=v;kvSet('gemkey',v);renderIA();toast('Clé enregistrée sur ce téléphone');gemTest();return true}
-  if('gemforget' in d){modal(`<h3>Oublier la clé Gemini ?</h3><p>Elle sera effacée de ce téléphone. Les rendus déjà reçus restent dans ta galerie.</p><div class="bar"><button class="danger" data-gemforgetok data-close>Oublier la clé</button><button data-close>Annuler</button></div>`);return true}
-  if('gemforgetok' in d){GEM.key='';GEMAV=null;kvSet('gemkey','');renderIA();toast('Clé effacée');return true}
+  if('gemsave' in d){const v=($('#gemKey').value||'').trim(),PV=PROVIDERS[GEM.provider];if(!PV.re.test(v))return toast(`Cette clé ne ressemble pas à une clé ${GEM.provider==='openai'?'OpenAI':'Gemini'} (« ${PV.ph} »).`),true;if(GEM.provider==='openai')GEM.okey=v;else GEM.key=v;kvSet(PV.kv,v);renderIA();toast('Clé enregistrée sur ce téléphone');gemTest();return true}
+  if('gemforget' in d){modal(`<h3>Oublier la clé ${GEM.provider==='openai'?'OpenAI':'Gemini'} ?</h3><p>Elle sera effacée de ce téléphone. Les rendus déjà reçus restent dans ta galerie.</p><div class="bar"><button class="danger" data-gemforgetok data-close>Oublier la clé</button><button data-close>Annuler</button></div>`);return true}
+  if('gemforgetok' in d){if(GEM.provider==='openai'){GEM.okey='';kvSet('oaikey','')}else{GEM.key='';kvSet('gemkey','')}GEMAV=null;renderIA();toast('Clé effacée');return true}
   if(d.gemn){GEM.n=+d.gemn;gemCfgSave();renderIA();return true}
-  if('gemgo' in d){gemGenerate();return true}
+  if('gemgo' in d){const {base,extra}=gemInputs(),PV=PROVIDERS[GEM.provider],pr=gemPrice(curModel(),GEM.size),k=(S.mode==='plan3d'?1:base?1:0)+(GEM.guide&&S.mode==='photo'?1:0)+extra.length;
+    modal(`<h3>Envoyer à ${esc(PV.name)} ?</h3><p>Ces données quittent ton téléphone et sont reçues par ce service tiers :</p><ul class="small"><li>${S.mode==='plan3d'?'la vue 3D de la pièce':'la photo de la pièce'}${GEM.guide&&S.mode==='photo'?' et la vue 3D cotée':''}${extra.length?`, ${extra.length} image${extra.length>1?'s':''} (meubles à garder, inspirations)`:''} : ${k} image${k>1?'s':''} par variante, ${GEM.n} variante${GEM.n>1?'s':''} ;</li><li>le texte de la demande (goûts, budget, cotes du plan).</li></ul><p class="small">Coût : ${pr!=null?usd(pr*GEM.n):'selon la grille du fournisseur'}. Ta clé n'est envoyée qu'à ce fournisseur.</p><div class="bar"><button class="pri" data-gemgook data-close>Envoyer</button><button data-close>Annuler</button></div>`);return true}
+  if('gemgook' in d){gemGenerate();return true}
   if('gemstop' in d){if(GEMRUN)GEMRUN.abort();return true}
   if('gemtest' in d){gemTest();return true}
   if(d.gemtxt){const p=PH.get(d.gemtxt);if(p)modal(`<h3>Ce que Gemini a ajouté</h3><p style="white-space:pre-wrap">${esc(p.txt)}</p><p class="note">Prix estimés par l'IA, à vérifier en magasin.</p><div class="bar"><button data-close>Fermer</button></div>`);return true}
   return false}
-document.addEventListener('change',e=>{const el=e.target;if(el.id==='gemModel'){GEM.model=el.value;gemCfgSave();renderIA()}else if(el.id==='gemSize'){GEM.size=el.value;gemCfgSave();renderIA()}else if(el.id==='gemFurn'){GEM.furn=el.checked;gemCfgSave();renderIA()}});
+document.addEventListener('change',e=>{const el=e.target;if(el.id==='gemModel'){GEM.model=el.value;gemCfgSave();renderIA()}else if(el.id==='gemProv'&&el.value in PROVIDERS){GEM.provider=el.value;GEMAV=null;gemCfgSave();renderIA()}else if(el.id==='oaiModel'){const v=el.value.trim();if(/^[A-Za-z0-9.\-_]{3,60}$/.test(v)){GEM.omodel=v;gemCfgSave()}else toast('Identifiant de modèle invalide.')}else if(el.id==='gemGuide'){GEM.guide=el.checked;gemCfgSave();renderIA()}else if(el.id==='gemSize'){GEM.size=el.value;gemCfgSave();renderIA()}else if(el.id==='gemFurn'){GEM.furn=el.checked;gemCfgSave();renderIA()}});
 
 /* ---------- Détection des meubles existants sur une photo (Gemini, clé de l'onglet Rendus) ----------
    La photo de la pièce part à un modèle texte de Gemini (peu coûteux), avec le plan coté pour l'échelle.
@@ -3804,12 +3897,12 @@ async function scanFile(f){if(!f)return;if(f.size>250e6)return toast('Fichier tr
 function scanShow(){const R=SCAN,W=scanWalls(R),P=W.P,xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0,pad=Math.max(w,h)*.12,r=room(),a=Math.abs(area(P))/1e4;
   modal(`<h3>Scan importé · ${esc(R.name)}</h3><svg viewBox="${x0-pad} ${y0-pad} ${w+2*pad} ${h+2*pad}" style="width:100%;max-height:44vh;background:#fbfaf6;border-radius:10px;border:1px solid var(--line)" role="img" aria-label="Contour de la pièce scannée"><polygon points="${P.map(p=>p.join(',')).join(' ')}" fill="#d9c3a0" fill-opacity=".35" stroke="#1f2a2e" stroke-width="${Math.max(w,h)/150}"/>${P.map((p,i)=>{const q=P[(i+1)%P.length];return`<text x="${(p[0]+q[0])/2}" y="${(p[1]+q[1])/2}" font-size="${Math.max(w,h)/22}" text-anchor="middle" fill="#2f5bea" font-family="Inter Tight,sans-serif" font-weight="700">${L(i)}</text>`}).join('')}${W.ops.map(o=>{const p=P[o.wall],q=P[(o.wall+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,u=[(q[0]-p[0])/l,(q[1]-p[1])/l],A=[p[0]+u[0]*o.offset,p[1]+u[1]*o.offset],B=[A[0]+u[0]*o.width,A[1]+u[1]*o.width];return`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${o.type==='porte'?'#b4441f':'#2f5bea'}" stroke-width="${Math.max(w,h)/60}"/>`}).join('')}</svg>
   <p class="small">${W.walls.length} murs : ${W.walls.map((x,i)=>`${L(i)} ${f1(x.len)}`).join(', ')} cm · hauteur ${fmt(W.height)} cm${R.ceil?'':' (plafond peu visible dans le scan : vérifie-la)'} · ${fmt1(a)} m²${W.ops.length?` · ${W.ops.filter(o=>o.type==='porte').length} porte(s), ${W.ops.filter(o=>o.type==='fenetre').length} fenêtre(s)`:''}.</p>
-  <div class="msg ${R.fall?'w':'k'}">${R.fall?'Contour mal fermé (porte ouverte, vitre, zone non scannée) : l\'app a pris le rectangle qui englobe les murs. Marge d\'environ ± 8 cm : reprends les cotes au laser.':`Précision attendue : ± ${R.u} cm environ (LiDAR). Les cotes sont recalées sur la surface des murs.`}${R.src!=='RoomPlan'?' Portes et fenêtres ne sont pas lues dans un maillage : ajoute-les ensuite.':''}</div>
+  <div class="msg ${R.fall||R.grade==='faible'?'w':'k'}">${R.src==='RA'?`Relevé à la caméra : précision attendue ± ${R.u} cm par mur (RA du téléphone, sans LiDAR). ${esc(R.info.join(' '))} Confirme les cotes au mètre ruban ou laser avant d'acheter ou de commander.`:R.fall?'Contour mal fermé (porte ouverte, vitre, zone non scannée) : l\'app a pris le rectangle qui englobe les murs. Marge d\'environ ± 8 cm : reprends les cotes au laser.':`Précision attendue : ± ${R.u} cm environ (LiDAR). Les cotes sont recalées sur la surface des murs.`}${R.src!=='RoomPlan'&&R.src!=='RA'?' Portes et fenêtres ne sont pas lues dans un maillage : ajoute-les ensuite.':''}</div>
   ${R.pts?`<label class="f" style="margin-top:10px">Axe vertical du scan (si le plan paraît couché)<select data-scanup><option value="1"${R.up===1?' selected':''}>Y vers le haut</option><option value="2"${R.up===2?' selected':''}>Z vers le haut</option><option value="0"${R.up===0?' selected':''}>X vers le haut</option></select></label>`:''}
   <label class="f" style="margin-top:10px">Recaler l'échelle (scan photo sans LiDAR) : longueur réelle du mur A mesurée au laser, en cm<input type="text" inputmode="decimal" data-scanref placeholder="${f1(W.walls[0].len)}"></label>
   <div class="bar"><button class="pri" data-scanapply="cur">Remplacer les murs de « ${esc(r.name)} »</button><button data-scanapply="new">Créer une nouvelle pièce</button><button data-close>Annuler</button></div>
   <p class="note">Le S24 Ultra n'a pas de capteur LiDAR : le scan se fait sur un iPhone ou iPad Pro (apps de scan qui exportent en OBJ, PLY ou RoomPlan JSON), ou en photogrammétrie sur Android (moins précis : recale alors l'échelle avec une cote mesurée).</p>`)}
-function scanApply(where){const W=scanWalls(SCAN),now={tool:'scan',t:Date.now(),uw:W.walls.map(()=>SCAN.u),uh:SCAN.ceil?SCAN.u:null,ua:null,src:SCAN.src,grade:SCAN.fall?'faible':'bonne'};
+function scanApply(where){const W=scanWalls(SCAN),now={tool:'scan',t:Date.now(),uw:W.walls.map(()=>SCAN.u),uh:SCAN.ceil?SCAN.u:null,ua:null,src:SCAN.src,grade:SCAN.grade||(SCAN.fall?'faible':'bonne')};
   if(where==='new'){const r={id:uid(),name:`Pièce ${S.rooms.length+1} (scan)`,type:'Chambre',height:W.height,diag:'',walls:W.walls,ops:W.ops,items:[],photo:null,extra:'',mes:now};S.rooms.push(r);S.cur=r.id;S.sel=null;save();$('#modal').style.display='none';all();go('piece');toast('Nouvelle pièce créée depuis le scan : donne-lui un nom et son type.');return}
   const r=room(),old=JSON.stringify({walls:r.walls,ops:r.ops,height:r.height,diag:r.diag,mes:r.mes});r.walls=W.walls;r.height=W.height;r.diag='';r.mes=now;
   if(W.ops.length)r.ops=[...W.ops,...r.ops.filter(o=>!['porte','fenetre','porte-fenetre'].includes(o.type)&&o.wall<W.walls.length)];else r.ops=r.ops.filter(o=>o.wall<W.walls.length);
@@ -3835,7 +3928,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   c.querySelectorAll('select[data-b$=".turn"]').forEach(s=>{const i=+s.dataset.b.split('.')[2],v=+r.walls[i].turn;if(![...s.options].some(o=>+o.value===v)){const o=new Option(`${v>=0?'droite':'gauche'} ${f1(Math.abs(v))}° (mesuré)`,String(v),true,true);s.add(o,0)}});
   const bar=c.querySelector('[data-ar]');if(bar)bar.parentElement.insertAdjacentHTML('afterbegin','<button class="pri" data-mzopen>Mesures fiables (laser, scan)</button>'),bar.classList.remove('pri');
   const m=r.mes;if(obj(m)&&Array.isArray(m.uw)){const t=m.tool==='scan'?`scan ${m.src||'3D'}`:(MZ_TOOLS[m.tool]||['mesure'])[0].toLowerCase();c.querySelector('h3').insertAdjacentHTML('afterend',`<div class="msg ${m.grade==='faible'||m.grade==='moyenne'?'w':'k'}" style="margin:0 0 10px">Cotes prises au ${esc(t)} le ${new Date(+m.t||Date.now()).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})} : ± ${fmm(Math.max(...m.uw.map(Number).filter(Number.isFinite),0))} par mur${m.ua?`, surface ± ${m.ua<.01?'moins de 0,01':(Math.round(m.ua*100)/100).toLocaleString('fr-FR')} m²`:''}. Une cote modifiée à la main n'a plus cette garantie.</div>`)}}}
-window.__deco.mz={open:mzOpen,state:()=>MZ,analyse:()=>mzAnalyse(),parse:mzParse,quadFit,meshPlan,roomPlanPlan,scanWalls,plyPts,objPts,put:mzPut,scan:()=>SCAN,scanFile};
+window.__deco.ars={plan:arScanPlan,show:R=>{R.name=R.name||'scan';R.scale=1;SCAN=R;scanShow()}};window.__deco.mz={open:mzOpen,state:()=>MZ,analyse:()=>mzAnalyse(),parse:mzParse,quadFit,meshPlan,roomPlanPlan,scanWalls,plyPts,objPts,put:mzPut,scan:()=>SCAN,scanFile};
 /* ---------- Réagencer l'existant ----------
    Pour une pièce déjà meublée : la disposition actuelle devient « Avant » et une copie « Après »
    sert aux essais. Inventaire de l'existant (garder, déplacer, vendre, remplacer), contraintes
@@ -4478,6 +4571,103 @@ $('#planBox').addEventListener('pointerup',stEnd,true);$('#planBox').addEventLis
 
 window.__deco.evalTxt=()=>evaluate(room()).map(x=>x.t);window.__deco.evalAll=()=>evaluate(room());window.__deco.buildPrompt=()=>buildPrompt();window.__deco.drawPlan=()=>drawPlan();
 window.__deco.studio={partsOf,partSpans,partRects,partIssues,zoneAuto,zoneReport,altItem,setOpen,applyMoment,moment,twoStateIssues,opMode,zones:r=>zones(r),demoStudio,SM};
+/* ---------- Ambiances : variantes de décoration d'une pièce, comparées avec leur coût ----------
+   Une ambiance = couleurs des murs, finition, sol, disposition des meubles (un scénario) et luminaires.
+   Le coût s'appuie sur les calculs existants : peinture (peCalc), sol (solCalc), meubles du scénario (scenCost).
+   Tout est gardé sur l'appareil, dans la pièce (r.ambs). */
+const AMB_MAX=6,AMB_CMP=3;
+const AMB_LAMP_PRICE={plafonnier:40,suspension:70,lampadaire:60,poser:30,chevet:25,applique:35};
+const AMB_FLOORCOL={chene:'#d9bd8f',noyer:'#6e4a30',carrelage:'#e6e2da',ciment:'#bdb3a3',beton:'#a9a9a6',moquette:'#cdbfa6'};
+const ambsOf=r=>(r.ambs=Array.isArray(r.ambs)?r.ambs:[]);
+const ambNum=(v,min,max)=>{const n=+v;return Number.isFinite(n)?Math.max(min,Math.min(max,n)):0};
+function cleanAmb(a,nWalls){if(!obj(a)||!a.id)return null;
+  return{id:String(a.id),name:typeof a.name==='string'&&a.name.trim()?a.name.slice(0,60):'Ambiance',paint:cleanPaint(a.paint,nWalls),
+    floor:Object.prototype.hasOwnProperty.call(FLOORS,a.floor)?a.floor:'',wallFin:Object.prototype.hasOwnProperty.call(WALLF,a.wallFin)?a.wallFin:'peinture',
+    newFloor:a.newFloor===true,solMat:Object.prototype.hasOwnProperty.call(SOL_MAT,a.solMat)?a.solMat:'parquet',
+    lamps:cleanLamps(a.lamps),buyLamps:a.buyLamps!==false,scen:typeof a.scen==='string'?a.scen:'',extra:ambNum(a.extra,0,100000),
+    colors:arr(a.colors).filter(isHex).slice(0,6)}}
+const ambSnap=(r,name)=>({id:uid(),name,paint:cleanPaint(JSON.parse(JSON.stringify(r.paint||{})),r.walls.length),floor:floorOf(r),wallFin:wallFinOf(r),
+  newFloor:false,solMat:solState(r).mat,lamps:cleanLamps(JSON.parse(JSON.stringify(lampsOf(r)))),buyLamps:true,scen:r.scen||'',extra:0,colors:[]});
+// Pièce « virtuelle » avec les réglages d'une ambiance : sert à réutiliser les calculs existants sans toucher à la vraie pièce.
+function ambRoom(r,a){peRoom(r);const s=solState(r);
+  return{...r,paint:a.paint,floor:a.floor||floorOf(r),wallFin:a.wallFin,lamps:a.lamps,sol:{...s,mat:a.solMat},peinture:r.peinture}}
+function ambCost(r,a){const rc=ambRoom(r,a),sc=r.scens.find(x=>x.id===a.scen)||r.scens.find(x=>x.id===r.scen)||r.scens[0];
+  const furn=scenCost(r,sc.items),paint=painted(rc)?peCalc(rc):null,sol=a.newFloor?solCalc(rc):null,
+    lamps=a.buyLamps?a.lamps.map(l=>({t:l.type,p:AMB_LAMP_PRICE[l.type]||0})):[];
+  const cP=paint?paint.tot.cost:0,cS=sol?sol.total:0,cL=lamps.reduce((s,l)=>s+l.p,0),cF=furn.t,cX=+a.extra||0;
+  return{paint,sol,furn,sc,lamps,cP,cS,cL,cF,cX,t:cP+cS+cL+cF+cX,miss:furn.miss}}
+const ambCols=(r,a)=>{const rc=ambRoom(r,a),n=r.walls.length;return[0,1,2].map(i=>wallColor(rc,Math.min(i,n-1)))}
+function ambMini(r,a){const [c0,c1,c2]=ambCols(r,a),f=AMB_FLOORCOL[a.floor||floorOf(r)]||'#d9bd8f',lamp=a.lamps.some(l=>l.on);
+  return`<svg viewBox="0 0 200 124" style="width:100%;display:block;border-radius:8px" role="img" aria-label="Aperçu des couleurs : murs ${esc(cname(c0))}, sol ${esc(FLOORS[a.floor||floorOf(r)])}">
+  <rect width="200" height="124" fill="#e9e5dc"/><polygon points="30,14 170,14 170,84 30,84" fill="${c0}"/><polygon points="6,2 30,14 30,84 6,108" fill="${c1}"/><polygon points="194,2 170,14 170,84 194,108" fill="${c2}"/>
+  <polygon points="6,108 30,84 170,84 194,108 194,124 6,124" fill="${f}"/><polygon points="6,2 30,14 170,14 194,2" fill="#f7f4ee"/>
+  ${lamp?'<circle cx="100" cy="14" r="5" fill="#ffd98a"/><line x1="100" y1="14" x2="100" y2="2" stroke="#8a8372" stroke-width="1"/>':''}
+  <polygon points="6,108 30,84 170,84 194,108" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="1"/></svg>`}
+function ambLampTxt(a){const m={};a.lamps.forEach(l=>{m[l.type]=(m[l.type]||0)+1});const s=Object.entries(m).map(([k,n])=>`${n} ${LAMPS[k][0].toLowerCase()}${n>1&&!/s$/.test(LAMPS[k][0])?'s':''}`).join(', ');return s?`${s} (${fmt(a.lamps.filter(l=>l.on).reduce((x,l)=>x+l.lm,0))} lm)`:'Aucun luminaire'}
+let AMBSEL='',AMBCMP=[];
+function renderAmb(){const el=$('#ambCard');if(!el||!S)return;const r=room(),A=ambsOf(r);if(!A.some(x=>x.id===AMBSEL))AMBSEL=A[0]?A[0].id:'';
+  const a=A.find(x=>x.id===AMBSEL),B=+S.profile.budget||0;
+  let ed='';
+  if(a){const c=ambCost(r,a),cols=ambCols(r,a),n=r.walls.length,accWall=(a.paint.walls||[]).findIndex(h=>h),acc=accWall>=0?a.paint.walls[accWall]:'#a3b1a0';
+    ed=`<div class="item" style="margin-top:12px"><div class="row" style="align-items:end"><label class="f" style="margin:0">Nom<input data-ambf="name" value="${esc(a.name)}" maxlength="60"></label><label class="f" style="margin:0">Autres dépenses (€)<input type="number" inputmode="numeric" min="0" data-ambf="extra" value="${a.extra||''}" placeholder="rideaux, textiles, déco…"></label></div>
+    <div class="row" style="margin-top:8px;align-items:end"><label class="f" style="margin:0">Couleur des murs<input type="color" data-ambf="wall" value="${esc(a.paint.all||cols[0])}" style="min-height:44px"></label>
+    <label class="f" style="margin:0">Mur d'accent<select data-ambf="accwall"><option value="">Aucun</option>${r.walls.map((_,i)=>`<option value="${i}"${i===accWall?' selected':''}>Mur ${L(i)}</option>`).join('')}</select></label>${accWall>=0?`<label class="f" style="margin:0">Couleur d'accent<input type="color" data-ambf="acc" value="${esc(acc)}" style="min-height:44px"></label>`:''}</div>
+    ${S.profile.palette.length?`<div class="chips" style="margin-top:6px" aria-label="Couleurs de ta palette">${S.profile.palette.map(h=>`<button class="chip" data-ambpal="${esc(h)}" title="Murs en ${esc(cname(h))}"><i style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${esc(h)};border:1px solid #0003;vertical-align:-2px"></i> ${esc(cname(h))}</button>`).join('')}</div>`:''}
+    <div class="row" style="margin-top:8px"><label class="f" style="margin:0">Finition des murs<select data-ambf="wallFin">${Object.entries(WALLF).map(([k,v])=>`<option value="${k}"${k===a.wallFin?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
+    <label class="f" style="margin:0">Sol (rendu 3D)<select data-ambf="floor">${Object.entries(FLOORS).map(([k,v])=>`<option value="${k}"${k===(a.floor||floorOf(r))?' selected':''}>${esc(v)}</option>`).join('')}</select></label></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-ambf="newFloor"${a.newFloor?' checked':''} style="width:20px;min-height:20px"> Poser un nouveau revêtement de sol (compté dans le coût)</label>
+    ${a.newFloor?`<label class="f" style="margin-top:6px">Revêtement<select data-ambf="solMat">${Object.entries(SOL_MAT).map(([k,v])=>`<option value="${k}"${k===a.solMat?' selected':''}>${esc(v.n)}</option>`).join('')}</select></label>`:''}
+    <label class="f" style="margin-top:8px">Disposition des meubles<select data-ambf="scen">${r.scens.map(x=>`<option value="${esc(x.id)}"${x.id===(a.scen||r.scen)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <p class="small" style="margin:6px 0 0">Luminaires : ${esc(ambLampTxt(a))}. <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-ambf="buyLamps"${a.buyLamps?' checked':''} style="width:18px;min-height:18px"> à acheter</label></p>
+    <div class="bar" style="margin-top:10px"><button class="pri" data-amb="apply">Voir dans la pièce</button><button data-amb="refresh">Reprendre l'état de la pièce</button><button data-amb="dup"${A.length>=AMB_MAX?' disabled':''}>Dupliquer</button><button class="danger" data-amb="del">Supprimer</button></div>
+    <p class="note">« Voir dans la pièce » applique cette ambiance (murs, sol 3D, luminaires, disposition) et se défait d'un appui. « Reprendre l'état de la pièce » enregistre ce que tu as réglé dans les onglets Pièce et 3D.</p></div>`}
+  el.innerHTML=`<div class="head" style="margin:0 0 8px"><h3 style="margin:0">Ambiances de ${esc(r.name)}</h3><button class="ghost" data-amb="cmp"${A.length<2?' disabled':''}>Comparer côte à côte</button></div>
+  <p class="lead">Garde plusieurs variantes (couleurs, sol, meubles, éclairage) et compare leur coût total${B?` face à ton budget de ${fmt(B)} €`:''}.</p>
+  <div class="chips">${A.map(x=>{const t=ambCost(r,x).t;return`<button class="chip ${x.id===AMBSEL?'on':''}" data-ambsel="${esc(x.id)}" aria-pressed="${x.id===AMBSEL}">${esc(x.name)} · ${fmt(t)} €</button>`}).join('')}<button class="chip" data-amb="new"${A.length>=AMB_MAX?' disabled':''}>＋ Nouvelle depuis la pièce</button></div>
+  ${a?`<div style="max-width:260px;margin-top:10px">${ambMini(r,a)}</div>`:'<p class="small" style="margin-top:10px">Aucune ambiance pour l\'instant : règle la pièce (couleurs, sol, lampes) puis enregistre-la, change ce que tu veux, et enregistre une deuxième ambiance.</p>'}${ed}`}
+function ambCompare(){const r=room(),A=ambsOf(r),B=+S.profile.budget||0;AMBCMP=AMBCMP.filter(id=>A.some(x=>x.id===id));
+  if(!AMBCMP.length)AMBCMP=[AMBSEL,...A.map(x=>x.id).filter(id=>id!==AMBSEL)].slice(0,AMB_CMP);
+  const sel=A.filter(x=>AMBCMP.includes(x.id)),C=new Map(sel.map(x=>[x.id,ambCost(r,x)]));
+  let sum='';if(sel.length>1){const o=[...sel].sort((p,q)=>C.get(p.id).t-C.get(q.id).t),lo=o[0],hi=o[o.length-1],d=C.get(hi.id).t-C.get(lo.id).t,inc=sel.some(x=>C.get(x.id).miss),fit=B?sel.filter(x=>C.get(x.id).t<=B):sel;
+    sum=`<div class="msg ${inc?'w':'k'}" style="margin:0 0 12px">${d?`<strong>« ${esc(lo.name)} »</strong> est la moins chère : ${fmt(d)} € de moins que « ${esc(hi.name)} ».`:'Même coût pour les ambiances comparées.'}${B?` ${fit.length===sel.length?'Toutes tiennent dans le budget.':fit.length?`Dans le budget : ${fit.map(x=>`« ${esc(x.name)} »`).join(', ')}.`:'Aucune ne tient dans le budget.'}`:''}${inc?' Attention, certains meubles n\'ont pas de prix : les totaux sont incomplets.':''}</div>`}
+  const pick=A.length>AMB_CMP?`<p class="small" style="margin:0 0 4px">Ambiances à comparer (${AMB_CMP} au maximum) :</p><div class="chips" style="margin-bottom:10px">${A.map(x=>`<button class="chip ${AMBCMP.includes(x.id)?'on':''}" data-ambcmptog="${esc(x.id)}" aria-pressed="${AMBCMP.includes(x.id)}">${esc(x.name)}</button>`).join('')}</div>`:'';
+  const min=Math.min(...sel.map(x=>C.get(x.id).t));
+  const line=(n,v,d)=>v?`<tr><td>${n}${d?`<div class="small">${d}</div>`:''}</td><td style="text-align:right;white-space:nowrap">${fmt(v)} €</td></tr>`:'';
+  modal(`<h3>Comparer les ambiances de « ${esc(r.name)} »</h3>${pick}${sum}<div class="cmp">${sel.map(x=>{const c=C.get(x.id),over=B&&c.t>B,pb=B?Math.min(100,c.t/Math.max(B,c.t)*100):0,cols=[...new Set(ambCols(r,x))];
+    return`<div>${ambMini(r,x)}<h3 style="margin:8px 0 2px">${esc(x.name)}</h3>
+    <p class="small" style="margin:0 0 6px">${cols.map(h=>`<span class="wchip"><i style="background:${esc(h)}"></i>${esc(cname(h))}</span>`).join(' ')}<br>${esc(FLOORS[x.floor||floorOf(r)])} · murs ${esc(WALLF[x.wallFin].toLowerCase())}<br>Meubles : ${esc(c.sc.name)} (${c.furn.keep} gardé${c.furn.keep>1?'s':''})<br>${esc(ambLampTxt(x))}</p>
+    <div class="cost"><div class="small">Coût total${c.miss?' (incomplet)':''}</div><div class="big" style="color:var(--${over?'warn':'ink'})">${fmt(c.t)} €</div>
+    ${sel.length>1?`<div class="small">${c.t===min?'Le moins cher':`+ ${fmt(c.t-min)} € face à la moins chère`}</div>`:''}
+    ${B?`<div class="small" style="color:var(--${over?'warn':'ok'})">${over?`Dépasse le budget de ${fmt(c.t-B)} €`:`Reste ${fmt(B-c.t)} € sur ${fmt(B)} €`}</div><div class="meter" role="img" aria-label="Coût ${fmt(c.t)} €, budget ${fmt(B)} €" style="margin:6px 0"><i style="width:${pb}%;background:var(--${over?'warn':'acc'})"></i></div>`:'<div class="small">Pas de budget renseigné (onglet Style).</div>'}</div>
+    <table class="small" style="width:100%;margin:6px 0"><tbody>${line('Peinture',c.cP,c.paint?`${fmt1(c.paint.tot.need)} L, ${fmtM2(c.paint.tot.a)}`:'')}${line('Sol',c.cS,c.sol?esc(c.sol.M.n):'')}${line('Meubles',c.cF,c.furn.miss?`${c.furn.miss} sans prix`:'')}${line('Luminaires',c.cL,c.lamps.length?`${c.lamps.length} à acheter`:'')}${line('Autres',c.cX,'')}${c.t?'':'<tr><td class="small">Rien à acheter : pièce inchangée.</td><td></td></tr>'}</tbody></table>
+    <button data-ambapply="${esc(x.id)}" data-close>Voir dans la pièce</button></div>`}).join('')}</div><p class="small">Peinture et sol calculés avec tes réglages (onglets Peinture et Revêtement de sol), meubles d'après la liste de courses ou le catalogue, luminaires à un prix indicatif. À vérifier en magasin.</p><div class="bar"><button data-close>Fermer</button></div>`,true)}
+function ambApply(r,a){const old=JSON.parse(JSON.stringify({paint:r.paint,floor:r.floor,wallFin:r.wallFin,lamps:r.lamps,scen:r.scen,solMat:solState(r).mat}));
+  r.paint=cleanPaint(JSON.parse(JSON.stringify(a.paint)),r.walls.length);r.floor=a.floor||floorOf(r);r.wallFin=a.wallFin;r.lamps=cleanLamps(JSON.parse(JSON.stringify(a.lamps)));
+  if(r.scens.some(x=>x.id===a.scen))r.scen=a.scen;if(a.newFloor)solState(r).mat=a.solMat;migrateRoom(r);S.sel=null;save();all();
+  toast(`Ambiance « ${a.name} » affichée`,()=>{Object.assign(r,{paint:cleanPaint(old.paint,r.walls.length),floor:old.floor,wallFin:old.wallFin,lamps:cleanLamps(old.lamps),scen:old.scen});solState(r).mat=old.solMat;migrateRoom(r);save();all()})}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-amb],[data-ambsel],[data-ambpal],[data-ambapply],[data-ambcmptog]');if(!b||!S)return;
+  const r=room(),A=ambsOf(r),a=A.find(x=>x.id===AMBSEL),d=b.dataset;
+  if(d.ambsel){AMBSEL=d.ambsel;renderAmb();return}
+  if(d.ambpal&&a){a.paint={all:d.ambpal,walls:a.paint.walls.map(h=>h)};save();renderAmb();return}
+  if(d.ambcmptog){const k=AMBCMP.indexOf(d.ambcmptog);if(k>=0){if(AMBCMP.length>1)AMBCMP.splice(k,1);else toast('Garde au moins une ambiance.')}else if(AMBCMP.length>=AMB_CMP)toast(`${AMB_CMP} ambiances au maximum : retires-en une d'abord.`);else AMBCMP.push(d.ambcmptog);ambCompare();return}
+  if(d.ambapply){const x=A.find(o=>o.id===d.ambapply);if(x){AMBSEL=x.id;ambApply(r,x)}return}
+  switch(d.amb){
+    case'new':{if(A.length>=AMB_MAX)return;const x=ambSnap(r,`Ambiance ${A.length+1}`);A.push(x);AMBSEL=x.id;save();renderAmb();toast(`« ${x.name} » enregistrée depuis la pièce : modifie-la ci-dessous.`,()=>{A.splice(A.indexOf(x),1);save();renderAmb()});return}
+    case'dup':{if(!a||A.length>=AMB_MAX)return;const x={...JSON.parse(JSON.stringify(a)),id:uid(),name:`${a.name} (copie)`.slice(0,60)};A.push(x);AMBSEL=x.id;save();renderAmb();return}
+    case'del':{if(!a)return;const i=A.indexOf(a);A.splice(i,1);AMBSEL='';save();renderAmb();toast(`« ${a.name} » supprimée`,()=>{A.splice(i,0,a);AMBSEL=a.id;save();renderAmb()});return}
+    case'refresh':{if(!a)return;const s=ambSnap(r,a.name),old={...a};Object.assign(a,{paint:s.paint,floor:s.floor,wallFin:s.wallFin,lamps:s.lamps});save();renderAmb();toast('Ambiance mise à jour d\'après la pièce',()=>{Object.assign(a,old);save();renderAmb()});return}
+    case'apply':{if(a)ambApply(r,a);return}
+    case'cmp':{AMBCMP=[];ambCompare();return}}});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matches('[data-ambf]')||!S)return;const r=room(),a=ambsOf(r).find(x=>x.id===AMBSEL);if(!a)return;const k=t.dataset.ambf,n=r.walls.length;
+  if(k==='name')a.name=t.value.trim().slice(0,60)||'Ambiance';
+  else if(k==='extra')a.extra=ambNum(t.value,0,100000);
+  else if(k==='wall'){a.paint={all:t.value.toLowerCase(),walls:a.paint.walls.map(h=>h)}}
+  else if(k==='accwall'){const w=a.paint.walls.slice();while(w.length<n)w.push('');for(let i=0;i<w.length;i++)w[i]='';if(t.value!==''){w[+t.value]=(a.paint.walls.find(h=>h)||'#a3b1a0')}a.paint={all:a.paint.all,walls:w}}
+  else if(k==='acc'){const w=a.paint.walls.map(h=>h?t.value.toLowerCase():'');a.paint={all:a.paint.all,walls:w}}
+  else if(k==='newFloor'||k==='buyLamps')a[k]=t.checked;
+  else if(k==='scen'||k==='solMat'||k==='floor'||k==='wallFin')a[k]=t.value;
+  a.paint=cleanPaint(a.paint,n);save();renderAmb()});
+Object.assign(window.__deco||(window.__deco={}),{amb:{cost:ambCost,apply:ambApply,snap:ambSnap,list:()=>ambsOf(room()),clean:cleanAmb}});
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
   await loadHist();if(!HIST.length)pushHist('Première version');await loadBK();
