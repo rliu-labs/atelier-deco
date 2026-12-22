@@ -187,7 +187,7 @@ globalThis.LANG_EN={
 "L'image jointe sera une vue 3D de ta pièce et de tes meubles, avec le point de vue réglé dans l'onglet Plan.":"The attached image will be a 3D view of your room and furniture, from the viewpoint set in the Plan tab.",
 "Gemini te proposera trois agencements cotés, que tu pourras reproduire sur le plan.":"Gemini will suggest three measured layouts that you can reproduce on the plan.",
 "Données et installation":"Data and installation",
-"Tout reste sur ce téléphone, rien n'est envoyé ailleurs. {0}":"Everything stays on this phone, nothing is sent elsewhere. {0}",
+"Tes données sont enregistrées sur ce téléphone. Rien n'en sort sans ton action : rendu ou détection de meubles par IA, partage, sauvegarde. {0}":"Your data is stored on this phone. Nothing leaves it unless you act: AI render or furniture detection, sharing, backup. {0}",
 "Installer l'app sur l'écran d'accueil":"Install the app on the home screen",
 "Sauvegarde hors du téléphone":"Backup outside the phone",
 "Un fichier avec tout : profil, pièces, meubles et photos. Envoie-le sur Google Drive (ou un autre cloud, ou par e-mail) pour ne rien perdre si Chrome est effacé.":"One file with everything: profile, rooms, furniture and photos. Send it to Google Drive (or another cloud, or by email) so you lose nothing if Chrome is erased.",

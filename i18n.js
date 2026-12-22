@@ -52,11 +52,14 @@ function look(s,deep=true){
   if(deep)for(const sep of [' · ',', ',' : ',' + '])if(core.includes(sep)){let hit=false;const ps=core.split(sep).map(x=>{const y=look(x,false);if(y!=null)hit=true;return y??x});if(hit)return edge(m[1])+ps.join(sep===' : '?': ':sep)+edge(m[3])}
   return null;
 }
-const plain=s=>s.replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&');
+const ENT={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"},CHR=Object.fromEntries(Object.entries(ENT).map(([e,c])=>[c,e]));
+const plain=s=>s.replace(/&(?:amp|lt|gt|quot|#39);/g,e=>ENT[e]),coded=s=>s.replace(/[&<>"']/g,c=>CHR[c]);
 function value(v,attr){
   if(typeof v!=='string')return String(v);
   if(v.includes('<'))return v;
-  const r=look(plain(v));return r==null?v:attr?r.replace(/"/g,'&quot;'):r;
+  const p=plain(v),r=look(p);if(r==null)return v;
+  if(p!==v)return coded(r);// valeur déjà protégée par esc() : elle le reste une fois traduite
+  return attr?r.replace(/"/g,'&quot;'):r;
 }
 function fill(tpl,vals,attr){
   return tpl.replace(/\{(\d+)(?:\?([^:{}]*):([^{}]*))?\}/g,(m,i,a,b)=>a===undefined?value(vals[i],attr):String(vals[i]??'')!==''?a:b);
