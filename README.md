@@ -1,5 +1,7 @@
 # Mon intérieur
 
+🇫🇷 Français (ce fichier) · 🇬🇧 [Read in English](README.en.md)
+
 Web app installable (PWA) pour décorer et réagencer ta maison, 100 % gratuite, pensée pour le Galaxy S24 Ultra (anciennement « Atelier déco », puis « Pièce » : l'adresse, le stockage et le format des sauvegardes n'ont pas changé).
 
 ## Interface
