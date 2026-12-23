@@ -1713,7 +1713,7 @@ const PROVIDERS={gemini:{name:'Google Gemini (Nano Banana)',keyUrl:'https://aist
   openai:{name:'OpenAI (gpt-image)',keyUrl:'https://platform.openai.com/api-keys',ph:'sk-…',re:/^[A-Za-z0-9_\-]{20,200}$/,kv:'oaikey',model:'gpt-image-1'}};
 let GEM={key:'',okey:'',provider:'gemini',omodel:'gpt-image-1',model:GEM_MODELS[0].id,n:3,size:'1K',furn:true,guide:true},GEMST={},GEMRUN=null,GEMAV=null;
 const gemCurKey=()=>GEM.provider==='openai'?GEM.okey:GEM.key;
-async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s}catch(e){}}
+async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s;BUD=budClean(await kvGet('gembudget'))}catch(e){}}
 function gemCfgSave(){kvSet('gemcfg',{provider:GEM.provider,omodel:GEM.omodel,model:GEM.model,n:GEM.n,size:GEM.size,furn:GEM.furn,guide:GEM.guide})}
 const gemPrice=(m,s)=>{if(GEM.provider!=='gemini')return null;const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:null};
 const curModel=()=>GEM.provider==='openai'?GEM.omodel:GEM.model;
@@ -1721,11 +1721,56 @@ const curModel=()=>GEM.provider==='openai'?GEM.omodel:GEM.model;
 const GEM_GEO='Contraintes de mesures, impératives : garde exactement la géométrie de la pièce. Ne déplace, n\'agrandis et ne supprime ni mur, ni porte, ni fenêtre, ni radiateur, ni prise. Garde le cadrage, la perspective et les proportions de l\'image 1. Les meubles ajoutés ou remplacés doivent tenir aux dimensions indiquées dans la demande, sans dépasser sur une porte ou une fenêtre, et garder un passage libre. En cas de doute, change la décoration (couleurs, matières, textiles, luminaires, objets) plutôt que la structure.';
 const usd=(v,d=2)=>v.toLocaleString(LOC,{minimumFractionDigits:2,maximumFractionDigits:d})+' $';
 const gemMonth=()=>new Date().toISOString().slice(0,7);
+/* ---------- Plafond de dépense IA (garde-fou local, par mois) ----------
+   Estime le coût de chaque appel payant (images Gemini / OpenAI, détection des meubles), le cumule sur cet appareil
+   (IndexedDB « gembudget », jamais dans l'état S ni les sauvegardes) et bloque les appels une fois le plafond atteint.
+   Ce n'est qu'une estimation faite par l'app : seul un plafond de budget chez le fournisseur protège vraiment.
+   Les tarifs sont en dollars ; pour rester prudent, 1 $ est compté comme 1 € (un euro vaut en général un peu plus). */
+const BUD_WARN=.8,BUD_MIN=.5,BUD_MAX=500,BUD_RATE=1,BUD_OAI=.25,BUD_DET=.02;// BUD_OAI : image « haute qualité » 1536×1024, repli si l'usage n'est pas renvoyé
+let BUD={cap:5,on:true,months:{}},BUD_RES=0;
+function budClean(o){const b={cap:5,on:true,months:{}};if(!o||typeof o!=='object')return b;const c=+o.cap;if(Number.isFinite(c)&&c>=BUD_MIN&&c<=BUD_MAX)b.cap=Math.round(c*100)/100;b.on=o.on!==false;
+  if(o.months&&typeof o.months==='object')for(const k of Object.keys(o.months).slice(0,120)){const m=o.months[k],sp=m&&+m.spent,n=m&&+m.n;if(/^\d{4}-\d{2}$/.test(k)&&Number.isFinite(sp)&&sp>=0)b.months[k]={spent:Math.round(sp*1e4)/1e4,n:Number.isFinite(n)&&n>0?Math.floor(n):0}}
+  return b}
+const budSpent=()=>(BUD.months[gemMonth()]||{spent:0}).spent;
+const eur=v=>v.toLocaleString(LOC,{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+function budState(){if(!BUD.on)return'off';const s=budSpent();return s>=BUD.cap?'block':s>=BUD.cap*BUD_WARN?'warn':'ok'}
+function budMsg(est){const s=budSpent();return s>=BUD.cap?$h`Plafond de dépense IA atteint : environ ${eur(s)} sur ${eur(BUD.cap)} ce mois-ci. Les appels payants sont bloqués. Pour continuer, relève le plafond ou remets le compteur à zéro dans la carte « Plafond de dépense IA ».`
+  :$h`Cette demande (environ ${eur(est)}) dépasserait le plafond de dépense IA : il reste ${eur(Math.max(0,BUD.cap-s-BUD_RES))} sur ${eur(BUD.cap)} ce mois-ci. Réduis le nombre de variantes ou relève le plafond.`}
+// Réserve le coût estimé avant l'appel (les variantes partent en parallèle) ; refuse si le plafond serait dépassé.
+function budReserve(est){const e=est*BUD_RATE;if(BUD.on&&budSpent()+BUD_RES+e>BUD.cap+1e-9){const x=new Error(budMsg(e));x.budget=true;throw x}
+  const tk={est:BUD.on?e:0};BUD_RES+=tk.est;return tk}
+function budRelease(tk){BUD_RES=Math.max(0,BUD_RES-tk.est);tk.est=0}
+function budSave(){kvSet('gembudget',BUD)}
+// Enregistre le coût réel estimé d'un appel réussi (usd = coût en dollars) ; prévient en passant le seuil de 80 %.
+function budCommit(tk,usd){budRelease(tk);const v=Math.max(0,+usd||0)*BUD_RATE;if(!(v>0))return;const m=gemMonth(),before=budState(),o=BUD.months[m]||(BUD.months[m]={spent:0,n:0});
+  o.spent=Math.round((o.spent+v)*1e4)/1e4;o.n++;budSave();const after=budState();
+  if(after==='block'&&before!=='block')toast($h`Plafond de dépense IA atteint (${eur(o.spent)} sur ${eur(BUD.cap)}) : les prochains appels sont bloqués.`);
+  else if(after==='warn'&&before==='ok')toast($h`Attention : 80 % du plafond de dépense IA atteint (${eur(o.spent)} sur ${eur(BUD.cap)}).`);
+  budRender()}
+const gemImgUsd=(m,s)=>{const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:.134};// modèle inconnu : tarif le plus haut
+const gemTokUsd=u=>u&&typeof u==='object'?((+u.promptTokenCount||0)*.5+((+u.candidatesTokenCount||0)+(+u.thoughtsTokenCount||0))*3)/1e6:0;// tarif texte prudent, par million de jetons
+function oaiUsd(u){if(!u||typeof u!=='object')return BUD_OAI;const d=u.input_tokens_details||{},tx=+d.text_tokens,im=+d.image_tokens,inT=+u.input_tokens||0,out=+u.output_tokens||0;
+  const inUsd=Number.isFinite(tx)&&Number.isFinite(im)&&tx+im>0?(tx*5+im*10)/1e6:inT*10/1e6;const v=inUsd+out*40/1e6;return v>0?v:BUD_OAI}
 function gemInputs(){const r=room(),out=[];let base=null;
   if(S.mode==='photo'){const ph=r.photo&&PH.get(r.photo);if(ph)base={blob:ph.blob,what:$t('la photo actuelle de ma pièce (à redécorer)')}}
   const mo=moods(r).filter(p=>p.use).slice(0,3).map(p=>({blob:p.blob,what:$t('une image d\'inspiration (ambiance, couleurs, matières seulement)')}));
   const fu=GEM.furn?r.items.filter(it=>!it.test&&it.inv&&invStatus(it.inv)==='garder').map(it=>{const v=S.inv.find(x=>x.id===it.inv),p=v&&v.photo&&PH.get(v.photo);return p?{blob:p.blob,what:$h`mon meuble à garder « ${it.name} » (${fmt(it.w)} × ${fmt(it.d)} cm), à reproduire tel quel`}:null}).filter(Boolean).slice(0,3):[];
   return{base,extra:[...fu,...mo]}}
+const budUnit=()=>(GEM.provider==='openai'?BUD_OAI:gemImgUsd(GEM.model,GEM.size))*BUD_RATE;
+// Avant une génération : refuse (avec un message clair) si les variantes demandées dépasseraient le plafond.
+function budCheckGen(){if(!BUD.on)return true;const u=budUnit(),need=u*GEM.n,left=BUD.cap-budSpent()-BUD_RES;if(need<=left+1e-9)return true;
+  const k=Math.floor((left+1e-9)/u),m=budSpent()>=BUD.cap?budMsg(u):k>0?$h`Cette demande (environ ${eur(need)}) dépasserait le plafond de dépense IA : il reste ${eur(Math.max(0,left))} ce mois-ci, soit au plus ${k} variante${k>1?'s':''}. Réduis le nombre de variantes ou relève le plafond.`:budMsg(u);
+  gemStatus($h`<div class="msg w">${esc(m)}</div>`);toast(m);return false}
+function budCardHTML(){const s=budSpent(),st=budState(),pct=Math.min(100,Math.round(s/BUD.cap*100)),n=(BUD.months[gemMonth()]||{n:0}).n;
+  return $h`<h3 style="margin-top:0">Plafond de dépense IA</h3>
+  <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="budOn" ${BUD.on?'checked':''}> Bloquer les appels IA payants une fois le plafond atteint</label>
+  <div class="row" style="align-items:end;margin-top:8px"><label class="f" style="margin:0;flex:1">Plafond par mois (€)<input id="budCap" type="number" inputmode="decimal" min="${BUD_MIN}" max="${BUD_MAX}" step="0.5" value="${BUD.cap}"></label></div>
+  <p class="small" style="margin:10px 0 4px">Ce mois-ci : environ <strong>${eur(s)}</strong> sur ${eur(BUD.cap)} (${n} appel${n>1?'s':''} compté${n>1?'s':''}).</p>
+  <progress max="${BUD.cap}" value="${Math.min(s,BUD.cap)}" aria-label="Part du plafond de dépense IA utilisée : ${pct} %" style="width:100%"></progress>
+  ${st==='block'?$h`<div class="msg w">Plafond atteint : les appels IA payants sont bloqués jusqu'au mois prochain, à moins de relever le plafond ou de remettre le compteur à zéro.</div>`:st==='warn'?$h`<div class="msg w">Attention : plus de 80 % du plafond est utilisé.</div>`:''}
+  <p class="note">Ce plafond est une estimation faite par l'app sur ce téléphone, à partir des tarifs connus et de l'usage renvoyé par le fournisseur (1 $ compté pour 1 €, par prudence). Il ne voit ni les appels faits depuis un autre appareil ou navigateur, et le compteur repart de zéro si les données du navigateur sont effacées. La vraie protection reste un plafond de budget chez le fournisseur (Google Cloud, OpenAI).</p>
+  <div class="bar"><button class="ghost" data-budreset>Remettre le compteur du mois à zéro</button></div>`}
+function budRender(){const el=$('#budCard');if(el)el.innerHTML=budCardHTML();const g=$('[data-gemgo]');if(g&&budState()==='block')g.disabled=true}
 function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=curModel(),pr=gemPrice(m,GEM.size),st=GEMST[gemMonth()]||{n:0,usd:0};
   const PV=PROVIDERS[GEM.provider],provSel=$h`<label class="f">Fournisseur d'images<select id="gemProv">${Object.entries(PROVIDERS).map(([k,v])=>$h`<option value="${k}" ${k===GEM.provider?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`;
   if(!gemCurKey()){el.innerHTML=$h`<h2>Rendus IA dans l'app</h2><p class="lead">Avec ta propre clé, l'app envoie la photo, le plan coté et tes goûts au fournisseur choisi et range les variantes dans ta galerie.</p>${provSel}
@@ -1741,8 +1786,9 @@ function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=curMode
   <p class="small">Envoi : ${S.mode==='plan3d'?$t('la vue 3D de la pièce'):base?$t('la photo choisie'):$t('aucune photo')}${extra.length?$h` + ${extra.length} image${extra.length>1?'s':''} (meubles, inspirations)`:''}. Coût estimé : <strong>${pr!=null?`${usd(pr*GEM.n)}`:$t('inconnu pour ce modèle (voir la grille tarifaire du fournisseur)')}</strong>${pr!=null?$h` (${usd(pr,3)} par image)`:''}. Ce mois-ci : ${st.n} image${st.n>1?'s':''}, environ ${usd(st.usd||0)}.</p>
   ${agc?$h`<div class="msg w">Le mode « Idées d'agencement » donne du texte : choisis « Redécorer ma photo » ou « Depuis la vue 3D » pour générer des images.</div>`:''}
   ${noBase?$h`<div class="msg w">Choisis d'abord une photo de la pièce dans l'onglet Style › Images.</div>`:''}
-  <div class="bar">${busy?$h`<button class="danger" data-gemstop>Arrêter</button>`:$h`<button class="pri" data-gemgo ${agc||noBase?'disabled':''}>Générer ${GEM.n>1?$h`${GEM.n} variantes`:$t('le rendu')}</button>`}<button data-gemtest>Vérifier la clé</button><button class="ghost" data-gemforget>Oublier la clé</button></div>
-  <div id="gemOut" aria-live="polite"></div>`}
+  <div class="bar">${busy?$h`<button class="danger" data-gemstop>Arrêter</button>`:$h`<button class="pri" data-gemgo ${agc||noBase||budState()==='block'?'disabled':''}>Générer ${GEM.n>1?$h`${GEM.n} variantes`:$t('le rendu')}</button>`}<button data-gemtest>Vérifier la clé</button><button class="ghost" data-gemforget>Oublier la clé</button></div>
+  <div id="gemOut" aria-live="polite"></div>
+  <div id="budCard" style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)">${budCardHTML()}</div>`}
 function gemStatus(h){const o=$('#gemOut');if(o)o.innerHTML=h}
 function b64(blob){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(blob)})}
 function unb64(s,type){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:type||'image/png'})}
@@ -1757,18 +1803,22 @@ function gemErr(status,j){const m=(j&&j.error&&j.error.message)||'';
   return $h`Erreur ${status}${m?$h` : ${m.slice(0,200)}`:''}`}
 async function oaiOne(text,blobs,signal){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size','1536x1024');
   blobs.slice(0,16).forEach((b,i)=>fd.append('image[]',b,`image${i+1}.jpg`));
-  const res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd});let j=null;try{j=await res.json()}catch(e){}
-  if(!res.ok)throw new Error(gemErr(res.status,j));const d=j&&j.data&&j.data[0];
-  if(!d||!d.b64_json)throw new Error($t('OpenAI n\'a pas renvoyé d\'image cette fois.'));return{img:unb64(d.b64_json,'image/png'),txt:''}}
+  const tk=budReserve(BUD_OAI);let res,j=null;
+  try{res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+  if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}const d=j&&j.data&&j.data[0];
+  if(!d||!d.b64_json){budCommit(tk,j&&j.usage?oaiUsd(j.usage):0);throw new Error($t('OpenAI n\'a pas renvoyé d\'image cette fois.'))}
+  budCommit(tk,oaiUsd(j.usage));return{img:unb64(d.b64_json,'image/png'),txt:''}}
 async function gemOne(parts,signal){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE']}};
-  const res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  let j=null;try{j=await res.json()}catch(e){}if(!res.ok)throw new Error(gemErr(res.status,j));
-  if(j&&j.promptFeedback&&j.promptFeedback.blockReason)throw new Error($t('Demande refusée par le filtre de Google : reformule les consignes.'));
+  const tk=budReserve(gemImgUsd(GEM.model,GEM.size));let res,j=null;
+  try{res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+  if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
+  if(j&&j.promptFeedback&&j.promptFeedback.blockReason){budCommit(tk,gemTokUsd(j.usageMetadata));throw new Error($t('Demande refusée par le filtre de Google : reformule les consignes.'))}
   const c=(j&&j.candidates&&j.candidates[0])||{},ps=(c.content&&c.content.parts)||[];let img=null,txt='';
   for(const p of ps){const d=p.inlineData||p.inline_data;if(d&&d.data&&!img&&!p.thought)img=unb64(d.data,d.mimeType||d.mime_type);else if(typeof p.text==='string'&&!p.thought)txt+=p.text}
-  if(!img)throw new Error(c.finishReason&&/SAFETY|PROHIBITED|BLOCK/.test(c.finishReason)?$t('Image bloquée par le filtre de Google : reformule les consignes.'):$t('Gemini n\'a pas renvoyé d\'image cette fois.'));
+  if(!img){budCommit(tk,gemTokUsd(j&&j.usageMetadata));throw new Error(c.finishReason&&/SAFETY|PROHIBITED|BLOCK/.test(c.finishReason)?$t('Image bloquée par le filtre de Google : reformule les consignes.'):$t('Gemini n\'a pas renvoyé d\'image cette fois.'))}
+  budCommit(tk,gemImgUsd(GEM.model,GEM.size)+(+(j&&j.usageMetadata&&j.usageMetadata.promptTokenCount)||0)*.5/1e6);// prix par image + jetons d'entrée
   return{img,txt:txt.trim().slice(0,4000)}}
-async function gemGenerate(){if(GEMRUN)return;const r=room(),{base,extra}=gemInputs();let main=base;
+async function gemGenerate(){if(GEMRUN)return;if(!budCheckGen())return;const r=room(),{base,extra}=gemInputs();let main=base;
   try{if(S.mode==='plan3d')main={blob:await snap3D(),what:mock3D()}}catch(e){return toast($t('La vue 3D n\'a pas pu être capturée.'))}
   if(!main)return toast($t('Choisis d\'abord une photo de la pièce.'));
   let guide=null;if(GEM.guide&&S.mode==='photo'){try{guide={blob:await snap3D(),what:$t('le plan 3D coté de la pièce, uniquement pour respecter les dimensions et l\'emplacement des murs, portes, fenêtres et meubles (ne recopie pas son style graphique)')}}catch(e){}}
@@ -1797,14 +1847,16 @@ function gemClick(b,d){
   if('gemforget' in d){modal($h`<h3>Oublier la clé ${GEM.provider==='openai'?$t('OpenAI'):$t('Gemini')} ?</h3><p>Elle sera effacée de ce téléphone. Les rendus déjà reçus restent dans ta galerie.</p><div class="bar"><button class="danger" data-gemforgetok data-close>Oublier la clé</button><button data-close>Annuler</button></div>`);return true}
   if('gemforgetok' in d){if(GEM.provider==='openai'){GEM.okey='';kvSet('oaikey','')}else{GEM.key='';kvSet('gemkey','')}GEMAV=null;renderIA();toast($t('Clé effacée'));return true}
   if(d.gemn){GEM.n=+d.gemn;gemCfgSave();renderIA();return true}
-  if('gemgo' in d){const {base,extra}=gemInputs(),PV=PROVIDERS[GEM.provider],pr=gemPrice(curModel(),GEM.size),k=(S.mode==='plan3d'?1:base?1:0)+(GEM.guide&&S.mode==='photo'?1:0)+extra.length;
+  if('gemgo' in d){if(!budCheckGen())return true;const {base,extra}=gemInputs(),PV=PROVIDERS[GEM.provider],pr=gemPrice(curModel(),GEM.size),k=(S.mode==='plan3d'?1:base?1:0)+(GEM.guide&&S.mode==='photo'?1:0)+extra.length;
     modal($h`<h3>Envoyer à ${esc(PV.name)} ?</h3><p>Ces données quittent ton téléphone et sont reçues par ce service tiers :</p><ul class="small"><li>${S.mode==='plan3d'?$t('la vue 3D de la pièce'):$t('la photo de la pièce')}${GEM.guide&&S.mode==='photo'?$t(' et la vue 3D cotée'):''}${extra.length?$h`, ${extra.length} image${extra.length>1?'s':''} (meubles à garder, inspirations)`:''} : ${k} image${k>1?'s':''} par variante, ${GEM.n} variante${GEM.n>1?'s':''} ;</li><li>le texte de la demande (goûts, budget, cotes du plan).</li></ul><p class="small">Coût : ${pr!=null?usd(pr*GEM.n):$t('selon la grille du fournisseur')}. Ta clé n'est envoyée qu'à ce fournisseur.</p><div class="bar"><button class="pri" data-gemgook data-close>Envoyer</button><button data-close>Annuler</button></div>`);return true}
   if('gemgook' in d){gemGenerate();return true}
+  if('budreset' in d){modal($h`<h3>Remettre le compteur à zéro ?</h3><p>Le montant estimé de ce mois-ci (${eur(budSpent())}) repart de 0 sur ce téléphone. Cela ne change rien chez le fournisseur : ta facturation réelle reste celle qu'il indique.</p><div class="bar"><button class="danger" data-budresetok data-close>Remettre à zéro</button><button data-close>Annuler</button></div>`);return true}
+  if('budresetok' in d){delete BUD.months[gemMonth()];budSave();renderIA();toast($t('Compteur du mois remis à zéro'));return true}
   if('gemstop' in d){if(GEMRUN)GEMRUN.abort();return true}
   if('gemtest' in d){gemTest();return true}
   if(d.gemtxt){const p=PH.get(d.gemtxt);if(p)modal($h`<h3>Ce que Gemini a ajouté</h3><p style="white-space:pre-wrap">${esc(p.txt)}</p><p class="note">Prix estimés par l'IA, à vérifier en magasin.</p><div class="bar"><button data-close>Fermer</button></div>`);return true}
   return false}
-document.addEventListener('change',e=>{const el=e.target;if(el.id==='gemModel'){GEM.model=el.value;gemCfgSave();renderIA()}else if(el.id==='gemProv'&&el.value in PROVIDERS){GEM.provider=el.value;GEMAV=null;gemCfgSave();renderIA()}else if(el.id==='oaiModel'){const v=el.value.trim();if(/^[A-Za-z0-9.\-_]{3,60}$/.test(v)){GEM.omodel=v;gemCfgSave()}else toast($t('Identifiant de modèle invalide.'))}else if(el.id==='gemGuide'){GEM.guide=el.checked;gemCfgSave();renderIA()}else if(el.id==='gemSize'){GEM.size=el.value;gemCfgSave();renderIA()}else if(el.id==='gemFurn'){GEM.furn=el.checked;gemCfgSave();renderIA()}});
+document.addEventListener('change',e=>{const el=e.target;if(el.id==='budOn'){BUD.on=el.checked;budSave();renderIA()}else if(el.id==='budCap'){const v=+String(el.value).replace(',','.');if(Number.isFinite(v)&&v>=BUD_MIN&&v<=BUD_MAX){BUD.cap=Math.round(v*100)/100;budSave();renderIA();toast($t('Plafond enregistré'))}else{el.value=BUD.cap;toast($h`Plafond invalide : entre ${BUD_MIN} et ${BUD_MAX} €.`)}}else if(el.id==='gemModel'){GEM.model=el.value;gemCfgSave();renderIA()}else if(el.id==='gemProv'&&el.value in PROVIDERS){GEM.provider=el.value;GEMAV=null;gemCfgSave();renderIA()}else if(el.id==='oaiModel'){const v=el.value.trim();if(/^[A-Za-z0-9.\-_]{3,60}$/.test(v)){GEM.omodel=v;gemCfgSave()}else toast($t('Identifiant de modèle invalide.'))}else if(el.id==='gemGuide'){GEM.guide=el.checked;gemCfgSave();renderIA()}else if(el.id==='gemSize'){GEM.size=el.value;gemCfgSave();renderIA()}else if(el.id==='gemFurn'){GEM.furn=el.checked;gemCfgSave();renderIA()}});
 
 /* ---------- Détection des meubles existants sur une photo (Gemini, clé de l'onglet Rendus) ----------
    La photo de la pièce part à un modèle texte de Gemini (peu coûteux), avec le plan coté pour l'échelle.
@@ -1849,11 +1901,12 @@ function detParse(txt,r){let j=null;const t=String(txt||'').replace(/^\s*```(?:j
       wall:wi>=0&&wi<nW?wi:-1,along:Number.isFinite(+m.position_le_long)&&m.position_le_long!==null&&m.position_le_long!==''?Math.max(0,Math.round(+m.position_le_long)):null,gap:num(m.ecart_mur,0,400,0),side:m.orientation==='cote',finish:String(m.finition||'').slice(0,80),conf:Math.min(1,Math.max(0,+m.confiance||0))};
     o.inv=detMatch(r,o);o.dup=detDup(r,o);o.on=!o.dup;return o})}
 async function detCall(parts,signal){let models=[...DET_MODELS];try{const k=await kvGet('detmodel');if(typeof k==='string'&&models.includes(k))models=[k,...models.filter(x=>x!==k)]}catch(e){}
-  let last=null;for(const m of models){const res=await gemFetch(GEM_API+encodeURIComponent(m)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:DET_SCHEMA}})});
-    let j=null;try{j=await res.json()}catch(e){}
-    if(res.status===404){last=gemErr(404,j);continue}// modèle retiré ou pas encore ouvert à cette clé : on essaie le suivant
-    if(!res.ok)throw new Error(gemErr(res.status,j));
+  let last=null;for(const m of models){const tk=budReserve(BUD_DET);let res,j=null;
+    try{res=await gemFetch(GEM_API+encodeURIComponent(m)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:DET_SCHEMA}})});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+    if(res.status===404){budRelease(tk);last=gemErr(404,j);continue}// modèle retiré ou pas encore ouvert à cette clé : on essaie le suivant
+    if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
+    budCommit(tk,Math.max(gemTokUsd(j&&j.usageMetadata),.001));
     if(j&&j.promptFeedback&&j.promptFeedback.blockReason)throw new Error($t('Photo refusée par le filtre de Google.'));
     const ps=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];kvSet('detmodel',m);
     return{txt:ps.filter(p=>typeof p.text==='string'&&!p.thought).map(p=>p.text).join(''),model:m}}
@@ -4154,7 +4207,7 @@ let rgT=0;const rgSoon=()=>{clearTimeout(rgT);rgT=setTimeout(renderReag,150)};
   if(o.zones.length)Ls.push($h`Zones à laisser libres, aucun meuble dedans : ${o.zones.map(z=>$h`${z.name} (mur ${L(z.wall)}, ${fmt(z.width)} × ${fmt(z.depth)} cm)`).join(SEMI)}.`);
   if(o.petit)Ls.push($h`PETIT BUDGET : privilégie le réagencement et la déco des meubles existants ; n'ajoute que de petits achats de ${fmt(o.cap||100)} € maximum chacun.`);
   return Ls.length?t+'\n\n'+Ls.join('\n'):t}}
-window.__deco.buildPrompt=buildPrompt;
+window.__deco.buildPrompt=buildPrompt;window.__deco.bud={get:()=>BUD,clean:budClean,reserve:budReserve,release:budRelease,commit:budCommit,oaiUsd,gemTokUsd,state:budState,spent:budSpent};
 function rgNewAfter(r,src,name,items){const o=rgO(r),n={id:uid(),name,items:JSON.parse(JSON.stringify(items||src.items.filter(i=>!i.test))).map(i=>({...i,key:RG_K(i),id:uid()}))};r.scens.push(n);o.after=n.id;r.scen=n.id;migrateRoom(r);S.sel=null;SG=null;return n}
 function rgRefresh(){save();renderScen();renderItems();S.view==='3d'?show3D():drawPlan();renderReag()}
 document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.matches&&t.matches('[data-rgsec]'))RGOPEN[t.dataset.rgsec]=t.open},true);

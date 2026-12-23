@@ -1,5 +1,5 @@
 // Cache hors ligne : l'app, la librairie 3D et les polices sont servies depuis le site lui-même.
-const C='atelier-deco-v17',CORE=['./','index.html','app.js','i18n.js','lang-en.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
+const C='atelier-deco-v18',CORE=['./','index.html','app.js','i18n.js','lang-en.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
   'vendor/three/three.min.js','vendor/fonts/inter-latin-400-normal.woff2','vendor/fonts/inter-latin-500-normal.woff2',
   'vendor/fonts/inter-latin-600-normal.woff2','vendor/fonts/inter-tight-latin-600-normal.woff2','vendor/fonts/inter-tight-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)));self.skipWaiting()});
