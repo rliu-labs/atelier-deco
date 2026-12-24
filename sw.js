@@ -1,5 +1,5 @@
 // Cache hors ligne : l'app, la librairie 3D et les polices sont servies depuis le site lui-même.
-const C='atelier-deco-v19',CORE=['./','index.html','app.js','i18n.js','lang-en.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','saison.js','icons-saison/noel-1-plan-enneige.svg','icons-saison/noel-1-plan-enneige-192.png','icons-saison/halloween-1-citrouille.svg','icons-saison/halloween-1-citrouille-192.png',
+const C='atelier-deco-v20',CORE=['./','index.html','app.js','i18n.js','lang-en.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','saison.js','icons-saison/noel-1-plan-enneige.svg','icons-saison/noel-1-plan-enneige-192.png','icons-saison/halloween-1-citrouille.svg','icons-saison/halloween-1-citrouille-192.png',
   'vendor/three/three.min.js','vendor/fonts/inter-latin-400-normal.woff2','vendor/fonts/inter-latin-500-normal.woff2',
   'vendor/fonts/inter-latin-600-normal.woff2','vendor/fonts/inter-tight-latin-600-normal.woff2','vendor/fonts/inter-tight-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)));self.skipWaiting()});

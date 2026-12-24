@@ -14,7 +14,7 @@ const SHOTS = process.argv[2] || '';
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })).newPage();
 const errs = []; page.on('pageerror', e => errs.push(e.message));
-await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await page.waitForSelector('#studioCard h3');
+await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await page.click('#planNav [data-psec="meubler"]'); await page.waitForSelector('#studioCard h3');
 
 // 1. Studio d'exemple
 await page.click('[data-stdemo]'); await page.waitForTimeout(300);
@@ -43,6 +43,7 @@ await page.evaluate(() => { const r = __deco.room(); r.items.push({ id: 'meuble'
 const doorBlock = () => page.evaluate(() => __deco.evalTxt().some(t => /Meuble à chaussures bloque l'ouverture de la porte/.test(t)));
 ok(await doorBlock(), 'porte battante vers l\'intérieur : le meuble bloque son débattement');
 const doorId = await page.evaluate(() => __deco.room().ops.find(o => o.type === 'porte').id);
+await page.click('#planNav [data-psec="mesurer"]');
 await page.selectOption(`[data-b="op.${doorId}.sens"]`, 'ext'); await page.waitForTimeout(200);
 ok(!(await doorBlock()), 'porte ouvrant vers l\'extérieur : plus de débattement dans la pièce');
 await page.selectOption(`[data-b="op.${doorId}.sens"]`, 'int');
@@ -80,7 +81,7 @@ D = await page.evaluate(() => { const p = __deco.room().parts[0], o = { ...p }; 
 ok(D.some(t => /arrive au milieu de la fenêtre du mur A/.test(t)), 'cloison qui tombe au milieu d\'une fenêtre');
 
 // 7. Glisser une extrémité de la verrière au doigt (mode Cloisons) : calage 5 cm et accroche au mur
-await page.click('[data-stmode="cloisons"]'); await page.waitForTimeout(150);
+await page.click('#planNav [data-psec="meubler"]'); await page.click('[data-stmode="cloisons"]'); await page.waitForTimeout(150);
 const pid = await page.evaluate(() => __deco.room().parts[0].id);
 await page.click(`[data-stpsel="${pid}"]`); await page.waitForTimeout(300);
 await page.locator('#sheet').scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector('#sheet').scrollIntoView({ block: 'center' })); await page.waitForTimeout(800);

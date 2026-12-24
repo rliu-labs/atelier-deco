@@ -17,7 +17,7 @@ await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', e => errs.push(e.message));
 const url = `http://127.0.0.1:${srv.address().port}/index.html`;
-await page.goto(url); await page.waitForSelector('#techCard h3');
+await page.goto(url); await page.click('#planNav [data-psec="travaux"]'); await page.waitForSelector('#techCard h3');
 
 // 1. Chambre d'exemple
 await page.click('[data-tkauto]'); await page.waitForTimeout(250);

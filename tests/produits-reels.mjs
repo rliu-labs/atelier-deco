@@ -15,7 +15,7 @@ const page = await (await browser.newContext({ viewport: { width: 412, height: 9
 const errs = []; page.on('pageerror', e => errs.push(e.message));
 const URL0 = `http://127.0.0.1:${srv.address().port}/index.html`;
 
-await page.goto(URL0); await page.waitForSelector('#itemCard h3');
+await page.goto(URL0); await page.click('#planNav [data-psec="meubler"]'); await page.waitForSelector('#itemCard h3');
 const pp = (u, t) => page.evaluate(([u, t]) => __deco.parseProduct(u, t), [u, t]);
 // Lecture d'une adresse et d'un texte de fiche, sans réseau
 let R = await pp('https://www.ikea.com/fr/fr/p/kallax-etagere-blanc-80275887/', '');

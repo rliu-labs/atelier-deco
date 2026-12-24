@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })).newPage();
 const errs = []; page.on('pageerror', e => errs.push(e.message));
-await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await page.waitForSelector('#lightCard h3');
+await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await page.click('#planNav [data-psec="eclairer"]'); await page.waitForSelector('#lightCard h3');
 
 // Chambre d'exemple (12,2 m², lit contre le mur D, une prise sur le mur B)
 let P = await page.evaluate(() => { const x = __deco.lpPlan(); return { target: x.target, tot: x.tot, types: x.L.map(l => l.t), newSoc: x.soc.filter(s => !s.ex).length, fil: x.fil.length, need: x.norm.need }; });

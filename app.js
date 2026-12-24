@@ -37,7 +37,7 @@ function demo(){
 const NUMK=new Set(['x','y','w','d','h','rot','height','diag','len','turn','offset','width','sill','budget','level','passage','qty','price','wall','north','v','clr']);
 const BOOLK=new Set(['test','bought','fav','use','demo','prop']);
 const IDK=new Set(['id','cur','sel','scen','inv','shop','photo','before','det']);
-const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement'],ouv:['','tiroirs','battantes','coulissantes','abattant'],q3d:['real','simple'],floor:['','chene','noyer','carrelage','ciment','beton','moquette'],wallFin:['','peinture','chaux']};
+const ENUMS={tab:['piece','gouts','photos','rendu','courses','donnees'],view:['2d','3d','apt'],mode:['photo','plan3d','agencement'],psec:['mesurer','meubler','verifier','eclairer','travaux'],ouv:['','tiroirs','battantes','coulissantes','abattant'],q3d:['real','simple'],floor:['','chene','noyer','carrelage','ciment','beton','moquette'],wallFin:['','peinture','chaux']};
 const BADK=new Set(['__proto__','constructor','prototype']);
 function cleanVal(v,k){
   if(v===null||v===undefined)return null;
@@ -94,14 +94,14 @@ let saveT=null;function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{un
    s'il a changé, l'ancien état part sur la pile « annuler ». Les modifications rapprochées (saisie, glisser)
    forment une seule étape. Piles gardées en mémoire pour la session, 60 étapes au plus. */
 const UNDO={u:[],r:[],last:null,max:60};
-function undoKey(o){const{tab,view,sel,cur,mode,...d}=o;return JSON.stringify(d)}
+function undoKey(o){const{tab,view,sel,cur,mode,psec,...d}=o;return JSON.stringify(d)}
 function undoTrack(){if(!S)return;const k=undoKey(S);if(UNDO.last===null){UNDO.last={k,s:JSON.stringify(S)};return}if(k===UNDO.last.k)return;
   UNDO.u.push(UNDO.last.s);if(UNDO.u.length>UNDO.max)UNDO.u.shift();UNDO.r=[];UNDO.last={k,s:JSON.stringify(S)};renderUndo()}
 function undoStep(back){clearTimeout(saveT);undoTrack();const from=back?UNDO.u:UNDO.r,to=back?UNDO.r:UNDO.u;if(!from.length)return;
   const prev=S,snap=JSON.parse(from.pop());to.push(JSON.stringify(prev));
   // on garde l'onglet et la vue en cours ; on va dans la pièce modifiée si ce n'est pas celle affichée
   const was=new Map(prev.rooms.map(r=>[r.id,JSON.stringify(r)])),chg=snap.rooms.filter(r=>was.get(r.id)!==JSON.stringify(r)).map(r=>r.id);
-  S={...snap,tab:prev.tab,view:prev.view,mode:prev.mode,sel:prev.sel,cur:snap.rooms.some(r=>r.id===prev.cur)&&!(chg.length===1&&chg[0]!==prev.cur)?prev.cur:(chg[0]||snap.cur)};
+  S={...snap,tab:prev.tab,view:prev.view,psec:prev.psec,mode:prev.mode,sel:prev.sel,cur:snap.rooms.some(r=>r.id===prev.cur)&&!(chg.length===1&&chg[0]!==prev.cur)?prev.cur:(chg[0]||snap.cur)};
   if(S.sel&&!room().items.some(i=>i.id===S.sel))S.sel=null;
   UNDO.last={k:undoKey(S),s:JSON.stringify(S)};drag=null;all();renderUndo();save();toast(back?$t('Modification annulée'):$t('Modification rétablie'))}
 function renderUndo(){const u=$('#undoBtn'),r=$('#redoBtn');if(u)u.disabled=!UNDO.u.length;if(r)r.disabled=!UNDO.r.length}
@@ -618,7 +618,7 @@ function quizClick(d){const q=quiz(),P=S.profile;
     const re=()=>{save();renderStyles();renderColors();renderBudget();renderRendu()};re();
     toast($t('Fiche de goûts mise à jour'),()=>{S.profile=old;re();renderQuiz()});return}}
 function renderPhotos(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
-  $('#photoGrid').innerHTML=list.map(p=>$h`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?$h`<span class="tag">Pour le rendu</span>`:''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?$t('Choisie'):$t('Choisir')}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-detphoto="${esc(p.id)}">Meubles</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||$h`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
+  $('#photoGrid').innerHTML=list.map(p=>$h`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?$h`<span class="tag">Pour le rendu</span>`:p.gen?$h`<span class="tag">Vidée par l'IA</span>`:''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?$t('Choisie'):$t('Choisir')}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-detphoto="${esc(p.id)}">Meubles</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button data-phmore="${esc(p.id)}">Plus…</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||$h`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
 function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
   $('#renduCard').innerHTML=$h`<h2>Préparer le rendu Gemini</h2><p class="lead">L'app écrit la demande à partir de ton plan coté et de ta fiche de goûts. Gemini fait l'image, gratuitement.</p>
   <div class="chips" role="group" aria-label="Type de rendu">${[['photo',$t('Redécorer ma photo')],['plan3d',$t('Depuis la vue 3D')],['agencement',$t('Idées d\'agencement')]].map(([k,t])=>$h`<button data-mode="${k}" class="chip ${S.mode===k?'on':''}">${t}</button>`).join('')}</div>
@@ -1242,7 +1242,7 @@ let galFav=false;
 function renderGal(){const r=room(),all=[...PH.values()].filter(p=>kind(p)==='render'&&p.room===r.id).sort((a,b)=>b.date-a.date),list=galFav?all.filter(p=>p.fav):all,nf=all.filter(p=>p.fav).length;
   $('#galCard').innerHTML=$h`<h2>Tes rendus et variantes</h2><p class="lead">Enregistre ici les images reçues de Gemini (appui long, « Enregistrer », puis importe-les), compare-les avec la photo d'avant et garde tes favorites.</p>
   <div class="bar" style="margin:0 0 12px"><label class="btn pri">Ajouter un rendu reçu<input type="file" accept="image/*" multiple data-addrender></label>${PH.get(r.photo)||all.length?$h`<button data-bacmp="">Comparer avant / après</button>`:''}<div class="chips"><button class="chip ${galFav?'':'on'}" data-galfav="0">Tous (${all.length})</button><button class="chip ${galFav?'on':''}" data-galfav="1">Favoris (${nf})</button></div></div>
-  <div class="grid">${list.map(p=>{const sc=r.scens.find(x=>x.id===p.scen);return $h`<div class="ph"><img src="${p.url}" alt="Rendu" data-ba="${esc(p.id)}" style="cursor:zoom-in">${sc?$h`<span class="tag">${esc(sc.name)}</span>`:''}<div class="bar"><button data-fav="${esc(p.id)}" class="${p.fav?'fav':''}" aria-pressed="${p.fav}">${p.fav?$t('♥ Favori'):$t('♡ Favori')}</button><button data-ba="${esc(p.id)}">Avant / après</button>${p.txt?$h`<button data-gemtxt="${esc(p.id)}">Liste et prix</button>`:''}<button class="danger" data-delphoto="${esc(p.id)}" aria-label="Supprimer">×</button></div></div>`}).join('')||$h`<p class="small">${galFav?$t('Pas encore de favori.'):$t('Aucun rendu enregistré pour cette pièce.')}</p>`}</div>`}
+  <div class="grid">${list.map(p=>{const sc=r.scens.find(x=>x.id===p.scen);return $h`<div class="ph"><img src="${p.url}" alt="Rendu" data-ba="${esc(p.id)}" style="cursor:zoom-in">${sc?$h`<span class="tag">${esc(sc.name)}</span>`:''}<div class="bar"><button data-fav="${esc(p.id)}" class="${p.fav?'fav':''}" aria-pressed="${p.fav}">${p.fav?$t('♥ Favori'):$t('♡ Favori')}</button><button data-ba="${esc(p.id)}">Avant / après</button><button data-phmore="${esc(p.id)}">Plus…</button>${p.txt?$h`<button data-gemtxt="${esc(p.id)}">Liste et prix</button>`:''}<button class="danger" data-delphoto="${esc(p.id)}" aria-label="Supprimer">×</button></div></div>`}).join('')||$h`<p class="small">${galFav?$t('Pas encore de favori.'):$t('Aucun rendu enregistré pour cette pièce.')}</p>`}</div>`}
 /* Avant / après : curseur entre une photo « avant » et un rendu, un essai de peinture ou la vue 3D actuelle. */
 let BA=null;
 function baLists(r){const by=(a,b)=>b.date-a.date,mine=k=>[...PH.values()].filter(p=>kind(p)===k&&p.room===r.id).sort(by);return{bef:mine('room'),aft:mine('render')}}
@@ -1700,6 +1700,7 @@ function extraClick2(b,d,r,P){
 const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/';
 const GEM_MODELS=[// prix Google par image en dollars (1K, 2K), relevés en décembre 2026
   {id:'gemini-nano-banana-2.1',name:'Nano Banana 2.1 · recommandé',p:{'1K':.034,'2K':.05}},
+  {id:'gemini-nano-banana-3',name:'Nano Banana 3 · le plus récent',p:{'1K':.034,'2K':.051}},
   {id:'gemini-3.1-flash-image',name:'Nano Banana 2 (3.1 Flash Image)',p:{'1K':.067,'2K':.101}},
   {id:'gemini-3-pro-image',name:'Nano Banana Pro · le plus fidèle',p:{'1K':.134,'2K':.134}}];
 const GEM_VAR=['Variante fidèle : reste au plus près de mes consignes et de ma palette.',
@@ -1801,14 +1802,14 @@ function gemErr(status,j){const m=(j&&j.error&&j.error.message)||'';
   if(status===429)return $t('Quota atteint ou facturation non activée (la génération d\'images n\'est pas gratuite). Réessaie dans une minute ou vérifie la facturation dans AI Studio.');
   if(status>=500)return $t('Google est momentanément indisponible, réessaie dans un instant.');
   return $h`Erreur ${status}${m?$h` : ${m.slice(0,200)}`:''}`}
-async function oaiOne(text,blobs,signal){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size','1536x1024');
+async function oaiOne(text,blobs,signal,size='1536x1024'){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size',size);
   blobs.slice(0,16).forEach((b,i)=>fd.append('image[]',b,`image${i+1}.jpg`));
   const tk=budReserve(BUD_OAI);let res,j=null;
   try{res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
   if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}const d=j&&j.data&&j.data[0];
   if(!d||!d.b64_json){budCommit(tk,j&&j.usage?oaiUsd(j.usage):0);throw new Error($t('OpenAI n\'a pas renvoyé d\'image cette fois.'))}
   budCommit(tk,oaiUsd(j.usage));return{img:unb64(d.b64_json,'image/png'),txt:''}}
-async function gemOne(parts,signal){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE']}};
+async function gemOne(parts,signal,ratio){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE'],...(ratio?{imageConfig:{aspectRatio:ratio}}:{})}};
   const tk=budReserve(gemImgUsd(GEM.model,GEM.size));let res,j=null;
   try{res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
   if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
@@ -1918,7 +1919,7 @@ function detOpen(id){const p=PH.get(id);if(!p)return toast($t('Photo introuvable
 function detChoose(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
   if(!list.length){go('photos');return toast($t('Ajoute d\'abord une photo de la pièce.'))}
   if(list.length===1||(r.photo&&PH.has(r.photo)&&list.length<2))return detOpen(list[0].id);
-  modal($h`<h3>Détecter les meubles</h3><p class="small">Choisis la photo où l'on voit le mieux les meubles (prise de loin, depuis un angle de la pièce).</p><div class="grid">${list.map(p=>$h`<div class="ph"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?$h`<span class="tag">Pour le rendu</span>`:''}<div class="bar"><button data-detphoto="${esc(p.id)}">Choisir</button></div></div>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
+  modal($h`<h3>Détecter les meubles</h3><p class="small">Choisis la photo où l'on voit le mieux les meubles (prise de loin, depuis un angle de la pièce).</p><div class="grid">${list.map(p=>$h`<div class="ph"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?$h`<span class="tag">Pour le rendu</span>`:p.gen?$h`<span class="tag">Vidée par l'IA</span>`:''}<div class="bar"><button data-detphoto="${esc(p.id)}">Choisir</button></div></div>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
 function detBoxes(){if(!DET.res)return'';return DET.res.map((m,i)=>{if(!m.box)return'';const[y0,x0,y1,x1]=m.box,c=m.on?'#c98a12':'#8a8a8a';
   return $h`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="${c}" fill-opacity="${m.on?.12:.04}" stroke="${c}" stroke-width="5" vector-effect="non-scaling-stroke" style="stroke-width:2.5px"${m.on?'':' stroke-dasharray="6 5"'}/><rect x="${x0}" y="${y0}" width="46" height="46" fill="${c}"/><text x="${x0+23}" y="${y0+34}" font-size="34" font-weight="700" fill="#fff" text-anchor="middle">${i+1}</text>`}).join('')}
 function detRender(){if(!DET)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),p=PH.get(DET.photo);if(!p)return;const W=wallInfo(r),old=r.items.filter(it=>it.prop).length;
@@ -2302,7 +2303,7 @@ function renderBKBanner(){const el=$('#bkBanner');if(!el)return;const due=bkDue(
   el.innerHTML=$h`<div class="msg w" style="margin:0"><strong>Pense à sauvegarder.</strong> ${esc(bkAgo())} Si Chrome est effacé ou le téléphone perdu, tes pièces et tes photos le seraient aussi.</div><div class="bar" style="margin-top:10px"><button class="pri" data-bkfull>Sauvegarder maintenant</button><button class="ghost" data-bksnooze>Plus tard</button></div>`}
 const blob64=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]||'');f.onerror=()=>rej(f.error);f.readAsDataURL(b)});
 async function buildBackup(){const photos=[];for(const p of PH.values()){try{photos.push({id:p.id,kind:kind(p),room:p.room||null,inv:p.inv||null,date:p.date||0,
-  before:p.before||null,scen:p.scen||null,mode:p.mode||null,fav:!!p.fav,use:!!p.use,ai:p.ai||null,txt:p.txt||null,type:p.blob.type||'image/jpeg',data:await blob64(p.blob)})}catch(e){}}
+  before:p.before||null,scen:p.scen||null,mode:p.mode||null,fav:!!p.fav,use:!!p.use,gen:p.gen===true,ai:p.ai||null,txt:p.txt||null,type:p.blob.type||'image/jpeg',data:await blob64(p.blob)})}catch(e){}}
   const o={format:BK_FMT,v:2,date:new Date().toISOString(),state:S,photos};return{text:JSON.stringify(o),n:photos.length}}
 async function offerBackup(){toast($t('Préparation de la sauvegarde…'));let B;try{B=await buildBackup()}catch(e){return toast($t('La sauvegarde n\'a pas pu être préparée.'))}
   const day=new Date().toLocaleDateString('fr-CA'),mb=(B.text.length/1e6).toLocaleString(LOC,{maximumFractionDigits:1});
@@ -2323,7 +2324,7 @@ function cleanPhoto(p,ids){if(!obj(p))return null;const id=typeof p.id==='string
   const o={id,kind:p.kind,room:ref(p.room),inv:ref(p.inv),date:Number.isFinite(p.date)?p.date:Date.now(),blob:new Blob([u],{type:p.type})};
   if(o.kind==='inv'?!ids.inv.has(o.inv):!ids.room.has(o.room))return null;// photo rattachée à rien : ignorée
   if(o.kind==='render'){o.before=ref(p.before);o.scen=ref(p.scen);o.mode=ENUMS.mode.includes(p.mode)?p.mode:null;o.fav=p.fav===true;if(typeof p.ai==='string'&&/^[a-z0-9.\-]{3,60}$/.test(p.ai))o.ai=p.ai;if(typeof p.txt==='string')o.txt=p.txt.slice(0,4000)}
-  if(o.kind==='mood')o.use=p.use===true;
+  if(o.kind==='mood')o.use=p.use===true;if(o.kind==='room'&&p.gen===true)o.gen=true;
   return o}
 let BKIN=null;
 function readBackup(t){let raw;try{raw=JSON.parse(t)}catch(e){return null}
@@ -4732,7 +4733,258 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matche
   else if(k==='scen'||k==='solMat'||k==='floor'||k==='wallFin')a[k]=t.value;
   a.paint=cleanPaint(a.paint,n);save();renderAmb()});
 Object.assign(window.__deco||(window.__deco={}),{amb:{cost:ambCost,apply:ambApply,snap:ambSnap,list:()=>ambsOf(room()),clean:cleanAmb}});
-(async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();
+/* ---------- Onglet Plan : cinq entrées et recherche d'outil ----------
+   Le plan reste en haut ; les cartes d'outils sont rangées par entrée (attribut data-ps dans index.html) et une seule
+   entrée s'affiche à la fois. La recherche mène à n'importe quel outil de l'app, quel que soit son onglet. */
+const PSEC={mesurer:'Mesurer',meubler:'Meubler',verifier:'Vérifier',eclairer:'Éclairer',travaux:'Travaux'};
+const psec=()=>PSEC[S.psec]?S.psec:'mesurer';
+// [nom, mots-clés, onglet, carte]
+const TOOLS=[
+  ['Dimensions de la pièce','longueur largeur hauteur plafond type nom','piece','roomCard'],
+  ['Murs','mètre ruban scanner caméra angle équerre diagonale photo mesurer','piece','wallCard'],
+  ['Portes, fenêtres et prises','prise porte fenêtre radiateur ouverture allège','piece','openCard'],
+  ['Meubles de la pièce','lit canapé armoire table ajouter placer détecter','piece','itemCard'],
+  ['Scénarios d\'aménagement','variante comparer copie','piece','scenCard'],
+  ['Ce meuble va-t-il rentrer ?','tester achat dimensions passe porte','piece','fitCard'],
+  ['Réagencer l\'existant','déplacer déménager petit budget avant après','piece','reagCard'],
+  ['Studio, cloisons et zones','cloison verrière rideau jour nuit convertible 2 en 1','piece','studioCard'],
+  ['Tableaux et étagères','cadre accrocher mur galerie','piece','artCard'],
+  ['Contrôles du plan','passage circulation blocage gêne vérifier','piece','checkCard'],
+  ['Analyse de l\'espace','rangement place perdue optimiser','piece','spaceCard'],
+  ['Plan d\'éclairage','lampe lumière spot suspension lux ampoule','piece','lightCard'],
+  ['Orientation et soleil','nord exposition ensoleillement','piece','sunCard'],
+  ['Plan technique','électricité prise interrupteur plomberie eau tableau','piece','techCard'],
+  ['Peinture','litres pots murs plafond couleur','courses','peintCard'],
+  ['Revêtement de sol','parquet carrelage moquette plinthe','courses','solCard'],
+  ['Chantier et planning','calendrier artisan étapes check-list travaux','courses','chantierCard'],
+  ['Liste de courses','achat produit lien magasin prix','courses','shopCard'],
+  ['Budget','dépense enveloppe total','courses','bgCard'],
+  ['Goûts et style','quiz scandinave japandi matières','gouts','styleCard'],
+  ['Palette de couleurs','teinte nuancier','gouts','colorCard'],
+  ['Catalogue de meubles','inventaire garder vendre','gouts','invCard'],
+  ['Photos de la pièce','image appareil vider retoucher','photos','photoGrid'],
+  ['Images par l\'IA','rendu gemini openai clé générer','rendu','iaCard'],
+  ['Galerie de rendus','favori avant après retoucher zone fidélité contours vrais meubles','rendu','galCard'],
+  ['Sauvegarde','exporter importer restaurer données','donnees','dataCard']];
+const plainTxt=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let TOOLQ='';
+function findTools(q){const w=plainTxt(q).split(/[^a-z0-9]+/).filter(x=>x.length>1);if(!w.length)return[];
+  return TOOLS.map((t,i)=>{const n=plainTxt($t(t[0])+' '+t[0]),k=plainTxt(t[1]+' '+$t(t[1]));let s=0;
+    for(const x of w){const inN=n.split(/[^a-z0-9]+/).some(y=>y.startsWith(x)),inK=k.split(/[^a-z0-9]+/).some(y=>y.startsWith(x));if(!inN&&!inK)return null;s+=inN?3:1}return{i,s}}).filter(Boolean).sort((a,b)=>b.s-a.s||a.i-b.i).slice(0,6).map(x=>x.i)}
+function toolWhere(t){const el=document.getElementById(t[3]),k=el&&el.dataset.ps;return k?$h`Plan · ${$t(PSEC[k])}`:$t({piece:'Plan',gouts:'Style',photos:'Style',rendu:'Rendus',courses:'Projet',donnees:'Projet'}[t[2]])}
+function toolResults(){const el=$('#toolRes');if(!el)return;const L0=findTools(TOOLQ);el.innerHTML=L0.map(i=>$h`<button data-tool="${i}"><span>${$t(TOOLS[i][0])}</span><small>${toolWhere(TOOLS[i])}</small></button>`).join('')||(TOOLQ.trim().length>1?$h`<p class="small">Aucun outil ne correspond.</p>`:'')}
+function showPsec(){const k=psec();$$('#planNav [data-psec]').forEach(b=>{const on=b.dataset.psec===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});$$('.card[data-ps]').forEach(c=>c.classList.toggle('psoff',c.dataset.ps!==k))}
+function setPsec(k){if(!PSEC[k])return;S.psec=k;showPsec();save()}
+function renderPlanNav(){const el=$('#planNav');if(!el)return;
+  el.innerHTML=$h`<div class="seg" role="group" aria-label="Outils du plan">${Object.entries(PSEC).map(([k,t])=>$h`<button data-psec="${k}">${$t(t)}</button>`).join('')}</div>
+  <input type="search" id="toolQ" value="${esc(TOOLQ)}" placeholder="Chercher un outil : prise, peinture…" aria-label="Chercher un outil" autocomplete="off"><div class="toolres" id="toolRes" aria-live="polite"></div>`;
+  $('#workCard').innerHTML=$h`<h3>Quantités et chantier</h3><p class="lead">Ces outils partent des cotes du plan et se trouvent dans l'onglet Projet.</p><div class="bar">${['peintCard','solCard','chantierCard'].map(c=>{const i=TOOLS.findIndex(t=>t[3]===c);return $h`<button data-tool="${i}">${$t(TOOLS[i][0])}</button>`}).join('')}</div>`;
+  toolResults();showPsec()}
+function openCard(tab,id){const el=document.getElementById(id);if(!el)return;if(S.tab!==tab)go(tab);if(el.dataset.ps)setPsec(el.dataset.ps);requestAnimationFrame(()=>el.scrollIntoView({behavior:'smooth',block:'start'}))}
+function renderCheckSum(){const el=$('#checkSum');if(!el||S.view==='apt')return;const r=room(),iss=evaluate(r),ne=iss.filter(i=>i.lv==='e').length,nw=iss.length-ne,g=gap(r)>2;
+  el.innerHTML=$h`<button class="iss ${ne||g?'e':nw?'w':'k'}" data-psec="verifier" data-pscroll><span>${g?$t('Le contour ne se referme pas. '):''}${iss.length?$h`${ne} blocage${ne>1?'s':''}, ${nw} gêne${nw>1?'s':''} : voir les contrôles`:$t('Aucun problème d\'agencement repéré.')}</span></button>`}
+{const _dp=drawPlan;drawPlan=function(){_dp.apply(this,arguments);renderCheckSum()};const _al=all;all=function(){_al.apply(this,arguments);renderPlanNav()}}
+document.addEventListener('input',e=>{if(e.target.id==='toolQ'){TOOLQ=e.target.value;toolResults()}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-psec],[data-tool]');if(!b||!S)return;
+  if(b.dataset.psec){setPsec(b.dataset.psec);if('pscroll' in b.dataset)$('#checkCard').scrollIntoView({behavior:'smooth',block:'start'});return}
+  const t=TOOLS[+b.dataset.tool];if(!t)return;TOOLQ='';const q=$('#toolQ');if(q)q.value='';toolResults();openCard(t[2],t[3])});
+
+/* ---------- Démarrage guidé ----------
+   Quatre étapes au premier lancement : mesurer, placer trois meubles, choisir un style, voir une première image.
+   On peut le passer, puis le relancer depuis Projet › Données. L'image par l'IA reste facultative et garde sa confirmation. */
+const GFURN={Chambre:[['Lit',140,200,45],['Armoire',120,60,200],['Commode',100,45,80],['Table de chevet',45,40,50],['Bureau',120,60,75],['Fauteuil',75,80,85]],
+  Salon:[['Canapé',200,90,85],['Table basse',100,60,40],['Meuble TV',140,40,50],['Bibliothèque',80,30,200],['Fauteuil',75,80,85],['Buffet',160,45,80]],
+  'Salle à manger':[['Table à manger',160,90,75],['Buffet',160,45,80],['Bibliothèque',80,30,200],['Fauteuil',75,80,85]],
+  Bureau:[['Bureau',140,70,75],['Bibliothèque',80,30,200],['Caisson à tiroirs',42,58,55],['Fauteuil',75,80,85]],
+  Entrée:[['Meuble à chaussures',80,25,100],['Console',100,35,80],['Banc',100,35,45]]};
+GFURN['Chambre d\'enfant']=GFURN.Chambre;GFURN['Séjour']=GFURN.Salon;
+const gFurn=t=>GFURN[t]||[...GFURN.Chambre.slice(0,3),...GFURN.Salon.slice(0,3)];
+let GD=null;
+async function guideLoad(first){let v=null;try{v=await kvGet('guide')}catch(e){}if(first&&v!=='ok'){v='todo';kvSet('guide',v)}if(v==='todo')GD=guideNew()}
+const guideNew=()=>({step:0,type:'Chambre',l:380,w:320,h:250,door:'',furn:[],room:null,ids:[]});
+function guideEnd(){GD=null;kvSet('guide','ok');renderGuide()}
+function renderGuide(){const el=$('#guideCard');if(!el)return;el.hidden=!GD;if(!GD){el.innerHTML='';return}const G=GD,P=S.profile,n=G.step;
+  const head=n?$h`<div class="gsteps" role="img" aria-label="Étape ${n} sur 4">${[1,2,3,4].map(k=>`<i class="${k<=n?'on':''}"></i>`).join('')}</div>`:'';
+  const nav=(next)=>$h`<div class="bar">${n>1?$h`<button data-gd="back">Retour</button>`:''}${next}<button class="ghost" data-gd="skip">Passer</button></div>`;
+  const body=[()=>$h`<h2>Bienvenue</h2><p class="lead">Quatre étapes, environ deux minutes : mesurer ta pièce, placer trois meubles, choisir un style, voir une première image. Tout reste sur ce téléphone.</p>${nav($h`<button class="pri" data-gd="next">Commencer</button>`)}`,
+    ()=>$h`<h2>1. Mesure ta pièce</h2><p class="lead">De mur à mur, en centimètres. Si elle n'est pas rectangulaire, donne ses plus grandes cotes : tu ajusteras les murs ensuite.</p>
+      <label class="f">Type de pièce<select data-gdf="type">${RTYPES.map(t=>$h`<option value="${esc(t)}"${t===G.type?' selected':''}>${esc(t)}</option>`).join('')}</select></label>
+      <div class="row3">${[['l',$t('Longueur')],['w',$t('Largeur')],['h',$t('Hauteur')]].map(([k,t])=>$h`<label class="f">${t}<input type="number" inputmode="decimal" min="50" max="2000" data-gdf="${k}" value="${esc(G[k])}"></label>`).join('')}</div>
+      <label class="f">La porte est sur<select data-gdf="door"><option value="">je l'ajouterai plus tard</option>${[[0,$t('une longueur')],[1,$t('une largeur')]].map(([k,t])=>$h`<option value="${k}"${String(k)===G.door?' selected':''}>${t}</option>`).join('')}</select></label>${nav($h`<button class="pri" data-gd="next">Créer la pièce</button>`)}`,
+    ()=>$h`<h2>2. Place trois meubles</h2><p class="lead">Choisis-en jusqu'à trois : l'app leur trouve une place le long des murs. Tailles courantes, à corriger ensuite.</p><div class="chips">${gFurn(G.type).map((f,i)=>$h`<button class="chip${G.furn.includes(i)?' on':''}" data-gdfurn="${i}" aria-pressed="${G.furn.includes(i)}">${esc($t(f[0]))} · ${f[1]} × ${f[2]}</button>`).join('')}</div>${nav($h`<button class="pri" data-gd="next">Placer</button>`)}`,
+    ()=>$h`<h2>3. Choisis un style</h2><p class="lead">Un ou plusieurs. Il servira pour les couleurs et les images.</p><div class="chips">${STYLES.map(s=>$h`<button class="chip${P.liked.includes(s)?' on':''}" data-gdstyle="${esc(s)}" aria-pressed="${P.liked.includes(s)}">${esc(s)}</button>`).join('')}</div>
+      <h3 style="margin-top:14px">Couleurs</h3><div class="chips">${PRESETS.map((p,i)=>$h`<button class="chip wchip${JSON.stringify(p[1])===JSON.stringify(P.palette)?' on':''}" data-gdpal="${i}">${p[1].map(c=>`<i style="background:${c}"></i>`).join('')} ${esc(p[0])}</button>`).join('')}</div>${nav($h`<button class="pri" data-gd="next">Suivant</button>`)}`,
+    ()=>$h`<h2>4. Ta première image</h2><p class="lead">La vue 3D est calculée sur ce téléphone, gratuitement. L'image par l'IA est facultative : il faut une clé, elle est payante, et rien ne part sans ta confirmation.</p><div class="bar"><button class="pri" data-gd="3d">Voir ma pièce en 3D</button><button data-gd="ia">Préparer une image par l'IA</button></div><div class="bar"><button data-gd="back">Retour</button><button class="ghost" data-gd="end">Terminer</button></div>`][n];
+  el.innerHTML=head+body()}
+function guideRoom(){const G=GD,ok=v=>+v>=50&&+v<=2000;if(!ok(G.l)||!ok(G.w)||!(+G.h>=150&&+G.h<=1000)){toast($t('Vérifie les cotes : murs de 50 à 2000 cm, hauteur de 150 à 1000 cm.'));return false}
+  let r=S.rooms.find(x=>x.id===G.room);const door=G.door===''?[]:[{id:uid(),type:'porte',wall:+G.door===0?2:1,offset:20,width:83,height:204,sill:0}];
+  if(!r){r={id:uid(),name:G.type,type:G.type,height:+G.h,diag:'',walls:rect(+G.l,+G.w),ops:door,items:[],photo:null,extra:''};
+    if(S.demo){pushHist($t('Avant le démarrage guidé'));S={...S,demo:false,cur:r.id,sel:null,inv:[],rooms:[r],apt:{wall:10,pos:{},links:[]},profile:{...S.profile,liked:[],disliked:[],palette:[],mats:[],avoid:'',notes:''}}}
+    else{S.rooms.push(r);S.cur=r.id;S.sel=null}
+    G.room=r.id;migrateRoom(r)}
+  else{r.type=G.type;r.height=+G.h;r.walls=rect(+G.l,+G.w);r.ops=[...r.ops.filter(o=>o.id!==G.op),...door]}
+  G.op=door[0]&&door[0].id;S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D();save();all();return true}
+function guidePlace(){const G=GD,r=room();r.items.splice(0,r.items.length,...r.items.filter(i=>!G.ids.includes(i.id)));G.ids=[];let miss=0;
+  [...G.furn].map(i=>gFurn(G.type)[i]).sort((a,b)=>b[1]*b[2]-a[1]*a[2]).forEach(([name,w,d,h])=>{const it={id:uid(),inv:null,name,w,d,h,x:0,y:0,rot:0},c=candidates(r,it,r.items).top[0];
+    if(c&&!c.e)Object.assign(it,{x:c.x,y:c.y,rot:c.rot});else{const b=bbox(r);it.x=Math.round((b.X0+b.X1)/2);it.y=Math.round((b.Y0+b.Y1)/2);miss++}r.items.push(it);G.ids.push(it.id)});
+  save();all();if(miss)toast($h`${miss} meuble${miss>1?'s':''} sans place libre : posé${miss>1?'s':''} au centre, à déplacer.`)}
+{const _al=all;all=function(){_al.apply(this,arguments);renderGuide()};
+ const _rd=renderData;renderData=function(){_rd.apply(this,arguments);const c=$('#dataCard');if(c)c.insertAdjacentHTML('beforeend',$h`<h3 style="margin-top:16px">Prise en main</h3><div class="bar"><button data-gd="start">Relancer le démarrage guidé</button></div><p class="note">Il crée une nouvelle pièce : tes pièces actuelles ne changent pas.</p>`)}}
+document.addEventListener('change',e=>{const t=e.target;if(GD&&t.dataset&&t.dataset.gdf){GD[t.dataset.gdf]=t.value;if(t.dataset.gdf==='type')GD.furn=[]}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gd],[data-gdfurn],[data-gdstyle],[data-gdpal]');if(!b||!S)return;const d=b.dataset,P=S.profile;
+  if(d.gd==='start'){GD={...guideNew(),step:1};go('piece');renderGuide();return}if(!GD)return;
+  if(d.gdfurn!=null){const i=+d.gdfurn;if(GD.furn.includes(i))GD.furn=GD.furn.filter(x=>x!==i);else if(GD.furn.length>=3)return toast($t('Trois meubles suffisent pour commencer : retires-en un d\'abord.'));else GD.furn.push(i);renderGuide();return}
+  if(d.gdstyle){P.disliked=P.disliked.filter(x=>x!==d.gdstyle);P.liked=P.liked.includes(d.gdstyle)?P.liked.filter(x=>x!==d.gdstyle):[...P.liked,d.gdstyle];save();renderStyles();renderGuide();return}
+  if(d.gdpal!=null){P.palette=[...PRESETS[+d.gdpal][1]];save();renderColors();renderGuide();return}
+  if(d.gd==='skip'){const s=GD.step;guideEnd();toast(s?$t('Démarrage guidé arrêté : relance-le depuis Projet › Données.'):$t('Tu peux le relancer depuis Projet › Données.'));return}
+  if(d.gd==='back'){GD.step--;renderGuide();return}
+  if(d.gd==='end'){guideEnd();return}
+  if(d.gd==='3d'){guideEnd();S.view='3d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='3d'));show3D();save();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(d.gd==='ia'){guideEnd();S.mode='plan3d';save();go('rendu');$('#iaCard').scrollIntoView({block:'start'});return}
+  if(d.gd==='next'){if(GD.step===1&&!guideRoom())return;if(GD.step===2)guidePlace();GD.step++;renderGuide();$('#guideCard').scrollIntoView({block:'start'})}});
+
+/* ---------- Images IA ciblées : retoucher une zone, vider la pièce ----------
+   Une seule image par envoi, comptée dans le plafond de dépense, et toujours après une confirmation qui dit ce qui part.
+   L'image est présentée au fournisseur dans un cadre de proportions connues, pour pouvoir recaler sa réponse au pixel près. */
+const FRAMES={'3:2':[3/2,'1536x1024'],'1:1':[1,'1024x1024'],'2:3':[2/3,'1024x1536']};
+// Plus petit cadre contenant la zone [x0,y0,x1,y1] ; il ne déborde de l'image que si aucune proportion n'y tient.
+function frameFor(box,W,H){let best=null;const[x0,y0,x1,y1]=box,bw=x1-x0,bh=y1-y0;
+  for(const[k,[ar]]of Object.entries(FRAMES)){const w=Math.max(bw,bh*ar),h=w/ar,over=Math.max(0,w-W)*h+Math.max(0,h-H)*w,cost=over*10+w*h;
+    const pos=(c,s,M)=>s>=M?(M-s)/2:Math.max(0,Math.min(M-s,c-s/2));if(!best||cost<best.cost-1)best={k,cost,x:pos((x0+x1)/2,w,W),y:pos((y0+y1)/2,h,H),w,h}}
+  return best}
+function frameCanvas(img,f,side=1536){const k=Math.min(1,side/Math.max(f.w,f.h)),c=document.createElement('canvas');c.width=Math.round(f.w*k);c.height=Math.round(f.h*k);const x=c.getContext('2d');x.fillStyle='#808080';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(img,-f.x*k,-f.y*k,img.naturalWidth*k,img.naturalHeight*k);return{c,k}}
+const cvBlob=(c,t='image/jpeg',q=.92)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('canvas')),t,q));
+function aiCan(){if(!gemCurKey()){return $t('Il faut d\'abord enregistrer une clé dans l\'onglet Rendus, carte « Rendus IA dans l\'app ».')}if(GEMRUN)return $t('Une génération est déjà en cours.');
+  if(BUD.on){const u=budUnit();if(u>BUD.cap-budSpent()-BUD_RES+1e-9)return budMsg(u)}return''}
+const aiCost=()=>GEM.provider==='openai'?$h`jusqu'à ${usd(BUD_OAI)}`:$h`environ ${usd(gemImgUsd(GEM.model,GEM.size),3)}`;
+async function aiOne(text,blobs,frame){const ctl=new AbortController();GEMRUN=ctl;renderIA();
+  try{const o=GEM.provider==='openai'?await oaiOne(text,blobs,ctl.signal,FRAMES[frame][1]):await gemOne([{text},...await Promise.all(blobs.map(async b=>({inline_data:{mime_type:'image/jpeg',data:await b64(b)}})))],ctl.signal,frame);
+    const m=gemMonth(),st=GEMST[m]||{n:0,usd:0};st.n++;st.usd=Math.round(((st.usd||0)+(gemPrice(curModel(),GEM.size)||0))*1000)/1000;GEMST[m]=st;kvSet('gemstats',GEMST);return await blobImg(o.img)}
+  catch(e){throw e&&e.name==='AbortError'?new Error($t('Génération arrêtée.')):e}
+  finally{GEMRUN=null;renderIA()}}
+async function putImage(blob,o){const p={id:uid(),inv:null,blob,date:Date.now(),...o};await phPut(p);addPhotoMem(p);refreshImgs();return p}
+const aiSendTxt=what=>$h`<p>Ces données quittent ton téléphone et sont reçues par ${esc(PROVIDERS[GEM.provider].name)} :</p><ul class="small">${what.map(t=>`<li>${t}</li>`).join('')}</ul><p class="small">Coût : ${aiCost()}, compté dans ton plafond du mois. Ta clé n'est envoyée qu'à ce fournisseur.</p>`;
+
+/* Masque adouci : la zone entourée, un peu élargie, avec un bord fondu. Valeurs 0 à 1 sur une grille réduite. */
+function softMask(strokes,W,H){const k=Math.min(1,640/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),g=Math.max(2,Math.round(Math.max(w,h)*.012)),c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle=x.strokeStyle='#fff';x.lineJoin='round';x.lineWidth=4*g;strokes.forEach(s=>{x.beginPath();s.forEach(([a,b],i)=>i?x.lineTo(a*k,b*k):x.moveTo(a*k,b*k));x.closePath();x.fill();x.stroke()});
+  const im=x.getImageData(0,0,w,h);let a=new Float32Array(w*h);for(let i=0;i<a.length;i++)a[i]=im.data[i*4+3]/255;
+  const blur=(s,n,m,st,sm)=>{const o=new Float32Array(s.length);for(let j=0;j<m;j++){let sum=0;const at=i=>s[j*sm+Math.max(0,Math.min(n-1,i))*st];for(let i=-g;i<=g;i++)sum+=at(i);for(let i=0;i<n;i++){o[j*sm+i*st]=sum/(2*g+1);sum+=at(i+g+1)-at(i-g)}}return o};
+  a=blur(blur(a,w,h,1,w),h,w,w,1);for(let i=0;i<a.length;i++){im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=255;im.data[i*4+3]=Math.round(a[i]*255)}x.putImageData(im,0,0);return{c,a,w,h,k}}
+/* Recolle la réponse : hors de la zone, ce sont les pixels de l'image de départ. L'écart moyen de teinte mesuré autour de la zone est corrigé. */
+function mergeZone(img,out,f,M){const W=img.naturalWidth,H=img.naturalHeight,cv=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c},t=cv(),x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(out,f.x,f.y,f.w,f.h);
+  const s=document.createElement('canvas');s.width=M.w;s.height=M.h;const y=s.getContext('2d',{willReadFrequently:true});y.drawImage(img,0,0,M.w,M.h);const A=y.getImageData(0,0,M.w,M.h).data;y.clearRect(0,0,M.w,M.h);y.drawImage(t,0,0,M.w,M.h);const B=y.getImageData(0,0,M.w,M.h).data,D=[[],[],[]];
+  for(let i=0;i<M.a.length;i++)if(M.a[i]===0&&B[i*4+3]===255)for(let q=0;q<3;q++)D[q].push(A[i*4+q]-B[i*4+q]);
+  const off=D.map(d=>{if(d.length<50)return 0;d.sort((a,b)=>a-b);const m=d[d.length>>1];return Math.abs(m)>30?0:m});// écart trop grand : la réponse a changé tout le décor, on ne corrige pas
+  if(off.some(Boolean)){const X=Math.max(0,Math.floor(f.x)),Y=Math.max(0,Math.floor(f.y)),im=x.getImageData(X,Y,Math.min(W-X,Math.ceil(f.w)),Math.min(H-Y,Math.ceil(f.h)));for(let i=0;i<im.data.length;i+=4)for(let q=0;q<3;q++)im.data[i+q]+=off[q];x.putImageData(im,X,Y)}
+  x.globalCompositeOperation='destination-in';x.drawImage(M.c,0,0,W,H);const o=cv(),z=o.getContext('2d');z.drawImage(img,0,0);z.drawImage(t,0,0);return o}
+
+/* Écran plein cadre : une image, des tracés ou des points, un panneau en bas. ZN.kind choisit l'outil. */
+let ZN=null;const ZNK={};
+async function znOpen(id,kindK,extra){const p=PH.get(id);if(!p)return toast($t('Image introuvable.'));let img;try{img=await blobImg(p.blob)}catch(e){return toast($t('Photo illisible.'))}
+  ZN={id,p,img,kind:kindK,strokes:[],pts:[],cur:null,ask:false,busy:false,...extra};$('#modal').style.display='none';$('#zn').hidden=false;document.body.style.overflow='hidden';znPanel();znDraw()}
+function znClose(){if(!ZN)return;if(ZN.busy&&GEMRUN)GEMRUN.abort();ZN=null;$('#zn').hidden=true;document.body.style.overflow=''}
+function znView(){const w=$('#znWrap'),W=w.clientWidth,H=w.clientHeight,im=ZN.img,s=Math.min(W/im.naturalWidth,H/im.naturalHeight);return{W,H,s,ox:(W-im.naturalWidth*s)/2,oy:(H-im.naturalHeight*s)/2}}
+function znDraw(){if(!ZN)return;const V0=znView(),c=$('#znCv'),dpr=devicePixelRatio||1;c.width=Math.round(V0.W*dpr);c.height=Math.round(V0.H*dpr);const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.drawImage(ZN.img,V0.ox,V0.oy,ZN.img.naturalWidth*V0.s,ZN.img.naturalHeight*V0.s);ZNK[ZN.kind].draw(x,([a,b])=>[V0.ox+a*V0.s,V0.oy+b*V0.s],V0)}
+function znPanel(){if(!ZN)return;const K=ZNK[ZN.kind];$('#znTitle').textContent=K.title();$('#znTxt').textContent=K.text();$('#znPanel').innerHTML=K.panel()}
+const znPt=e=>{const V0=znView(),b=$('#znWrap').getBoundingClientRect(),im=ZN.img;return[Math.max(0,Math.min(im.naturalWidth,(e.clientX-b.left-V0.ox)/V0.s)),Math.max(0,Math.min(im.naturalHeight,(e.clientY-b.top-V0.oy)/V0.s))]};
+$('#znWrap').addEventListener('pointerdown',e=>{if(!ZN||ZN.busy||ZN.pid!=null)return;ZN.pid=e.pointerId;try{$('#znWrap').setPointerCapture(e.pointerId)}catch(_){}ZNK[ZN.kind].down(znPt(e),e);znDraw()});
+$('#znWrap').addEventListener('pointermove',e=>{if(!ZN||e.pointerId!==ZN.pid)return;const K=ZNK[ZN.kind];if(K.move){K.move(znPt(e),e);znDraw()}});
+['pointerup','pointercancel'].forEach(t=>$('#znWrap').addEventListener(t,e=>{if(!ZN||e.pointerId!==ZN.pid)return;ZN.pid=null;const K=ZNK[ZN.kind];if(K.up)K.up(t==='pointerup');znPanel();znDraw()}));
+new ResizeObserver(()=>{if(ZN)znDraw()}).observe($('#znWrap'));
+addEventListener('keydown',e=>{if(ZN&&e.key==='Escape')znClose()});
+$('#zn').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ZN)return;if('znclose' in b.dataset)return znClose();const K=ZNK[ZN.kind];if(K.click)K.click(b.dataset,b)});
+$('#zn').addEventListener('input',e=>{if(ZN&&ZNK[ZN.kind].input)ZNK[ZN.kind].input(e.target)});
+$('#zn').addEventListener('change',e=>{if(ZN&&ZNK[ZN.kind].change)ZNK[ZN.kind].change(e.target)});
+const znFrame=()=>{const im=ZN.img,W=im.naturalWidth,H=im.naturalHeight,P=ZN.strokes.flat(),xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);const m=Math.max(.35*Math.max(x1-x0,y1-y0),.08*Math.min(W,H)),mn=.4*Math.min(W,H)/2,cx=(x0+x1)/2,cy=(y0+y1)/2;
+  x0=Math.max(0,Math.min(x0-m,cx-mn));y0=Math.max(0,Math.min(y0-m,cy-mn));x1=Math.min(W,Math.max(x1+m,cx+mn));y1=Math.min(H,Math.max(y1+m,cy+mn));return frameFor([x0,y0,x1,y1],W,H)};
+const ZNQ=['Retirer cet objet et reconstituer ce qu\'il y a derrière','Remplacer par un modèle en bois clair','Changer la couleur en vert sauge','Ajouter une plante'];
+ZNK.zone={title:()=>$t('Retoucher une zone'),text:()=>$t(ZN.busy?'Retouche en cours : compte 10 à 40 secondes.':ZN.strokes.length?'Décris la retouche. Tu peux entourer une autre partie, elle s\'ajoute.':'Entoure du doigt l\'objet à changer.'),
+  draw(x,to){[...ZN.strokes,...(ZN.cur?[ZN.cur]:[])].forEach(s=>{x.beginPath();s.forEach((p,i)=>{const[a,b]=to(p);i?x.lineTo(a,b):x.moveTo(a,b)});if(s!==ZN.cur)x.closePath();x.fillStyle='rgba(224,51,122,.28)';if(s!==ZN.cur)x.fill();x.lineWidth=5;x.strokeStyle='#fff';x.stroke();x.lineWidth=3;x.strokeStyle='#e0337a';x.stroke()});
+    if(ZN.ask&&ZN.strokes.length){const f=znFrame(),[a,b]=to([f.x,f.y]),[c,d]=to([f.x+f.w,f.y+f.h]);x.setLineDash([8,6]);x.lineWidth=2;x.strokeStyle='#fff';x.strokeRect(a,b,c-a,d-b);x.setLineDash([])}},
+  down(p){ZN.ask=false;ZN.cur=[p]},move(p){const c=ZN.cur;if(c){const q=c[c.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])*znView().s>3)c.push(p)}},
+  up(ok){const c=ZN.cur;ZN.cur=null;if(ok&&c&&c.length>5&&Math.abs(area(c))*znView().s**2>250)ZN.strokes.push(c);else if(ok)toast($t('Entoure l\'objet d\'un trait qui en fait le tour.'))},
+  panel(){const why=aiCan();if(ZN.busy)return $h`<progress style="width:100%"></progress><div class="bar"><button class="danger" data-znstop>Arrêter</button></div>`;
+    if(ZN.ask)return $h`<h3>Envoyer cette zone ?</h3>${aiSendTxt([$t('la partie de l\'image dans le cadre blanc, deux fois : telle quelle, puis avec la zone marquée ;'),$t('le texte de ta demande.')])}<p class="small">Le reste de l'image ne part pas. Au retour, seule la zone entourée est remplacée.</p><div class="bar"><button class="pri" data-zngo>Envoyer</button><button data-znno>Annuler</button></div>`;
+    return $h`${why?$h`<div class="msg w" style="margin:0 0 10px">${esc(why)}</div>`:''}<label class="f">Ta demande<textarea id="znReq" maxlength="600" style="min-height:64px" placeholder="ex. remplacer la lampe par une suspension en rotin">${esc(ZN.req||'')}</textarea></label>
+    <div class="chips">${ZNQ.map((q,i)=>$h`<button class="chip" data-znq="${i}">${esc($t(q))}</button>`).join('')}</div>
+    <div class="bar"><button class="pri" data-znask${why||!ZN.strokes.length?' disabled':''}>Continuer</button><button data-znundo${ZN.strokes.length?'':' disabled'}>Effacer le dernier tracé</button></div>`},
+  input(t){if(t.id==='znReq')ZN.req=t.value},
+  click(d){if(d.znq!=null){ZN.req=$t(ZNQ[+d.znq]);znPanel()}
+    else if('znundo' in d){ZN.strokes.pop();znPanel();znDraw()}
+    else if('znask' in d){if(!(ZN.req||'').trim())return toast($t('Écris d\'abord ce que tu veux changer.'));ZN.ask=true;znPanel();znDraw()}
+    else if('znno' in d){ZN.ask=false;znPanel();znDraw()}
+    else if('znstop' in d){if(GEMRUN)GEMRUN.abort()}
+    else if('zngo' in d)zoneSend()}};
+async function zoneSend(){const Z=ZN,why=aiCan();if(why)return toast(why);const f=znFrame(),M=softMask(Z.strokes,Z.img.naturalWidth,Z.img.naturalHeight);Z.busy=true;Z.ask=false;znPanel();znDraw();
+  try{const{c,k}=frameCanvas(Z.img,f),plain=await cvBlob(c),x=c.getContext('2d');x.fillStyle='rgba(255,0,200,.45)';x.strokeStyle='#ff00c8';x.lineWidth=4;Z.strokes.forEach(s=>{x.beginPath();s.forEach(([a,b],i)=>i?x.lineTo((a-f.x)*k,(b-f.y)*k):x.moveTo((a-f.x)*k,(b-f.y)*k));x.closePath();x.fill();x.stroke()});const mark=await cvBlob(c);
+    const out=await aiOne($h`Image 1 : une photo d'intérieur. Image 2 : la même, où la zone à modifier est recouverte de rose vif. Modifie uniquement cette zone de l'image 1 : ${Z.req.trim()}. Rends l'image 1 entière, au même cadrage et aux mêmes proportions, sans le rose. Hors de la zone, ne change rien : mêmes objets, mêmes couleurs, même lumière, même perspective. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[plain,mark],f.k);
+    const blob=await cvBlob(mergeZone(Z.img,out,f,M),'image/jpeg',.95),src=Z.p,p=await putImage(blob,{room:src.room||room().id,kind:'render',before:kind(src)==='room'?src.id:src.before||null,scen:src.scen||room().scen,mode:'photo',fav:false,ai:curModel(),txt:''});
+    if(ZN===Z){Z.busy=false;znClose();openBA(p.id)}toast($t('Retouche ajoutée à ta galerie.'))}
+  catch(e){if(ZN===Z){Z.busy=false;znPanel();znDraw()}toast((e&&e.message)||$t('Erreur inconnue.'))}}
+
+/* Vider la pièce : l'image entière part, le résultat est rangé avec les photos de la pièce et marqué comme fabriqué. */
+function emptyAsk(id){const p=PH.get(id),why=aiCan();if(!p)return;
+  modal(why?$h`<h3>Vider la pièce</h3><div class="msg w">${esc(why)}</div><div class="bar"><button data-close>Fermer</button></div>`:$h`<h3>Vider la pièce ?</h3>${aiSendTxt([$t('cette image entière ;'),$t('une consigne : retirer meubles et objets, garder murs, sol, portes et fenêtres.')])}<div class="msg w">L'IA invente ce que les meubles cachaient (bas de mur, sol, prise). Ne prends aucune mesure sur l'image obtenue.</div><div class="bar"><button class="pri" data-emptygo="${esc(id)}">Envoyer</button><button data-close>Annuler</button></div>`)}
+async function emptySend(id){const src=PH.get(id),why=aiCan();if(!src||why)return toast(why||$t('Image introuvable.'));modal($h`<h3>La pièce se vide…</h3><p class="small">Compte 10 à 40 secondes.</p><progress style="width:100%"></progress><div class="bar"><button class="danger" data-gemstop>Arrêter</button></div>`);
+  try{const img=await blobImg(src.blob),W=img.naturalWidth,H=img.naturalHeight,f=frameFor([0,0,W,H],W,H),{c}=frameCanvas(img,f);
+    const out=await aiOne($h`Retire de cette photo tous les meubles, tapis, rideaux, luminaires posés, cadres et objets. Garde exactement les murs, le plafond, le sol, les portes, les fenêtres, les radiateurs, les prises, la lumière, le cadrage et la perspective. Complète ce qui était caché en prolongeant les matières visibles, sans ajouter ni ouverture ni objet. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[await cvBlob(c)],f.k);
+    const o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(out,f.x,f.y,f.w,f.h);
+    const p=await putImage(await cvBlob(o),{room:src.room||room().id,kind:'room',gen:true});
+    modal($h`<h3>Pièce vidée</h3><img src="${p.url}" alt="Pièce vidée par l'IA"><p class="small">Rangée avec les photos de la pièce, marquée « Vidée par l'IA ». Ce qui était caché est inventé.</p><div class="bar"><button class="pri" data-pick="${esc(p.id)}" data-close>Utiliser pour mes rendus</button><button data-close>Fermer</button></div>`)}
+  catch(e){modal($h`<h3>Vider la pièce</h3><div class="msg w">${esc((e&&e.message)||$t('Erreur inconnue.'))}</div><div class="bar"><button data-close>Fermer</button></div>`)}}
+
+/* ---------- Contrôle de fidélité ----------
+   Relève les lignes droites nettes de la photo (angles, portes, fenêtres, mais aussi grands meubles) et cherche si elles
+   existent au même endroit dans le rendu. Calcul local et gratuit. C'est une aide : elle ne prouve pas qu'un rendu est juste. */
+function fidEdges(img,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,0,0,w,h);const d=x.getImageData(0,0,w,h).data,n=w*h,l=new Float32Array(n),b=new Float32Array(n),g=new Float32Array(n),o=new Float32Array(n);
+  for(let i=0;i<n;i++)l[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];for(let y=1;y<h-1;y++)for(let q=1;q<w-1;q++){const i=y*w+q;b[i]=(4*l[i]+2*(l[i-1]+l[i+1]+l[i-w]+l[i+w])+l[i-w-1]+l[i-w+1]+l[i+w-1]+l[i+w+1])/16}
+  for(let y=2;y<h-2;y++)for(let q=2;q<w-2;q++){const i=y*w+q,gx=b[i-w+1]+2*b[i+1]+b[i+w+1]-b[i-w-1]-2*b[i-1]-b[i+w-1],gy=b[i+w-1]+2*b[i+w]+b[i+w+1]-b[i-w-1]-2*b[i-w]-b[i-w+1];g[i]=Math.hypot(gx,gy);o[i]=(Math.atan2(gy,gx)+Math.PI)%Math.PI}
+  const s=Float32Array.from(g).sort(),th=Math.max(24,s[Math.floor(n*.86)]),e=new Uint8Array(n);// arêtes amincies : maximum dans le sens du dégradé
+  for(let y=2;y<h-2;y++)for(let q=2;q<w-2;q++){const i=y*w+q;if(g[i]<th)continue;const dx=Math.round(Math.cos(o[i])),dy=Math.round(Math.sin(o[i]));if(g[i]>=g[i+dx+dy*w]&&g[i]>=g[i-dx-dy*w])e[i]=1}return{w,h,e,o}}
+const angD=(a,b)=>{const d=Math.abs(a-b)%Math.PI;return Math.min(d,Math.PI-d)};
+function fidLines(E){const{w,h,e,o}=E,R=Math.ceil(Math.hypot(w,h)),T=180,acc=new Int32Array(T*(2*R+1)),pts=[];for(let i=0;i<e.length;i++)if(e[i])pts.push(i);
+  const cs=Array.from({length:T},(_,t)=>[Math.cos(t*Math.PI/T),Math.sin(t*Math.PI/T)]),vote=(i,v)=>{const x=i%w,y=(i-x)/w,t0=Math.round(o[i]*T/Math.PI);for(let k=-3;k<=3;k++){const t=(t0+k+T)%T;acc[t*(2*R+1)+Math.round(x*cs[t][0]+y*cs[t][1])+R]+=v}};
+  pts.forEach(i=>vote(i,1));const alive=Uint8Array.from(e),out=[],min=.17*Math.min(w,h);
+  for(let n=0;n<90&&out.length<36;n++){let b=0,bi=-1;for(let i=0;i<acc.length;i++)if(acc[i]>b){b=acc[i];bi=i}if(b<min*.6)break;const t=Math.floor(bi/(2*R+1)),rho=bi%(2*R+1)-R,[c,s]=cs[t],on=[];
+    for(const i of pts){if(!alive[i])continue;const x=i%w,y=(i-x)/w;if(Math.abs(x*c+y*s-rho)<=1.6&&angD(o[i],t*Math.PI/T)<.16)on.push([-x*s+y*c,i])}
+    if(!on.length){acc[bi]=0;continue}on.sort((a,b)=>a[0]-b[0]);let a=0,best=[0,0];for(let k=1;k<=on.length;k++)if(k===on.length||on[k][0]-on[k-1][0]>5){if(on[k-1][0]-on[a][0]>on[best[1]][0]-on[best[0]][0])best=[a,k-1];a=k}
+    const u0=on[best[0]][0],u1=on[best[1]][0],P=u=>[rho*c-u*s,rho*s+u*c];if(u1-u0>=min)out.push({a:P(u0),b:P(u1),len:u1-u0,t:t*Math.PI/T});
+    for(let k=best[0];k<=best[1];k++){alive[on[k][1]]=0;vote(on[k][1],-1)}if(u1-u0<min)acc[bi]=0}
+  return out}
+function fidMatch(L0,E,dx=0,dy=0,k=1){const{w,h,e,o}=E;return L0.map(l=>{const n=Math.max(8,Math.round(l.len/3));let hit=0;for(let i=0;i<=n;i++){const x=((l.a[0]+(l.b[0]-l.a[0])*i/n)-w/2)*k+w/2+dx,y=((l.a[1]+(l.b[1]-l.a[1])*i/n)-h/2)*k+h/2+dy;let f=false;
+    for(let q=-3;q<=3&&!f;q++){const X=Math.round(x+Math.cos(l.t)*q),Y=Math.round(y+Math.sin(l.t)*q);if(X>=0&&Y>=0&&X<w&&Y<h&&e[Y*w+X]&&angD(o[Y*w+X],l.t)<.3)f=true}if(f)hit++}return hit/(n+1)})}
+const fidScore=(L0,m,skip)=>{let s=0,t=0;L0.forEach((l,i)=>{if(skip&&skip.has(i))return;s+=l.len*m[i];t+=l.len});return t?s/t:0};
+function fidRun(a,b){const k=360/Math.max(a.naturalWidth,a.naturalHeight),w=Math.round(a.naturalWidth*k),h=Math.round(a.naturalHeight*k),L0=fidLines(fidEdges(a,w,h)),E=fidEdges(b,w,h),m=fidMatch(L0,E),s0=fidScore(L0,m);let sh={s:s0,dx:0,dy:0,k:1};
+  for(const z of[.94,.97,1,1.03,1.06])for(let dx=-15;dx<=15;dx+=3)for(let dy=-15;dy<=15;dy+=3){const s=fidScore(L0,fidMatch(L0,E,dx,dy,z));if(s>sh.s+1e-6)sh={s,dx,dy,k:z}}
+  return{w,h,lines:L0,m,s0,shift:sh.s-s0>.15?sh:null}}
+let FID=null;
+async function fidOpen(id){const p=PH.get(id),src=p&&(PH.get(p.before)||PH.get(room().photo));if(!p)return;if(!src||src===p||p.mode==='plan3d')return modal($h`<h3>Contrôle de fidélité</h3><div class="msg w">Ce contrôle compare un rendu à la photo dont il est parti. Il ne s'applique pas à un rendu fait depuis la vue 3D ou sans photo de départ.</div><div class="bar"><button data-close>Fermer</button></div>`);
+  modal($h`<h3>Contrôle de fidélité</h3><p class="small">Calcul sur le téléphone…</p>`);await new Promise(r=>setTimeout(r,30));
+  try{const[a,b]=await Promise.all([blobImg(src.blob),blobImg(p.blob)]);FID={a,b,bg:'b',skip:new Set(),far:Math.abs(Math.log((a.naturalWidth/a.naturalHeight)/(b.naturalWidth/b.naturalHeight)))>.04,...fidRun(a,b)};fidDraw()}
+  catch(e){modal($h`<h3>Contrôle de fidélité</h3><div class="msg w">Une des deux images n'a pas pu être lue.</div><div class="bar"><button data-close>Fermer</button></div>`)}}
+const fidCol=(i)=>FID.skip.has(i)?'#9aa3a8':FID.m[i]>=.6?'#1fa35a':FID.m[i]>=.35?'#e09a1a':'#e23b2e';
+function fidDraw(){const F=FID,sc=Math.round(fidScore(F.lines,F.m,F.skip)*100),bad=F.lines.filter((l,i)=>!F.skip.has(i)&&F.m[i]<.35).length,few=F.lines.length<4;
+  modal($h`<h3>Contrôle de fidélité</h3><canvas id="fidCv" style="width:100%;border-radius:10px;display:block" role="img" aria-label="Lignes de la photo posées sur le rendu"></canvas>
+  <div class="seg" role="group" aria-label="Image de fond" style="display:flex;margin-top:8px"><button data-fidbg="b" style="flex:1"${F.bg==='b'?' class="on"':''}>Rendu</button><button data-fidbg="a" style="flex:1"${F.bg==='a'?' class="on"':''}>Photo</button></div>
+  ${few?$h`<div class="msg w">La photo a trop peu de lignes nettes pour conclure.</div>`:$h`<div class="msg ${sc>=75?'k':'w'}">${sc} % des lignes nettes de la photo se retrouvent au même endroit dans le rendu${bad?$h`, ${bad} ${bad>1?$t('ont disparu ou bougé'):$t('a disparu ou bougé')}`:''}.</div>`}
+  ${F.far?$h`<div class="msg w">Les deux images n'ont pas les mêmes proportions : le rendu a été étiré pour comparer.</div>`:''}
+  ${F.shift?$h`<div class="msg w">Le rendu semble recadré : ses lignes collent mieux en le décalant de ${Math.round(Math.hypot(F.shift.dx,F.shift.dy)/F.w*100)} %${F.shift.k!==1?$h` et en changeant l'échelle de ${Math.round(Math.abs(F.shift.k-1)*100)} %`:''}.</div>`:''}
+  <p class="small"><span style="color:#1fa35a">■</span> Vert : ligne retrouvée. <span style="color:#e09a1a">■</span> Orange : en partie. <span style="color:#e23b2e">■</span> Rouge : disparue ou déplacée. Regarde surtout les fenêtres, les portes et les angles.</p>
+  <p class="note">L'app ne sait pas si une ligne est un mur ou un meuble : touche une ligne rouge qui vient d'un meuble remplacé pour l'ignorer. Ce contrôle aide à repérer un écart, il ne garantit pas que le rendu est juste.</p><div class="bar"><button data-close>Fermer</button></div>`);
+  const c=$('#fidCv'),im=F[F.bg],W=Math.min(1200,F.a.naturalWidth),H=Math.round(W*F.a.naturalHeight/F.a.naturalWidth);c.width=W;c.height=H;const x=c.getContext('2d'),k=W/F.w;x.drawImage(im,0,0,W,H);x.lineCap='round';
+  F.lines.forEach((l,i)=>{[['#fff',7],[fidCol(i),4]].forEach(([col,lw])=>{x.beginPath();x.moveTo(l.a[0]*k,l.a[1]*k);x.lineTo(l.b[0]*k,l.b[1]*k);x.strokeStyle=col;x.lineWidth=lw*W/900;x.globalAlpha=F.skip.has(i)?.5:1;x.stroke()})});
+  c.onclick=e=>{const r=c.getBoundingClientRect(),X=(e.clientX-r.left)/r.width*F.w,Y=(e.clientY-r.top)/r.height*F.h;let b=-1,bd=.05*F.w;F.lines.forEach((l,i)=>{const d=dSeg(X,Y,...l.a,...l.b);if(d<bd){bd=d;b=i}});if(b>=0){F.skip.has(b)?F.skip.delete(b):F.skip.add(b);fidDraw()}}}
+
+/* Menu « Plus… » d'une photo ou d'un rendu */
+const PHMORE=[['zone','Retoucher une zone','Entoure un objet, décris le changement. Payant, avec confirmation.',()=>true],['empty','Vider la pièce','L\'IA retire meubles et objets. Payant, avec confirmation.',()=>true],
+  ['fid','Contrôler la fidélité','Compare les lignes du rendu à celles de la photo. Gratuit, sur le téléphone.',p=>kind(p)==='render']];
+function phMore(id){const p=PH.get(id);if(!p)return;modal($h`<h3>Outils pour cette image</h3><img src="${p.url}" alt="" style="max-height:200px;object-fit:contain"><div class="qzopts">${PHMORE.filter(m=>m[3](p)).map(m=>$h`<button class="qzo" data-pht="${m[0]}" data-id="${esc(id)}"><span><b>${$t(m[1])}</b><small>${$t(m[2])}</small></span></button>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
+const PHTOOL={zone:id=>znOpen(id,'zone'),empty:emptyAsk,fid:fidOpen};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-phmore],[data-pht],[data-emptygo],[data-fidbg]');if(!b||!S)return;const d=b.dataset;
+  if(d.phmore)phMore(d.phmore);else if(d.pht)PHTOOL[d.pht](d.id);else if(d.emptygo)emptySend(d.emptygo);else if(d.fidbg&&FID){FID.bg=d.fidbg;fidDraw()}});
+Object.assign(window.__deco,{psec:setPsec,findTools:q=>findTools(q).map(i=>TOOLS[i][3]),znOpen,zn:()=>ZN,frameFor,softMask,fidRun,fidOpen,fid:()=>FID,putImage,openCard});
+(async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();await guideLoad(!st);
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
   await loadHist();if(!HIST.length)pushHist($t('Première version'));await loadBK();
   all();go(S.tab||'piece');undoTrack();renderUndo();$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===S.view));
