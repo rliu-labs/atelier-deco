@@ -20,8 +20,8 @@
     "path": "../../cle-signature-android/atelier-deco-release.keystore",
     "alias": "atelier-deco"
   },
-  "appVersionName": "1.0.1",
-  "appVersionCode": 2,
+  "appVersionName": "1.0.2",
+  "appVersionCode": 3,
   "shortcuts": [],
   "generatorApp": "bubblewrap-core 1.28.1",
   "webManifestUrl": "https://rliu-labs.github.io/atelier-deco/manifest.webmanifest",
@@ -43,5 +43,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1.0.1"
+  "appVersion": "1.0.2"
 }
