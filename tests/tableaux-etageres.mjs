@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, acceptDownloads: true });
 const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
-await page.goto(URL0); await page.waitForSelector('#artCard svg');
+await page.goto(URL0); await page.click('#planNav [data-psec="meubler"]'); await page.waitForSelector('#artCard svg');
 const art = () => page.evaluate(() => { const X = __deco.art(); return { wall: X.a.wall, ax: X.a.ax, vr: X.a.vr, n: X.a.els.length, x0: X.x0, y0: X.y0, TW: X.TW, TH: X.TH, f: X.f && X.f.it.name, iss: X.iss.map(i => i.l + ' ' + i.t) }; });
 const change = async (sel, v) => { const l = page.locator(sel); if (await l.evaluate(e => e.tagName) === 'SELECT') await l.selectOption(v); else { await l.fill(v); await l.dispatchEvent('change'); } await page.waitForTimeout(250); };
 

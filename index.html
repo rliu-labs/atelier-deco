@@ -73,7 +73,7 @@ input[type=color]{width:44px;height:44px;padding:2px;border-radius:10px}
 #aptBox [data-room]:active{cursor:grabbing}
 .undoBar{display:flex;gap:4px;margin-left:auto}.undoBar button{min-width:40px;padding:0;font-size:20px}
 #planBox.stEdit [data-item]{pointer-events:none;opacity:.55}
-#planBox [data-item].dragging{cursor:grabbing;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}#planBox [data-item].dragging rect{fill-opacity:.75}
+#planBox [data-item].dragging{cursor:grabbing;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}#planBox [data-item].dragging path{fill-opacity:.75}
 #three{height:min(62vh,520px);position:relative}
 #three canvas{display:block;width:100%;height:100%}
 .sunbar{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
@@ -100,14 +100,14 @@ td input,td select{width:100%;padding:8px}
 .ph.sel{border-color:var(--acc)}
 .ph img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
 .ph .bar{margin:0;padding:6px;gap:6px}
-.ph .bar button{flex:1;min-height:38px;padding:6px;font-size:13px}
+.ph .bar button{flex:1 1 auto;min-height:38px;padding:6px;font-size:13px}
 .tag{position:absolute;left:8px;top:8px;background:var(--acc);color:var(--accInk);font-size:12px;border-radius:6px;padding:2px 8px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:4px max(8px,env(safe-area-inset-left)) env(safe-area-inset-bottom);z-index:6}
 nav button{border:0;border-radius:0;background:transparent;flex-direction:column;gap:3px;font-size:12px;padding:6px 2px;font-weight:500;color:var(--mut);min-height:64px}
 nav button svg{width:24px;height:24px;padding:0 14px;box-sizing:content-box;border-radius:999px;transition:background .15s}
 nav button.on{color:var(--acc);font-weight:600}nav button.on svg{background:var(--accSoft)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw;font-size:15px}
-#toast{pointer-events:none}#toast button{pointer-events:auto;min-height:34px;padding:4px 10px;background:transparent;color:var(--bg);border-color:var(--bg)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw;width:max-content;font-size:15px}
+#toast{pointer-events:none}#toast button{pointer-events:auto;flex:none;min-height:34px;padding:4px 10px;background:transparent;color:var(--bg);border-color:var(--bg)}
 #modal{position:fixed;inset:0;background:rgba(10,14,16,.75);display:none;z-index:8;padding:20px;overflow:auto}
 #modal .card{max-width:640px;margin:0 auto}
 #modal .card.wide{max-width:1180px}
@@ -188,6 +188,19 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 #ptWrap{flex:1 1 auto;position:relative;overflow:hidden;touch-action:none;min-height:180px;cursor:crosshair}
 #ptCv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #ptPanel{flex:none;background:var(--card);color:var(--ink);padding:12px 14px calc(12px + env(safe-area-inset-bottom));max-height:46vh;overflow:auto}
+/* Écran plein cadre commun : retouche d'une zone, repérage d'un meuble, calage d'un plan */
+#zn{position:fixed;inset:0;z-index:20;background:#111;display:flex;flex-direction:column}
+#zn .pmTop{background:var(--top);color:#f3f1ea;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:10px;align-items:flex-start}
+#zn .pmTop h2{font-size:18px;color:#fff;margin:0}#zn .pmTop p{margin:2px 0 0;font-size:14px;color:#cfd6d6}
+#zn .pmTop button{background:transparent;color:#fff;border-color:#5a6a70}
+#znWrap{flex:1 1 auto;position:relative;overflow:hidden;touch-action:none;min-height:180px;cursor:crosshair}
+#znCv{position:absolute;inset:0;width:100%;height:100%}
+#znPanel{flex:none;background:var(--card);color:var(--ink);padding:12px 14px calc(12px + env(safe-area-inset-bottom));max-height:50vh;overflow:auto}
+/* Onglet Plan : cinq entrées et recherche d'outil */
+#planNav .seg{display:flex}#planNav .seg button{flex:1 1 auto;padding:8px 4px;font-size:14px}
+#planNav input{width:100%;margin-top:10px}.toolres{display:grid;gap:6px;margin-top:8px}.toolres button{justify-content:space-between;text-align:left}.toolres small{color:var(--mut);font-weight:400}
+.card.psoff{display:none}section .card{scroll-margin-top:72px}.iss.k{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.gsteps{display:flex;gap:6px;margin:0 0 12px}.gsteps i{flex:1;height:5px;border-radius:3px;background:var(--line)}.gsteps i.on{background:var(--acc)}
 @media(prefers-reduced-motion:no-preference){section.on{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
 </style>
 </head>
@@ -196,6 +209,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 <main>
 <div class="card" id="bkBanner" role="status" hidden></div>
 <section data-tab="piece" class="on">
+  <div class="card" id="guideCard" hidden></div>
   <div class="card">
     <div class="head">
       <div><h2 id="roomTitle">Pièce</h2><div class="small" id="roomSum"></div></div>
@@ -208,23 +222,29 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
     <div id="paintCard" hidden></div>
     <div id="studioBar" class="bar" hidden></div>
     <div id="selBar" class="bar"></div>
-    <div id="checks"></div>
+    <div id="checkSum"></div>
     <div class="bar"><button data-exppng>Exporter en image</button><button data-exppdf>PDF à l'échelle</button><button data-dossier>Dossier projet (PDF)</button></div>
   </div>
   <div class="card" id="aptCard" hidden></div>
-  <div class="card" id="reagCard"></div>
-  <div class="card" id="scenCard"></div>
-  <div class="card" id="fitCard"></div>
-  <div class="card" id="studioCard"></div>
-  <div class="card" id="spaceCard"></div>
-  <div class="card" id="artCard"></div>
-  <div class="card" id="lightCard"></div>
-  <div class="card" id="techCard"></div>
-  <div class="card" id="roomCard"></div>
-  <div class="card" id="wallCard"></div>
-  <div class="card" id="openCard"></div>
-  <div class="card" id="itemCard"></div>
-  <div class="card" id="sunCard"></div>
+  <div class="card" id="planNav"></div>
+  <div class="card" id="roomCard" data-ps="mesurer"></div>
+  <div class="card" id="wallCard" data-ps="mesurer"></div>
+  <div class="card" id="openCard" data-ps="mesurer"></div>
+  <div class="card" id="penteCard" data-ps="mesurer"></div>
+  <div class="card" id="fondCard" data-ps="mesurer"></div>
+  <div class="card" id="itemCard" data-ps="meubler"></div>
+  <div class="card" id="scenCard" data-ps="meubler"></div>
+  <div class="card" id="fitCard" data-ps="meubler"></div>
+  <div class="card" id="reagCard" data-ps="meubler"></div>
+  <div class="card" id="studioCard" data-ps="meubler"></div>
+  <div class="card" id="artCard" data-ps="meubler"></div>
+  <div class="card" id="checkCard" data-ps="verifier"><h3>Contrôles du plan</h3><div id="checks"></div></div>
+  <div class="card" id="spaceCard" data-ps="verifier"></div>
+  <div class="card" id="lightCard" data-ps="eclairer"></div>
+  <div class="card" id="sunCard" data-ps="eclairer"></div>
+  <div class="card" id="techCard" data-ps="travaux"></div>
+  <div class="card" id="paperCard" data-ps="travaux"></div>
+  <div class="card" id="workCard" data-ps="travaux"></div>
 </section>
 
 <section data-tab="gouts">
@@ -285,6 +305,7 @@ input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:trans
 <div id="arUI" hidden><div class="arTop"><span id="arTxt"></span></div><div class="arBot"><select id="arTarget" aria-label="Cote à remplir"></select><button class="pri" id="arUse" data-aruse hidden>Utiliser cette mesure</button><button data-arend>Terminer</button></div></div>
 <div id="pm" hidden role="dialog" aria-modal="true" aria-labelledby="pmTitle"><div class="pmTop"><div style="flex:1"><h2 id="pmTitle"></h2><p id="pmTxt" aria-live="polite"></p></div><button data-pmclose aria-label="Fermer la mesure sur photo">Fermer</button></div><div id="pmWrap"><canvas id="pmCv"></canvas><canvas id="pmLoupe" hidden></canvas><div class="pmZ"><button data-pmzoom="1.6" aria-label="Zoomer">＋</button><button data-pmzoom="0.625" aria-label="Dézoomer">－</button><button data-pmzoom="0" aria-label="Photo entière">⤢</button></div></div><div id="pmPanel"></div></div>
 <div id="pt" hidden role="dialog" aria-modal="true" aria-labelledby="ptTitle"><div class="pmTop"><div style="flex:1"><h2 id="ptTitle">Essayer une peinture sur la photo</h2><p id="ptTxt" aria-live="polite"></p></div><button data-ptclose aria-label="Fermer l'essai de peinture">Fermer</button></div><div id="ptWrap"><canvas id="ptCv"></canvas></div><div id="ptPanel"></div></div>
+<div id="zn" hidden role="dialog" aria-modal="true" aria-labelledby="znTitle"><div class="pmTop"><div style="flex:1"><h2 id="znTitle"></h2><p id="znTxt" aria-live="polite"></p></div><button data-znclose>Fermer</button></div><div id="znWrap"><canvas id="znCv"></canvas></div><div id="znPanel"></div></div>
 <div id="modal"><div class="card" id="modalBody"></div></div>
 
 <script src="lang-en.js"></script>

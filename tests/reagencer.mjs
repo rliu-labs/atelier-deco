@@ -14,7 +14,7 @@ const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })).newPage();
 const errs = []; page.on('pageerror', e => errs.push(e.message));
 const SHOT = process.argv[2];
-await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await page.waitForSelector('#reagCard h3');
+await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await page.click('#planNav [data-psec="meubler"]'); await page.waitForSelector('#reagCard h3');
 
 // Chambre d'exemple : on ajoute une armoire et un chevet pour avoir des meubles à réagencer
 await page.evaluate(() => { const r = __deco.room(); r.items.push({ id: 'arm', name: 'Armoire', w: 120, d: 60, h: 200, x: 250, y: 290, rot: 0 }, { id: 'chv', name: 'Chevet', w: 45, d: 40, h: 55, x: 200, y: 130, rot: 0 }); __deco.save(); __deco.drawPlan(); });

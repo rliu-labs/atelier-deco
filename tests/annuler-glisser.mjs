@@ -20,7 +20,7 @@ const cdp = await ctx.newCDPSession(page);
 const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
 async function swipe(x, y, dx, dy, steps = 12) { await touch('touchStart', [[x, y]]); for (let i = 1; i <= steps; i++) { await touch('touchMove', [[x + dx * i / steps, y + dy * i / steps]]); await page.waitForTimeout(16); } await touch('touchEnd', []); await page.waitForTimeout(400); }
 const items = () => page.evaluate(() => __deco.room().items.map(i => ({ id: i.id, name: i.name, x: i.x, y: i.y })));
-async function center(name) { const id = (await items()).find(i => i.name === name).id; const b = await page.locator(`#planBox [data-item="${id}"] rect`).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }
+async function center(name) { const id = (await items()).find(i => i.name === name).id; const b = await page.locator(`#planBox [data-item="${id}"] path`).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }
 const pxPerCm = await page.evaluate(() => { const s = document.querySelector('#planBox svg'); return s.getBoundingClientRect().width / s.viewBox.baseVal.width; });
 
 await page.locator('#sheet').scrollIntoViewIfNeeded();
