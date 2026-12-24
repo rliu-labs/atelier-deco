@@ -84,6 +84,7 @@ L'app est en français par défaut et disponible en anglais : choix **FR** / **E
 Depuis la racine du dépôt, avec Playwright et Chromium installés :
 - tout lancer d'un coup : `for t in tests/*.mjs; do node "$t" /tmp/captures || break; done` (s'arrête au premier test en échec).
 - `node tests/langues.mjs [dossier]` : chaque texte existe en français et en anglais, français par défaut, choix mémorisé, projet intact après la bascule, aucun service externe.
+- `node tests/securite.mjs` : sauvegarde piégée affichée comme du texte (français et anglais), aucune formule dans l'export tableur, règle de sécurité de la page, aucun envoi sans action, cache hors ligne limité à l'app.
 - `node tests/annuler-glisser.mjs` : écran de 412 px en mode tactile, glisser au doigt, appui court, butée contre le mur, annuler / rétablir, clavier, conservation après rechargement.
 - `node tests/ambiances.mjs` : création et modification d'ambiances, coût (peinture, sol, extra), comparaison côte à côte, application et annulation, nettoyage des données, conservation après rechargement.
 - `node tests/peinture.mjs` : surfaces nettes, litres, combinaison de pots, plafond, couleurs, ajout aux courses, conservation après rechargement.

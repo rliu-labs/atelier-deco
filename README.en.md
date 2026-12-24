@@ -86,6 +86,7 @@ French by default, English available: **FR** / **EN** selector at the top of the
 From the repository root, with Playwright and Chromium installed:
 - run everything at once: `for t in tests/*.mjs; do node "$t" /tmp/captures || break; done` (stops at the first failing test).
 - `node tests/langues.mjs [folder]`: every text exists in French and English, French by default, choice remembered, project intact after switching, no external service.
+- `node tests/securite.mjs`: booby-trapped backup shown as plain text (French and English), no formula in the spreadsheet export, page security policy, nothing sent without an action, offline cache limited to the app.
 - `node tests/annuler-glisser.mjs`: 412 px screen in touch mode, finger drag, short press, stop against the wall, undo / redo, keyboard, persistence after reload.
 - `node tests/ambiances.mjs`: creating and editing moods, cost (paint, floor, extra), side-by-side comparison, applying and undoing, data clean-up, persistence after reload.
 - `node tests/peinture.mjs`: net areas, litres, combination of tins, ceiling, colours, adding to the shopping list, persistence after reload.

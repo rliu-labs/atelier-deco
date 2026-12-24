@@ -635,7 +635,7 @@ function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
   <ol class="steps small" style="margin-top:14px"><li>Appuie sur le bouton bleu : le prompt est copié.</li><li>${canShareFiles()?$t('Choisis Gemini dans le menu de partage : l\'image part avec.'):$t('Garde l\'image affichée (appui long pour l\'enregistrer).')}</li><li>Dans <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>, joins l'image si besoin, colle le prompt et envoie.</li><li>Pas satisfait ? Réponds à Gemini « garde la pièce identique, change seulement… ».</li></ol>`;renderIA()}
 function renderData(){setTimeout(renderHist);
   $('#dataCard').innerHTML=$h`<h2>Données et installation</h2>
-  <p class="lead">Tout reste sur ce téléphone, rien n'est envoyé ailleurs. ${persistOK||db?$t('Stockage local actif.'):$h`<strong>Stockage local indisponible ici</strong> : exporte tes données avant de fermer.`}</p>
+  <p class="lead">Tes données sont enregistrées sur ce téléphone. Rien n'en sort sans ton action : rendu ou détection de meubles par IA, partage, sauvegarde. ${persistOK||db?$t('Stockage local actif.'):$h`<strong>Stockage local indisponible ici</strong> : exporte tes données avant de fermer.`}</p>
   <div class="bar"><button class="pri" data-install ${installEvt?'':'hidden'}>Installer l'app sur l'écran d'accueil</button></div>
   <p class="small" id="instHint">${installEvt?'':$t('Pour l\'installer : ouvre l\'app depuis son adresse web dans Chrome, menu ⋮, puis « Ajouter à l\'écran d\'accueil ».')}</p>
   <h3 style="margin-top:16px">Sauvegarde hors du téléphone</h3>
@@ -1010,7 +1010,8 @@ function renderAll(){const el=$('#allShopCard');if(!el||!S)return;const T=totals
   ${grp||$h`<p class="small">${LEFT&&T.L.length?$t('Tout est acheté.'):$t('Liste vide pour l\'instant.')}</p>`}
   <div class="bar"><button data-bgcopy>Copier la liste</button><button data-bgcsv>Exporter (tableur)</button></div>`}
 function listText(){const T=totals();return[$t('Liste de courses'),...POSTES.flatMap(([k,n])=>{const g=T.L.filter(l=>l.p===k&&!l.x.bought);return g.length?['',$t(n).toUpperCase(),...g.map(l=>$h`☐ ${l.x.name||$t('Article')}${l.q>1?$h` × ${l.q}`:''} (${l.r.name}${l.x.store?`, ${l.x.store}`:''})${+l.x.w&&+l.x.d?$h` ${fmt(+l.x.w)}×${fmt(+l.x.d)}${+l.x.h?`×${fmt(+l.x.h)}`:''} cm`:''}${l.u?$h` : ${fmt(l.u*l.q)} €`:''}${/^https:\/\//.test(l.x.url||'')?` ${l.x.url}`:''}`)]:[]}),'',$h`Reste à acheter : ${fmt(T.t-T.b)} € (prévu ${fmt(T.t)} €, budget ${fmt(T.total||T.alloc)} €)`].join('\n')}
-function listCSV(){const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;return'﻿'+[[$t('Poste'),$t('Pièce'),$t('Article'),$t('Magasin'),$t('Largeur (cm)'),$t('Profondeur (cm)'),$t('Hauteur (cm)'),$t('Quantité'),$t('Prix unitaire (€)'),$t('Total (€)'),$t('Acheté'),$t('Lien')],
+// Un texte qui commence par = + - @ serait lu comme une formule par le tableur : une apostrophe le garde en texte.
+function listCSV(){const q=v=>`"${(typeof v==='string'&&/^\s*[=+\-@]/.test(v)&&!Number.isFinite(+v.replace(',','.'))?"'"+v:String(v??'')).replace(/"/g,'""')}"`;return'﻿'+[[$t('Poste'),$t('Pièce'),$t('Article'),$t('Magasin'),$t('Largeur (cm)'),$t('Profondeur (cm)'),$t('Hauteur (cm)'),$t('Quantité'),$t('Prix unitaire (€)'),$t('Total (€)'),$t('Acheté'),$t('Lien')],
   ...totals().L.map(l=>[PN[l.p],l.r.name,l.x.name,l.x.store||'',l.x.w,l.x.d,l.x.h,l.q,l.u||'',l.u?l.u*l.q:'',l.x.bought?'oui':'non',l.x.url||''])].map(r=>r.map(q).join(';')).join('\r\n')}
 
 /* Sélecteur de poste et repère « suit le plan » sur chaque ligne de la liste de la pièce. */
