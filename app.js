@@ -1704,11 +1704,8 @@ function extraClick2(b,d,r,P){
    La clé est rangée à part (IndexedDB « gemkey »), jamais dans l'état S : elle ne part donc
    ni dans les sauvegardes, ni dans l'historique des versions, ni dans le dépôt. */
 const GEM_API='https://generativelanguage.googleapis.com/v1beta/models/';
-const GEM_MODELS=[// prix Google par image en dollars (1K, 2K), relevés en décembre 2026
-  {id:'gemini-nano-banana-2.1',name:'Nano Banana 2.1 · recommandé',p:{'1K':.034,'2K':.05}},
-  {id:'gemini-nano-banana-3',name:'Nano Banana 3 · le plus récent',p:{'1K':.034,'2K':.051}},
-  {id:'gemini-3.1-flash-image',name:'Nano Banana 2 (3.1 Flash Image)',p:{'1K':.067,'2K':.101}},
-  {id:'gemini-3-pro-image',name:'Nano Banana Pro · le plus fidèle',p:{'1K':.134,'2K':.134}}];
+const TAR=globalThis.TARIFS_IA;// tarifs : tout est dans tarifs-ia.js
+const GEM_MODELS=TAR.gemini.modeles.map(m=>({id:m.id,name:m.nom,p:m.p}));
 const GEM_VAR=['Variante fidèle : reste au plus près de mes consignes et de ma palette.',
   'Variante plus audacieuse : ose davantage sur les couleurs et les matières, toujours dans ma palette et mon budget.',
   'Variante épurée : moins d\'objets, des surfaces dégagées, une ambiance très calme.',
@@ -1720,7 +1717,7 @@ const PROVIDERS={gemini:{name:'Google Gemini (Nano Banana)',keyUrl:'https://aist
   openai:{name:'OpenAI (gpt-image)',keyUrl:'https://platform.openai.com/api-keys',ph:'sk-…',re:/^[A-Za-z0-9_\-]{20,200}$/,kv:'oaikey',model:'gpt-image-1'}};
 let GEM={key:'',okey:'',provider:'gemini',omodel:'gpt-image-1',model:GEM_MODELS[0].id,n:3,size:'1K',furn:true,guide:true},GEMST={},GEMRUN=null,GEMAV=null;
 const gemCurKey=()=>GEM.provider==='openai'?GEM.okey:GEM.key;
-async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s;BUD=budClean(await kvGet('gembudget'))}catch(e){}}
+async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s;BUD=budClean(await kvGet('gembudget'));LOG=logClean(await kvGet('gemlog'))}catch(e){}}
 function gemCfgSave(){kvSet('gemcfg',{provider:GEM.provider,omodel:GEM.omodel,model:GEM.model,n:GEM.n,size:GEM.size,furn:GEM.furn,guide:GEM.guide})}
 const gemPrice=(m,s)=>{if(GEM.provider!=='gemini')return null;const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:null};
 const curModel=()=>GEM.provider==='openai'?GEM.omodel:GEM.model;
@@ -1733,7 +1730,7 @@ const gemMonth=()=>new Date().toISOString().slice(0,7);
    (IndexedDB « gembudget », jamais dans l'état S ni les sauvegardes) et bloque les appels une fois le plafond atteint.
    Ce n'est qu'une estimation faite par l'app : seul un plafond de budget chez le fournisseur protège vraiment.
    Les tarifs sont en dollars ; pour rester prudent, 1 $ est compté comme 1 € (un euro vaut en général un peu plus). */
-const BUD_WARN=.8,BUD_MIN=.5,BUD_MAX=500,BUD_RATE=1,BUD_OAI=.25,BUD_DET=.02;// BUD_OAI : image « haute qualité » 1536×1024, repli si l'usage n'est pas renvoyé
+const BUD_WARN=.8,BUD_MIN=.5,BUD_MAX=500,BUD_RATE=TAR.euroParDollar,BUD_OAI=TAR.openai.imageRepli,BUD_DET=TAR.detection.repli;// BUD_OAI : image « haute qualité » 1536×1024, repli si l'usage n'est pas renvoyé
 let BUD={cap:5,on:true,months:{}},BUD_RES=0;
 function budClean(o){const b={cap:5,on:true,months:{}};if(!o||typeof o!=='object')return b;const c=+o.cap;if(Number.isFinite(c)&&c>=BUD_MIN&&c<=BUD_MAX)b.cap=Math.round(c*100)/100;b.on=o.on!==false;
   if(o.months&&typeof o.months==='object')for(const k of Object.keys(o.months).slice(0,120)){const m=o.months[k],sp=m&&+m.spent,n=m&&+m.n;if(/^\d{4}-\d{2}$/.test(k)&&Number.isFinite(sp)&&sp>=0)b.months[k]={spent:Math.round(sp*1e4)/1e4,n:Number.isFinite(n)&&n>0?Math.floor(n):0}}
@@ -1749,15 +1746,15 @@ function budReserve(est){const e=est*BUD_RATE;if(BUD.on&&budSpent()+BUD_RES+e>BU
 function budRelease(tk){BUD_RES=Math.max(0,BUD_RES-tk.est);tk.est=0}
 function budSave(){kvSet('gembudget',BUD)}
 // Enregistre le coût réel estimé d'un appel réussi (usd = coût en dollars) ; prévient en passant le seuil de 80 %.
-function budCommit(tk,usd){budRelease(tk);const v=Math.max(0,+usd||0)*BUD_RATE;if(!(v>0))return;const m=gemMonth(),before=budState(),o=BUD.months[m]||(BUD.months[m]={spent:0,n:0});
+function budCommit(tk,usd,meta){budRelease(tk);const v=Math.max(0,+usd||0)*BUD_RATE;if(meta)logAdd(meta,v);if(!(v>0)){if(meta)budRender();return}const m=gemMonth(),before=budState(),o=BUD.months[m]||(BUD.months[m]={spent:0,n:0});
   o.spent=Math.round((o.spent+v)*1e4)/1e4;o.n++;budSave();const after=budState();
   if(after==='block'&&before!=='block')toast($h`Plafond de dépense IA atteint (${eur(o.spent)} sur ${eur(BUD.cap)}) : les prochains appels sont bloqués.`);
   else if(after==='warn'&&before==='ok')toast($h`Attention : 80 % du plafond de dépense IA atteint (${eur(o.spent)} sur ${eur(BUD.cap)}).`);
   budRender()}
-const gemImgUsd=(m,s)=>{const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:.134};// modèle inconnu : tarif le plus haut
-const gemTokUsd=u=>u&&typeof u==='object'?((+u.promptTokenCount||0)*.5+((+u.candidatesTokenCount||0)+(+u.thoughtsTokenCount||0))*3)/1e6:0;// tarif texte prudent, par million de jetons
-function oaiUsd(u){if(!u||typeof u!=='object')return BUD_OAI;const d=u.input_tokens_details||{},tx=+d.text_tokens,im=+d.image_tokens,inT=+u.input_tokens||0,out=+u.output_tokens||0;
-  const inUsd=Number.isFinite(tx)&&Number.isFinite(im)&&tx+im>0?(tx*5+im*10)/1e6:inT*10/1e6;const v=inUsd+out*40/1e6;return v>0?v:BUD_OAI}
+const gemImgUsd=(m,s)=>{const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:TAR.gemini.imageInconnue};// modèle inconnu : tarif le plus haut
+const gemTokUsd=u=>u&&typeof u==='object'?((+u.promptTokenCount||0)*TAR.gemini.texte.entree+((+u.candidatesTokenCount||0)+(+u.thoughtsTokenCount||0))*TAR.gemini.texte.sortie)/1e6:0;// tarif texte prudent, par million de jetons
+function oaiUsd(u){if(!u||typeof u!=='object')return BUD_OAI;const T=TAR.openai.jetons;const d=u.input_tokens_details||{},tx=+d.text_tokens,im=+d.image_tokens,inT=+u.input_tokens||0,out=+u.output_tokens||0;
+  const inUsd=Number.isFinite(tx)&&Number.isFinite(im)&&tx+im>0?(tx*T.texteEntree+im*T.imageEntree)/1e6:inT*T.imageEntree/1e6;const v=inUsd+out*T.sortie/1e6;return v>0?v:BUD_OAI}
 function gemInputs(){const r=room(),out=[];let base=null;
   if(S.mode==='photo'){const ph=r.photo&&PH.get(r.photo);if(ph)base={blob:ph.blob,what:$t('la photo actuelle de ma pièce (à redécorer)')}}
   const mo=moods(r).filter(p=>p.use).slice(0,3).map(p=>({blob:p.blob,what:$t('une image d\'inspiration (ambiance, couleurs, matières seulement)')}));
@@ -1767,16 +1764,58 @@ const budUnit=()=>(GEM.provider==='openai'?BUD_OAI:gemImgUsd(GEM.model,GEM.size)
 // Avant une génération : refuse (avec un message clair) si les variantes demandées dépasseraient le plafond.
 function budCheckGen(){if(!BUD.on)return true;const u=budUnit(),need=u*GEM.n,left=BUD.cap-budSpent()-BUD_RES;if(need<=left+1e-9)return true;
   const k=Math.floor((left+1e-9)/u),m=budSpent()>=BUD.cap?budMsg(u):k>0?$h`Cette demande (environ ${eur(need)}) dépasserait le plafond de dépense IA : il reste ${eur(Math.max(0,left))} ce mois-ci, soit au plus ${k} variante${k>1?'s':''}. Réduis le nombre de variantes ou relève le plafond.`:budMsg(u);
-  gemStatus($h`<div class="msg w">${esc(m)}</div>`);toast(m);return false}
+  gemStatus($h`<div class="msg w">${esc(m)}</div><div class="bar"><button class="pri" data-budraise>Relever le plafond</button></div>`);toast(m);return false}
+/* ---------- Journal des appels IA et écran « Coût IA » ----------
+   Un enregistrement par appel : date, fonction, modèle, jetons en entrée et en sortie, coût estimé. JAMAIS le texte
+   des demandes ni des réponses, ni les images. Rangé à part sur l'appareil (IndexedDB « gemlog »), jamais dans l'état S,
+   les sauvegardes ni le dépôt, et envoyé nulle part. Les tarifs viennent de tarifs-ia.js. Le plafond ci-dessus reste le seul garde-fou. */
+const LOG_MAX=2000,LOG_FN={rendu:'Rendu d\'image',retouche:'Retouche d\'une zone',vider:'Pièce vidée',detection:'Détection des meubles'};
+let LOG=[];
+const tokN=v=>{const n=Math.floor(+v);return Number.isFinite(n)&&n>0?Math.min(n,1e9):0};
+const gemTok=u=>u&&typeof u==='object'?{tin:tokN(u.promptTokenCount),tout:tokN((+u.candidatesTokenCount||0)+(+u.thoughtsTokenCount||0))}:{tin:0,tout:0};
+const oaiTok=u=>u&&typeof u==='object'?{tin:tokN(u.input_tokens),tout:tokN(u.output_tokens)}:{tin:0,tout:0};
+function logClean(a){if(!Array.isArray(a))return[];const out=[];
+  for(const e of a.slice(-LOG_MAX)){if(!e||typeof e!=='object')continue;const c=+e.c;
+    if(typeof e.t!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(e.t)||!(e.fn in LOG_FN)||!Number.isFinite(c)||c<0)continue;
+    out.push({t:e.t.slice(0,24),fn:e.fn,m:typeof e.m==='string'&&/^[A-Za-z0-9.\-_]{1,60}$/.test(e.m)?e.m:'?',i:tokN(e.i),o:tokN(e.o),c:Math.round(c*1e4)/1e4})}
+  return out}
+function logAdd(meta,cost){const fn=meta.fn in LOG_FN?meta.fn:'rendu';
+  LOG.push({t:new Date().toISOString(),fn,m:/^[A-Za-z0-9.\-_]{1,60}$/.test(String(meta.model))?String(meta.model):'?',i:tokN(meta.tin),o:tokN(meta.tout),c:Math.round(cost*1e4)/1e4});
+  if(LOG.length>LOG_MAX)LOG.splice(0,LOG.length-LOG_MAX);kvSet('gemlog',LOG)}
+const prevMonth=ym=>{const[y,m]=ym.split('-').map(Number);return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,'0')}`};
+function logStats(ym){const r={cost:0,n:0,tin:0,tout:0,by:{}};
+  for(const e of LOG)if(e.t.slice(0,7)===ym){r.cost+=e.c;r.n++;r.tin+=e.i;r.tout+=e.o;const f=r.by[e.fn]||(r.by[e.fn]={cost:0,n:0,tin:0,tout:0});f.cost+=e.c;f.n++;f.tin+=e.i;f.tout+=e.o}
+  return r}
+const nbf=v=>v.toLocaleString(LOC);
+const ymLabel=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m-1,15)).toLocaleDateString(LOC,{month:'long',year:'numeric',timeZone:'UTC'})};
+function costHTML(){const ym=gemMonth(),pm=prevMonth(ym),cur=logStats(ym),prev=logStats(pm),s=budSpent(),st=budState(),pct=Math.min(100,Math.round(s/BUD.cap*100));
+  const fns=Object.entries(cur.by).sort((a,b)=>b[1].cost-a[1].cost),last=LOG.slice(-8).reverse();
+  const cmp=prev.n===0?$t('Pas d\'appel enregistré le mois précédent.'):cur.cost===prev.cost?$t('Autant que le mois précédent.'):(()=>{const d=cur.cost-prev.cost,p=Math.round(d/Math.max(prev.cost,1e-9)*100);return $h`${d>0?'+':'−'}${eur(Math.abs(d))} par rapport au mois précédent (${prev.cost>0?`${d>0?'+':'−'}${Math.abs(p)} %`:'—'}).`})();
+  return $h`<h3 style="margin-top:0">Coût IA</h3>
+  <p class="small" style="margin:0">${esc(ymLabel(ym))}</p>
+  <p style="font-size:28px;font-weight:700;margin:2px 0">${eur(cur.cost)}</p>
+  <p class="small" style="margin:0 0 8px">${cur.n} appel${cur.n>1?'s':''} · ${nbf(cur.tin)} jetons en entrée · ${nbf(cur.tout)} jetons en sortie</p>
+  <p class="small" style="margin:0 0 10px">${esc(cmp)} Le mois précédent : ${eur(prev.cost)} (${prev.n} appel${prev.n>1?'s':''}).</p>
+  ${BUD.on?$h`<p class="small" style="margin:6px 0 2px">Plafond du mois : ${eur(s)} sur ${eur(BUD.cap)}</p><progress max="${BUD.cap}" value="${Math.min(s,BUD.cap)}" aria-label="Part du plafond de dépense IA utilisée : ${pct} %" style="width:100%"></progress>`:$h`<p class="small" style="margin:6px 0">Plafond désactivé : les appels ne sont pas bloqués.</p>`}
+  ${st==='block'?$h`<div class="msg w">Plafond atteint : les appels IA payants sont bloqués. Relève le plafond pour continuer.</div>`:st==='warn'?$h`<div class="msg w">Attention : plus de 80 % du plafond est utilisé.</div>`:''}
+  ${Math.abs(s-cur.cost)>.005?$h`<p class="note">Le compteur du plafond (${eur(s)}) peut différer du journal : il a pu être remis à zéro, ou compter des appels faits avant l'arrivée du journal.</p>`:''}
+  <h4 style="margin:14px 0 4px">Par fonction</h4>
+  ${fns.length?$h`<table class="small" style="width:100%;border-collapse:collapse"><tr><th style="text-align:left">Fonction</th><th style="text-align:right">Appels</th><th style="text-align:right">Coût estimé</th></tr>${fns.map(([k,v])=>$h`<tr><td>${esc($t(LOG_FN[k]))}</td><td style="text-align:right">${v.n}</td><td style="text-align:right">${eur(v.cost)}</td></tr>`).join('')}</table>`:$h`<p class="small">Aucun appel enregistré ce mois-ci.</p>`}
+  ${last.length?$h`<h4 style="margin:14px 0 4px">Derniers appels</h4><ul class="small" style="margin:0;padding-left:18px">${last.map(e=>$h`<li>${esc(new Date(e.t).toLocaleString(LOC,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))} · ${esc($t(LOG_FN[e.fn]))} · ${esc(e.m)} · ${nbf(e.i)} → ${nbf(e.o)} jetons · ${eur(e.c)}</li>`).join('')}</ul>`:''}
+  <p class="note">Ces montants sont des <strong>estimations</strong> faites par l'app à partir des tarifs de ${esc(new Date(TAR.verifie+'T12:00:00Z').toLocaleDateString(LOC,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}))} (dernière vérification, fichier tarifs-ia.js) et de l'usage renvoyé par le fournisseur ; 1 $ est compté pour 1 €. Seule la facture du fournisseur fait foi. Le journal ne garde ni les textes envoyés, ni les réponses, ni les images : seulement la date, la fonction, le modèle, les jetons et le coût. Il reste sur ce téléphone.</p>
+  <div class="bar">${BUD.on&&st!=='ok'?$h`<button class="pri" data-budraise="cout">Relever le plafond</button>`:''}<button class="ghost" data-logclear>Effacer le journal</button><button data-close>Fermer</button></div>`}
+function costOpen(){modal(costHTML(),true)}
+function budRaiseOpen(from){const sug=Math.min(BUD_MAX,Math.ceil(BUD.cap+Math.max(5,BUD.cap*.5)));
+  modal($h`<h3>Relever le plafond</h3><p class="small">Plafond actuel : ${eur(BUD.cap)} par mois. Ce mois-ci : environ ${eur(budSpent())}. Relever le plafond autorise de nouveaux appels payants, facturés par ton fournisseur.</p><label class="f">Nouveau plafond par mois (€)<input id="budNew" type="number" inputmode="decimal" min="${BUD_MIN}" max="${BUD_MAX}" step="0.5" value="${sug}"></label><div class="bar"><button class="pri" data-budraiseok="${esc(from||'')}">Enregistrer</button><button data-close>Annuler</button></div>`)}
 function budCardHTML(){const s=budSpent(),st=budState(),pct=Math.min(100,Math.round(s/BUD.cap*100)),n=(BUD.months[gemMonth()]||{n:0}).n;
   return $h`<h3 style="margin-top:0">Plafond de dépense IA</h3>
   <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="budOn" ${BUD.on?'checked':''}> Bloquer les appels IA payants une fois le plafond atteint</label>
   <div class="row" style="align-items:end;margin-top:8px"><label class="f" style="margin:0;flex:1">Plafond par mois (€)<input id="budCap" type="number" inputmode="decimal" min="${BUD_MIN}" max="${BUD_MAX}" step="0.5" value="${BUD.cap}"></label></div>
   <p class="small" style="margin:10px 0 4px">Ce mois-ci : environ <strong>${eur(s)}</strong> sur ${eur(BUD.cap)} (${n} appel${n>1?'s':''} compté${n>1?'s':''}).</p>
   <progress max="${BUD.cap}" value="${Math.min(s,BUD.cap)}" aria-label="Part du plafond de dépense IA utilisée : ${pct} %" style="width:100%"></progress>
-  ${st==='block'?$h`<div class="msg w">Plafond atteint : les appels IA payants sont bloqués jusqu'au mois prochain, à moins de relever le plafond ou de remettre le compteur à zéro.</div>`:st==='warn'?$h`<div class="msg w">Attention : plus de 80 % du plafond est utilisé.</div>`:''}
+  ${st==='block'?$h`<div class="msg w">Plafond atteint : les appels IA payants sont bloqués jusqu'au mois prochain, à moins de relever le plafond ou de remettre le compteur à zéro.</div><div class="bar"><button class="pri" data-budraise>Relever le plafond</button></div>`:st==='warn'?$h`<div class="msg w">Attention : plus de 80 % du plafond est utilisé.</div>`:''}
   <p class="note">Ce plafond est une estimation faite par l'app sur ce téléphone, à partir des tarifs connus et de l'usage renvoyé par le fournisseur (1 $ compté pour 1 €, par prudence). Il ne voit ni les appels faits depuis un autre appareil ou navigateur, et le compteur repart de zéro si les données du navigateur sont effacées. La vraie protection reste un plafond de budget chez le fournisseur (Google Cloud, OpenAI).</p>
-  <div class="bar"><button class="ghost" data-budreset>Remettre le compteur du mois à zéro</button></div>`}
+  <div class="bar"><button data-logshow>Voir le coût IA</button><button class="ghost" data-budreset>Remettre le compteur du mois à zéro</button></div>`}
 function budRender(){const el=$('#budCard');if(el)el.innerHTML=budCardHTML();const g=$('[data-gemgo]');if(g&&budState()==='block')g.disabled=true}
 function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=curModel(),pr=gemPrice(m,GEM.size),st=GEMST[gemMonth()]||{n:0,usd:0};
   const PV=PROVIDERS[GEM.provider],provSel=$h`<label class="f">Fournisseur d'images<select id="gemProv">${Object.entries(PROVIDERS).map(([k,v])=>$h`<option value="${k}" ${k===GEM.provider?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`;
@@ -1808,22 +1847,22 @@ function gemErr(status,j){const m=(j&&j.error&&j.error.message)||'';
   if(status===429)return $t('Quota atteint ou facturation non activée (la génération d\'images n\'est pas gratuite). Réessaie dans une minute ou vérifie la facturation dans AI Studio.');
   if(status>=500)return $t('Google est momentanément indisponible, réessaie dans un instant.');
   return $h`Erreur ${status}${m?$h` : ${m.slice(0,200)}`:''}`}
-async function oaiOne(text,blobs,signal,size='1536x1024'){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size',size);
+async function oaiOne(text,blobs,signal,size='1536x1024',fn='rendu'){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size',size);
   blobs.slice(0,16).forEach((b,i)=>fd.append('image[]',b,`image${i+1}.jpg`));
   const tk=budReserve(BUD_OAI);let res,j=null;
   try{res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
   if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}const d=j&&j.data&&j.data[0];
-  if(!d||!d.b64_json){budCommit(tk,j&&j.usage?oaiUsd(j.usage):0);throw new Error($t('OpenAI n\'a pas renvoyé d\'image cette fois.'))}
-  budCommit(tk,oaiUsd(j.usage));return{img:unb64(d.b64_json,'image/png'),txt:''}}
-async function gemOne(parts,signal,ratio){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE'],...(ratio?{imageConfig:{aspectRatio:ratio}}:{})}};
+  if(!d||!d.b64_json){budCommit(tk,j&&j.usage?oaiUsd(j.usage):0,{fn,model:GEM.omodel,...oaiTok(j&&j.usage)});throw new Error($t('OpenAI n\'a pas renvoyé d\'image cette fois.'))}
+  budCommit(tk,oaiUsd(j.usage),{fn,model:GEM.omodel,...oaiTok(j.usage)});return{img:unb64(d.b64_json,'image/png'),txt:''}}
+async function gemOne(parts,signal,ratio,fn='rendu'){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE'],...(ratio?{imageConfig:{aspectRatio:ratio}}:{})}};
   const tk=budReserve(gemImgUsd(GEM.model,GEM.size));let res,j=null;
   try{res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
   if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
-  if(j&&j.promptFeedback&&j.promptFeedback.blockReason){budCommit(tk,gemTokUsd(j.usageMetadata));throw new Error($t('Demande refusée par le filtre de Google : reformule les consignes.'))}
+  if(j&&j.promptFeedback&&j.promptFeedback.blockReason){budCommit(tk,gemTokUsd(j.usageMetadata),{fn,model:GEM.model,...gemTok(j.usageMetadata)});throw new Error($t('Demande refusée par le filtre de Google : reformule les consignes.'))}
   const c=(j&&j.candidates&&j.candidates[0])||{},ps=(c.content&&c.content.parts)||[];let img=null,txt='';
   for(const p of ps){const d=p.inlineData||p.inline_data;if(d&&d.data&&!img&&!p.thought)img=unb64(d.data,d.mimeType||d.mime_type);else if(typeof p.text==='string'&&!p.thought)txt+=p.text}
-  if(!img){budCommit(tk,gemTokUsd(j&&j.usageMetadata));throw new Error(c.finishReason&&/SAFETY|PROHIBITED|BLOCK/.test(c.finishReason)?$t('Image bloquée par le filtre de Google : reformule les consignes.'):$t('Gemini n\'a pas renvoyé d\'image cette fois.'))}
-  budCommit(tk,gemImgUsd(GEM.model,GEM.size)+(+(j&&j.usageMetadata&&j.usageMetadata.promptTokenCount)||0)*.5/1e6);// prix par image + jetons d'entrée
+  if(!img){budCommit(tk,gemTokUsd(j&&j.usageMetadata),{fn,model:GEM.model,...gemTok(j&&j.usageMetadata)});throw new Error(c.finishReason&&/SAFETY|PROHIBITED|BLOCK/.test(c.finishReason)?$t('Image bloquée par le filtre de Google : reformule les consignes.'):$t('Gemini n\'a pas renvoyé d\'image cette fois.'))}
+  budCommit(tk,gemImgUsd(GEM.model,GEM.size)+(+(j&&j.usageMetadata&&j.usageMetadata.promptTokenCount)||0)*TAR.gemini.texte.entree/1e6,{fn,model:GEM.model,...gemTok(j&&j.usageMetadata)});// prix par image + jetons d'entrée
   return{img,txt:txt.trim().slice(0,4000)}}
 async function gemGenerate(){if(GEMRUN)return;if(!budCheckGen())return;const r=room(),{base,extra}=gemInputs();let main=base;
   try{if(S.mode==='plan3d')main={blob:await snap3D(),what:mock3D()}}catch(e){return toast($t('La vue 3D n\'a pas pu être capturée.'))}
@@ -1858,6 +1897,12 @@ function gemClick(b,d){
     modal($h`<h3>Envoyer à ${esc(PV.name)} ?</h3><p>Ces données quittent ton téléphone et sont reçues par ce service tiers :</p><ul class="small"><li>${S.mode==='plan3d'?$t('la vue 3D de la pièce'):$t('la photo de la pièce')}${GEM.guide&&S.mode==='photo'?$t(' et la vue 3D cotée'):''}${extra.length?$h`, ${extra.length} image${extra.length>1?'s':''} (meubles à garder, inspirations)`:''} : ${k} image${k>1?'s':''} par variante, ${GEM.n} variante${GEM.n>1?'s':''} ;</li><li>le texte de la demande (goûts, budget, cotes du plan).</li></ul><p class="small">Coût : ${pr!=null?usd(pr*GEM.n):$t('selon la grille du fournisseur')}. Ta clé n'est envoyée qu'à ce fournisseur.</p><div class="bar"><button class="pri" data-gemgook data-close>Envoyer</button><button data-close>Annuler</button></div>`);return true}
   if('gemgook' in d){gemGenerate();return true}
   if('budreset' in d){modal($h`<h3>Remettre le compteur à zéro ?</h3><p>Le montant estimé de ce mois-ci (${eur(budSpent())}) repart de 0 sur ce téléphone. Cela ne change rien chez le fournisseur : ta facturation réelle reste celle qu'il indique.</p><div class="bar"><button class="danger" data-budresetok data-close>Remettre à zéro</button><button data-close>Annuler</button></div>`);return true}
+  if('logshow' in d){costOpen();return true}
+  if('budraise' in d){budRaiseOpen(d.budraise);return true}
+  if('budraiseok' in d){const v=+String(($('#budNew')||{}).value).replace(',','.');if(!Number.isFinite(v)||v<BUD_MIN||v>BUD_MAX){toast($h`Plafond invalide : entre ${BUD_MIN} et ${BUD_MAX} €.`);return true}
+    BUD.cap=Math.round(v*100)/100;budSave();$('#modal').style.display='none';renderIA();toast($h`Plafond relevé à ${eur(BUD.cap)}`);if(d.budraiseok==='cout')costOpen();return true}
+  if('logclear' in d){modal($h`<h3>Effacer le journal ?</h3><p>Le détail des appels (dates, fonctions, modèles, jetons, coûts) est effacé de ce téléphone. Le compteur du plafond et la facture réelle ne changent pas.</p><div class="bar"><button class="danger" data-logclearok>Effacer</button><button data-close>Annuler</button></div>`);return true}
+  if('logclearok' in d){LOG=[];kvSet('gemlog',LOG);$('#modal').style.display='none';toast($t('Journal effacé'));return true}
   if('budresetok' in d){delete BUD.months[gemMonth()];budSave();renderIA();toast($t('Compteur du mois remis à zéro'));return true}
   if('gemstop' in d){if(GEMRUN)GEMRUN.abort();return true}
   if('gemtest' in d){gemTest();return true}
@@ -1913,7 +1958,7 @@ async function detCall(parts,signal){let models=[...DET_MODELS];try{const k=awai
       body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:DET_SCHEMA}})});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
     if(res.status===404){budRelease(tk);last=gemErr(404,j);continue}// modèle retiré ou pas encore ouvert à cette clé : on essaie le suivant
     if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
-    budCommit(tk,Math.max(gemTokUsd(j&&j.usageMetadata),.001));
+    budCommit(tk,Math.max(gemTokUsd(j&&j.usageMetadata),TAR.detection.minimum),{fn:'detection',model:m,...gemTok(j&&j.usageMetadata)});
     if(j&&j.promptFeedback&&j.promptFeedback.blockReason)throw new Error($t('Photo refusée par le filtre de Google.'));
     const ps=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];kvSet('detmodel',m);
     return{txt:ps.filter(p=>typeof p.text==='string'&&!p.thought).map(p=>p.text).join(''),model:m}}
@@ -1935,7 +1980,7 @@ function detRender(){if(!DET)return;const r=S.rooms.find(x=>x.id===DET.room)||ro
     <label class="f">Mur en face de l'objectif (aide Gemini à se repérer)<select id="detFacing"><option value="">Je ne sais pas</option>${W.map((w,i)=>$h`<option value="${i}"${String(DET.facing)===String(i)?' selected':''}>Mur ${L(i)} · ${fmt(w.len)} cm${r.walls[i].label?$h` · ${esc(r.walls[i].label)}`:''}</option>`).join('')}</select></label>
     <p class="small">Envoi : cette photo et le plan coté, à un modèle texte de Gemini. Coût : moins d'un centime par détection, avec ta clé.</p>
     ${old?$h`<div class="msg w">Les ${old} proposition${old>1?'s':''} encore non confirmée${old>1?'s':''} sur le plan ser${old>1?'ont':'a'} remplacée${old>1?'s':''}.</div>`:''}
-    ${DET.err?$h`<div class="msg w">${esc(DET.err)}</div>`:''}
+    ${DET.err?$h`<div class="msg w">${esc(DET.err)}</div>${DET.bud?$h`<div class="bar"><button class="pri" data-budraise>Relever le plafond</button></div>`:''}`:''}
     <div class="bar">${DET.busy?$h`<button class="danger" data-detstop>Arrêter</button><span class="small" style="align-self:center" aria-live="polite">Analyse de la photo… (10 à 30 secondes)</span>`:$h`<button class="pri" data-detgo>Détecter les meubles</button>`}<button data-close data-detclose>Fermer</button></div>`}
   else if(!DET.res.length){body=$h`<div class="msg w">Gemini n'a repéré aucun meuble sur cette photo. Essaie une photo prise de plus loin, depuis un angle de la pièce.</div><div class="bar"><button data-detagain>Recommencer</button><button data-close data-detclose>Fermer</button></div>`}
   else{const inv=S.inv,n=DET.res.filter(m=>m.on).length;
@@ -1950,7 +1995,7 @@ async function detRun(){if(!DET||DET.busy)return;const r=S.rooms.find(x=>x.id===
   try{const b=p.blob.size>1.5e6||p.blob.type!=='image/jpeg'?await shrink(p.blob,2048):p.blob;
     const o=await detCall([{text:detPrompt(r,DET.facing)},{inline_data:{mime_type:'image/jpeg',data:await b64(b)}}],ctl.signal);
     if(!DET||DET.busy!==ctl)return;const res=detParse(o.txt,r);if(!res)throw new Error($t('Réponse de Gemini illisible, réessaie.'));DET.res=res;DET.model=o.model}
-  catch(e){if(!DET||DET.busy!==ctl)return;DET.err=e&&e.name==='AbortError'?$t('Détection arrêtée.'):(e&&e.message)||$t('Pas de réponse de Google : vérifie la connexion.')}
+  catch(e){if(!DET||DET.busy!==ctl)return;DET.bud=!!(e&&e.budget);DET.err=e&&e.name==='AbortError'?$t('Détection arrêtée.'):(e&&e.message)||$t('Pas de réponse de Google : vérifie la connexion.')}
   DET.busy=null;if($('#modal').style.display==='block')detRender()}
 function detItem(r,m){const v=m.inv&&S.inv.find(x=>x.id===m.inv),w=v&&+v.w>0?+v.w:m.largeur,d=v&&+v.d>0?+v.d:m.profondeur,h=v&&+v.h>0?+v.h:m.hauteur;
   const it={id:uid(),inv:v?v.id:null,name:m.nom,w,d,h,x:0,y:0,rot:0,ouv:v&&ENUMS.ouv.includes(v.ouv)?v.ouv:'',prop:true,det:DET.photo},Wl=wallInfo(r),Pl=poly(r),sn=x=>Math.round(x/5)*5;
@@ -4214,7 +4259,7 @@ let rgT=0;const rgSoon=()=>{clearTimeout(rgT);rgT=setTimeout(renderReag,150)};
   if(o.zones.length)Ls.push($h`Zones à laisser libres, aucun meuble dedans : ${o.zones.map(z=>$h`${z.name} (mur ${L(z.wall)}, ${fmt(z.width)} × ${fmt(z.depth)} cm)`).join(SEMI)}.`);
   if(o.petit)Ls.push($h`PETIT BUDGET : privilégie le réagencement et la déco des meubles existants ; n'ajoute que de petits achats de ${fmt(o.cap||100)} € maximum chacun.`);
   return Ls.length?t+'\n\n'+Ls.join('\n'):t}}
-window.__deco.buildPrompt=buildPrompt;window.__deco.bud={get:()=>BUD,clean:budClean,reserve:budReserve,release:budRelease,commit:budCommit,oaiUsd,gemTokUsd,state:budState,spent:budSpent};
+window.__deco.buildPrompt=buildPrompt;window.__deco.bud={log:()=>LOG,logAdd,logClean,logStats,costHTML,tar:()=>TAR,get:()=>BUD,clean:budClean,reserve:budReserve,release:budRelease,commit:budCommit,oaiUsd,gemTokUsd,state:budState,spent:budSpent};
 function rgNewAfter(r,src,name,items){const o=rgO(r),n={id:uid(),name,items:JSON.parse(JSON.stringify(items||src.items.filter(i=>!i.test))).map(i=>({...i,key:RG_K(i),id:uid()}))};r.scens.push(n);o.after=n.id;r.scen=n.id;migrateRoom(r);S.sel=null;SG=null;return n}
 function rgRefresh(){save();renderScen();renderItems();S.view==='3d'?show3D():drawPlan();renderReag()}
 document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.matches&&t.matches('[data-rgsec]'))RGOPEN[t.dataset.rgsec]=t.open},true);
@@ -4866,8 +4911,8 @@ const cvBlob=(c,t='image/jpeg',q=.92)=>new Promise((res,rej)=>c.toBlob(b=>b?res(
 function aiCan(){if(!gemCurKey()){return $t('Il faut d\'abord enregistrer une clé dans l\'onglet Rendus, carte « Rendus IA dans l\'app ».')}if(GEMRUN)return $t('Une génération est déjà en cours.');
   if(BUD.on){const u=budUnit();if(u>BUD.cap-budSpent()-BUD_RES+1e-9)return budMsg(u)}return''}
 const aiCost=()=>GEM.provider==='openai'?$h`jusqu'à ${usd(BUD_OAI)}`:$h`environ ${usd(gemImgUsd(GEM.model,GEM.size),3)}`;
-async function aiOne(text,blobs,frame){const ctl=new AbortController();GEMRUN=ctl;renderIA();
-  try{const o=GEM.provider==='openai'?await oaiOne(text,blobs,ctl.signal,FRAMES[frame][1]):await gemOne([{text},...await Promise.all(blobs.map(async b=>({inline_data:{mime_type:'image/jpeg',data:await b64(b)}})))],ctl.signal,frame);
+async function aiOne(text,blobs,frame,fn){const ctl=new AbortController();GEMRUN=ctl;renderIA();
+  try{const o=GEM.provider==='openai'?await oaiOne(text,blobs,ctl.signal,FRAMES[frame][1],fn):await gemOne([{text},...await Promise.all(blobs.map(async b=>({inline_data:{mime_type:'image/jpeg',data:await b64(b)}})))],ctl.signal,frame,fn);
     const m=gemMonth(),st=GEMST[m]||{n:0,usd:0};st.n++;st.usd=Math.round(((st.usd||0)+(gemPrice(curModel(),GEM.size)||0))*1000)/1000;GEMST[m]=st;kvSet('gemstats',GEMST);return await blobImg(o.img)}
   catch(e){throw e&&e.name==='AbortError'?new Error($t('Génération arrêtée.')):e}
   finally{GEMRUN=null;renderIA()}}
@@ -4935,7 +4980,7 @@ ZNK.zone={title:()=>$t('Retoucher une zone'),text:()=>$t(ZN.busy?'Retouche en co
     else if('zngo' in d)zoneSend()}};
 async function zoneSend(){const Z=ZN,why=aiCan();if(why)return toast(why);const f=znFrame(),M=softMask(Z.strokes,Z.img.naturalWidth,Z.img.naturalHeight);Z.busy=true;Z.ask=false;znPanel();znDraw();
   try{const{c,k}=frameCanvas(Z.img,f),plain=await cvBlob(c),x=c.getContext('2d');x.fillStyle='rgba(255,0,200,.45)';x.strokeStyle='#ff00c8';x.lineWidth=4;Z.strokes.forEach(s=>{x.beginPath();s.forEach(([a,b],i)=>i?x.lineTo((a-f.x)*k,(b-f.y)*k):x.moveTo((a-f.x)*k,(b-f.y)*k));x.closePath();x.fill();x.stroke()});const mark=await cvBlob(c);
-    const out=await aiOne($h`Image 1 : une photo d'intérieur. Image 2 : la même, où la zone à modifier est recouverte de rose vif. Modifie uniquement cette zone de l'image 1 : ${Z.req.trim()}. Rends l'image 1 entière, au même cadrage et aux mêmes proportions, sans le rose. Hors de la zone, ne change rien : mêmes objets, mêmes couleurs, même lumière, même perspective. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[plain,mark],f.k);
+    const out=await aiOne($h`Image 1 : une photo d'intérieur. Image 2 : la même, où la zone à modifier est recouverte de rose vif. Modifie uniquement cette zone de l'image 1 : ${Z.req.trim()}. Rends l'image 1 entière, au même cadrage et aux mêmes proportions, sans le rose. Hors de la zone, ne change rien : mêmes objets, mêmes couleurs, même lumière, même perspective. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[plain,mark],f.k,'retouche');
     const blob=await cvBlob(mergeZone(Z.img,out,f,M),'image/jpeg',.95),src=Z.p,p=await putImage(blob,{room:src.room||room().id,kind:'render',before:kind(src)==='room'?src.id:src.before||null,scen:src.scen||room().scen,mode:'photo',fav:false,ai:curModel(),txt:''});
     if(ZN===Z){Z.busy=false;znClose();openBA(p.id)}toast($t('Retouche ajoutée à ta galerie.'))}
   catch(e){if(ZN===Z){Z.busy=false;znPanel();znDraw()}toast((e&&e.message)||$t('Erreur inconnue.'))}}
@@ -4945,7 +4990,7 @@ function emptyAsk(id){const p=PH.get(id),why=aiCan();if(!p)return;
   modal(why?$h`<h3>Vider la pièce</h3><div class="msg w">${esc(why)}</div><div class="bar"><button data-close>Fermer</button></div>`:$h`<h3>Vider la pièce ?</h3>${aiSendTxt([$t('cette image entière ;'),$t('une consigne : retirer meubles et objets, garder murs, sol, portes et fenêtres.')])}<div class="msg w">L'IA invente ce que les meubles cachaient (bas de mur, sol, prise). Ne prends aucune mesure sur l'image obtenue.</div><div class="bar"><button class="pri" data-emptygo="${esc(id)}">Envoyer</button><button data-close>Annuler</button></div>`)}
 async function emptySend(id){const src=PH.get(id),why=aiCan();if(!src||why)return toast(why||$t('Image introuvable.'));modal($h`<h3>La pièce se vide…</h3><p class="small">Compte 10 à 40 secondes.</p><progress style="width:100%"></progress><div class="bar"><button class="danger" data-gemstop>Arrêter</button></div>`);
   try{const img=await blobImg(src.blob),W=img.naturalWidth,H=img.naturalHeight,f=frameFor([0,0,W,H],W,H),{c}=frameCanvas(img,f);
-    const out=await aiOne($h`Retire de cette photo tous les meubles, tapis, rideaux, luminaires posés, cadres et objets. Garde exactement les murs, le plafond, le sol, les portes, les fenêtres, les radiateurs, les prises, la lumière, le cadrage et la perspective. Complète ce qui était caché en prolongeant les matières visibles, sans ajouter ni ouverture ni objet. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[await cvBlob(c)],f.k);
+    const out=await aiOne($h`Retire de cette photo tous les meubles, tapis, rideaux, luminaires posés, cadres et objets. Garde exactement les murs, le plafond, le sol, les portes, les fenêtres, les radiateurs, les prises, la lumière, le cadrage et la perspective. Complète ce qui était caché en prolongeant les matières visibles, sans ajouter ni ouverture ni objet. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[await cvBlob(c)],f.k,'vider');
     const o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(out,f.x,f.y,f.w,f.h);
     const p=await putImage(await cvBlob(o),{room:src.room||room().id,kind:'room',gen:true});
     modal($h`<h3>Pièce vidée</h3><img src="${p.url}" alt="Pièce vidée par l'IA"><p class="small">Rangée avec les photos de la pièce, marquée « Vidée par l'IA ». Ce qui était caché est inventé.</p><div class="bar"><button class="pri" data-pick="${esc(p.id)}" data-close>Utiliser pour mes rendus</button><button data-close>Fermer</button></div>`)}

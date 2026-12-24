@@ -60,7 +60,7 @@ ok(keys.size > 2500, `${keys.size} textes français relevés dans l'app`);
 const missing = [...keys].filter(k => !Object.hasOwn(EN, k)); ok(!missing.length, `chaque texte français a sa traduction anglaise${list(missing)}`);
 const empty = Object.keys(EN).filter(k => typeof EN[k] !== 'string' || !EN[k].trim()); ok(!empty.length, `aucune traduction vide${list(empty)}`);
 // Les mots seuls en minuscules (« blanc », « nord »…) servent aussi de codes : on vérifie seulement qu'ils existent encore dans l'app.
-const all = new Set(app.strs.flatMap(s => [s, core(s)])), source = read('app.js');
+const all = new Set(app.strs.flatMap(s => [s, core(s)])), source = read('app.js') + read('tarifs-ia.js');
 const orphan = Object.keys(EN).filter(k => !keys.has(k) && !all.has(k) && !source.includes(k)); ok(!orphan.length, `aucune traduction sans texte français correspondant${list(orphan)}`);
 const ids = s => new Set([...s.matchAll(/\{(\d+)/g)].map(m => m[1]));
 const badVal = Object.entries(EN).filter(([k, v]) => { const a = ids(k); return [...ids(v)].some(i => !a.has(i)) || /\{(?!\d+(?:\?[^:{}]*:[^{}]*)?\})/.test(v) }).map(([k, v]) => `${k} → ${v}`);
