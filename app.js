@@ -116,7 +116,11 @@ function area(pts){let s=0;for(let i=0;i<pts.length;i++){const[a,b]=pts[i],[c,d]
 function gap(r){const p=verts(r),e=p[p.length-1];return Math.hypot(e[0],e[1])}
 function inPoly(x,y,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const[xi,yi]=pts[i],[xj,yj]=pts[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
 function dSeg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy||1;let t=((px-ax)*dx+(py-ay)*dy)/l;t=Math.max(0,Math.min(1,t));return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
-function corners(it){const a=(it.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),hw=it.w/2,hd=it.d/2;return[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]].map(([u,v])=>[it.x+u*c-v*s,it.y+u*s+v*c])}
+// Contour au sol d'un meuble. Une forme en L porte en plus ses deux rectangles (parts), car les tests de recouvrement veulent des contours convexes.
+function corners(it){const a=(it.rot||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),hw=it.w/2,hd=it.d/2,at=P=>P.map(([u,v])=>[it.x+u*c-v*s,it.y+u*s+v*c]),F=shapeOf(it);
+  if(F==='ovale')return at(Array.from({length:24},(_,i)=>[hw*Math.cos(i*Math.PI/12),hd*Math.sin(i*Math.PI/12)]));
+  if(F==='L'){const o=at(shapeL(it));o.parts=shapeLParts(it).map(at);return o}
+  return at([[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]])}
 function wallInfo(r){const p=verts(r),sg=area(poly(r))>=0?1:-1;return r.walls.map((w,i)=>{const A=p[i],B=p[i+1],l=Math.hypot(B[0]-A[0],B[1]-A[1])||1,ux=(B[0]-A[0])/l,uy=(B[1]-A[1])/l;return{A,B,len:+w.len||0,ux,uy,nx:-uy*sg,ny:ux*sg,sg}})}
 function nearWall(r,it){const W=wallInfo(r),cs=corners(it);let best=null;W.forEach((w,i)=>{const d=Math.min(...cs.map(([x,y])=>dSeg(x,y,w.A[0],w.A[1],w.B[0],w.B[1])));if(!best||d<best.d)best={i,d}});return best}
 
@@ -141,7 +145,7 @@ function planSVG(r,opt={}){
   if(showCirc&&!opt.px&&!opt.items)s+=circSVG(r,IT);
   IT.forEach(it=>{const dep=ouvDep(it);if(!it.ouv||!OUV[it.ouv])return;const bad=iss.some(i=>i.lv==='e'&&i.ids[0]===it.id&&/ouvrir|open/.test(i.t));if(dep)s+=`<polygon points="${frontPoly(it,dep).map(q=>q.join(',')).join(' ')}" fill="${bad?'#b4441f':'#2f5bea'}" fill-opacity=".1" stroke="${bad?'#b4441f':'#2f5bea'}" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>`});
   IT.forEach(it=>{const out=eI.has(it.id)&&!opt.px,wr=wI.has(it.id)&&!opt.px,sel=S.sel===it.id&&!opt.px&&!opt.items,kept=!!it.inv&&invStatus(it.inv)==='garder',st=sel?'#2f5bea':out?'#b4441f':wr?'#c98a12':it.test?'#2f5bea':it.prop?'#c98a12':'#1f2a2e';
-    s+=$h`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><rect x="${-it.w/2}" y="${-it.d/2}" width="${+it.w||0}" height="${+it.d||0}" rx="3" fill="${it.prop?'#fbe3b5':kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test||it.prop?' stroke-dasharray="10 6"':''}/>${it.ouv&&OUV[it.ouv]?`<line x1="${-it.w/2+4}" y1="${it.d/2-4}" x2="${it.w/2-4}" y2="${it.d/2-4}" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/>`:''}<text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="-2">${it.prop&&!opt.px?'? ':''}${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
+    const FO=shapeOf(it),ty=FO==='L'?shapeLd(it)/2-it.d/2:0;s+=$h`<g data-item="${esc(it.id)}" transform="translate(${+it.x||0} ${+it.y||0}) rotate(${+it.rot||0})" style="cursor:grab"><path d="${shapePath(it)}" fill="${it.prop?'#fbe3b5':kept?'#d9c3a0':it.test?'#dbe5ff':it.shop?'#e3d4ec':'#c9d3dc'}" fill-opacity=".92" stroke="${st}" stroke-width="${sel||out||wr?5:2}"${out||it.test||it.prop?' stroke-dasharray="10 6"':''}/>${it.ouv&&OUV[it.ouv]?`<line x1="${-it.w/2+4}" y1="${it.d/2-4}" x2="${it.w/2-4}" y2="${it.d/2-4}" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/>`:''}${FO==='esc'?stairSVG(it):''}<text font-size="${Math.min(fs*.8,it.w/5)}" text-anchor="middle" fill="#1f2a2e" font-weight="600" y="${ty-2}">${it.prop&&!opt.px?'? ':''}${esc(it.name)}</text><text font-size="${Math.min(fs*.62,it.w/6)}" text-anchor="middle" fill="#1f2a2e" y="${ty+fs*.85}">${fmt(it.w)}×${fmt(it.d)}</text></g>`});
   s+=studioOver(r,IT,fs,opt);
   if(opt.badges)Object.entries(opt.badges).forEach(([id,n])=>{const it=IT.find(i=>i.id===id);if(it)s+=$h`<circle cx="${+it.x||0}" cy="${+it.y||0}" r="${fs*.85}" fill="#2f5bea" stroke="#fff" stroke-width="2"/><text x="${+it.x||0}" y="${+it.y||0}" font-size="${fs*.9}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="central">${n}</text>`});
   if(r.north!==''&&r.north!=null&&W[0]){const na=Math.atan2(-W[0].ny,-W[0].nx)-(+r.north)*Math.PI/180,cx=x0+vw-fs*1.7,cy=y0+fs*1.7,ux=Math.cos(na),uy=Math.sin(na);s+=`<circle cx="${cx}" cy="${cy}" r="${fs*1.4}" fill="#fbfaf6" stroke="#1f2a2e" stroke-width="1.5"/><line x1="${cx-ux*fs*.9}" y1="${cy-uy*fs*.9}" x2="${cx+ux*fs*.35}" y2="${cy+uy*fs*.35}" stroke="#b4441f" stroke-width="${fs*.2}" stroke-linecap="round"/><text x="${cx+ux*fs*.85}" y="${cy+uy*fs*.85}" font-size="${fs*.7}" font-weight="700" fill="#b4441f" text-anchor="middle" dominant-baseline="central">N</text>`}
@@ -212,7 +216,7 @@ function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color(
   const fk=floorOf(r),sh=new T.Shape(p.map(([x,y])=>new T.Vector2(x/100,-y/100)));const fl=new T.Mesh(new T.ShapeGeometry(sh),real?new T.MeshStandardMaterial({map:floorTex(fk),roughness:{chene:.55,noyer:.5,carrelage:.3,ciment:.6,beton:.65,moquette:1}[fk],side:T.DoubleSide}):new T.MeshLambertMaterial({color:'#b89b78',side:T.DoubleSide}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;sc.add(fl);
   const glass=real?new T.MeshStandardMaterial({color:'#cfe6f7',transparent:true,opacity:.42,roughness:.6,metalness:0,emissive:new T.Color('#9fc4e2'),emissiveIntensity:.35}):new T.MeshLambertMaterial({color:'#9cc3e6',transparent:true,opacity:.35}),edge=new T.LineBasicMaterial({color:'#1f2a2e'});
   const trim=real?new T.MeshStandardMaterial({color:'#f6f4ef',roughness:.5}):null;
-  const ghost=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false});const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const mid=(s0+s1)/2,ge=new T.BoxGeometry(s1-s0,z1-z0,dep);if(real)boxUV(ge,mid,(z0+z1)/2);const me=new T.Mesh(ge,m);if(m.userData.wall!=null)me.userData.wall=m.userData.wall;me.castShadow=m!==glass;me.receiveShadow=true;const o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);if(real)return;const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
+  const ghost=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false});const box=(grp,w,s0,s1,z0,z1,dep,inset,m)=>{if(s1-s0<=.001||z1-z0<=.001)return;const mid=(s0+s1)/2,ge=new T.BoxGeometry(s1-s0,z1-z0,dep);if(real||paperOn(r,m.userData.wall))boxUV(ge,mid,(z0+z1)/2);const me=new T.Mesh(ge,m);if(m.userData.wall!=null)me.userData.wall=m.userData.wall;me.castShadow=m!==glass;me.receiveShadow=true;const o=inset;me.position.set(w.A[0]/100+w.ux*mid+w.nx*o,(z0+z1)/2,w.A[1]/100+w.uy*mid+w.ny*o);me.rotation.y=-Math.atan2(w.uy,w.ux);grp.add(me);if(real)return;const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);grp.add(ed)};
   const xs=p.map(q=>q[0]/100),zs=p.map(q=>q[1]/100),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2,rad=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs),2);
   const fills=[];
   W.forEach((w,i)=>{const grp=new T.Group(),mat=wallMats[i],Lm=w.len/100,holes=r.ops.filter(o=>o.wall===i&&!['radiateur','prise'].includes(o.type)).sort((a,b)=>a.offset-b.offset);let s=-th;
@@ -230,7 +234,7 @@ function buildScene(r){const T=THREE,sc=new T.Scene();sc.background=new T.Color(
       const A=[w.A[0]/100,w.A[1]/100],B2=[w.B[0]/100,w.B[1]/100];sc.add(aoStrip(A,B2,inn,0,.32,false));grp.add(aoStrip(A,B2,inn,.08,.22,true));const cs=aoStrip(B2,A,inn,H-.2,.2,true);cs.geometry.attributes.uv.array.set([0,0,1,0,0,1,1,1]);grp.add(cs)}
     sc.add(grp);walls.push({grp,ghost,mx:(w.A[0]+w.B[0])/200,mz:(w.A[1]+w.B[1])/200,nx:w.nx,nz:w.ny})});
   if(real)r.items.forEach((it,i)=>sc.add(realItem(it,i)));
-  else r.items.forEach(it=>{const ge=new T.BoxGeometry(it.w/100,(+it.h||50)/100,it.d/100),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.castShadow=me.receiveShadow=true;me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
+  else r.items.forEach(it=>{const ge=shapeGeo(it),me=new T.Mesh(ge,new T.MeshLambertMaterial({color:it.inv?'#c49a63':'#a9b6c2'}));me.castShadow=me.receiveShadow=true;me.position.set(it.x/100,(+it.h||50)/200,it.y/100);me.rotation.y=-(it.rot||0)*Math.PI/180;sc.add(me);const ed=new T.LineSegments(new T.EdgesGeometry(ge),edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);sc.add(ed)});
   // Plafond invisible à l'écran mais qui fait de l'ombre : le soleil n'entre que par les fenêtres.
   {const ce=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false}));ce.rotation.x=-Math.PI/2;ce.position.y=H+.001;ce.castShadow=true;sc.add(ce)}
   // Lumière du ciel qui entre par les fenêtres (sans ombre, pour rester fluide) : les côtés fenêtre sont plus clairs, comme en vrai.
@@ -341,18 +345,19 @@ function place(cam,B,walls){const d=cam3.dist||B.rad*1.7;cam.position.set(B.cx+d
 async function show3D(){leaveApt();const box=$('#three');box.hidden=false;$('#planBox').hidden=true;if(!window.THREE){box.innerHTML=$h`<p class="small" style="padding:16px">Chargement de la 3D…</p>`}
   try{await loadThree()}catch(e){box.innerHTML=$h`<p class="msg w" style="margin:16px">La 3D n'a pas pu se charger (pas de connexion ?). Le plan 2D reste disponible.</p>`;return}
   if(V){V.ro.disconnect();V.ren.dispose()}box.innerHTML='';const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(ren.domElement);
-  const B=buildScene(room()),cam=new T.PerspectiveCamera(55,1,.05,100);const draw=()=>{place(cam,B,B.walls);ren.render(B.sc,cam)};
+  const B=buildScene(room()),cam=new T.PerspectiveCamera(55,1,.05,100);ren.clippingPlanes=B.clip||[];const draw=()=>{place(cam,B,B.walls);ren.render(B.sc,cam)};
   const ro=new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()});ro.observe(box);
   const pts=new Map();let pinch=0;const c=ren.domElement;c.style.touchAction='none';
   let tap=null;c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);tap=pts.size===1?[e.clientX,e.clientY]:null});
   c.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const[px,py]=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pts.size===1){cam3.yaw-=(e.clientX-px)*.008;cam3.pitch=Math.max(.08,Math.min(1.5,cam3.pitch+(e.clientY-py)*.006))}
+    if(pts.size===1&&visOn())visLook(e.clientX-px,e.clientY-py,c.clientHeight);
+    else if(pts.size===1){cam3.yaw-=(e.clientX-px)*.008;cam3.pitch=Math.max(.08,Math.min(1.5,cam3.pitch+(e.clientY-py)*.006))}
     else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch){cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*pinch/d))}pinch=d}draw()});
-  const up=e=>{pts.delete(e.pointerId);pinch=0;if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8&&!lampTap(e,c,cam,B))paintTap(e,c,cam,B);tap=null};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+  const up=e=>{pts.delete(e.pointerId);pinch=0;if(e.type==='pointerup'&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8&&!lampTap(e,c,cam,B)&&!visTap(e,c,cam))paintTap(e,c,cam,B);tap=null};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',e=>{e.preventDefault();cam3.dist=Math.max(1,Math.min(30,(cam3.dist||B.rad*1.7)*(1+Math.sign(e.deltaY)*.1)));draw()},{passive:false});
   V={ren,ro,draw,B};renderR3D();renderSunBar();renderSun();draw();renderPaint();renderLamps()}
 function show2D(){leaveApt();sunStop();EVE.placing=false;$('#r3dBar').hidden=true;$('#sunBar').hidden=true;$('#paintCard').hidden=true;$('#lampCard').hidden=true;$('#three').hidden=true;$('#planBox').hidden=false;drawPlan()}
-async function snap3D(w=1280,h=960){await loadThree();const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(w,h,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,w/h,.05,100);place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
+async function snap3D(w=1280,h=960){await loadThree();await paperReady(room());await glbReady(room());const T=THREE,ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setSize(w,h,false);const B=buildScene(room()),cam=new T.PerspectiveCamera(55,w/h,.05,100);ren.clippingPlanes=B.clip||[];place(cam,B,B.walls);ren.render(B.sc,cam);const b=await new Promise(res=>ren.domElement.toBlob(res,'image/png'));ren.dispose();return b}
 /* ---------- Lumière du jour dans la vue 3D ---------- */
 const SUN={doy:doyOf(new Date()),h:null,raf:0};
 const dayLabel=doy=>new Date(Date.UTC(SUNY,0,doy)).toLocaleDateString(LOC,{day:'numeric',month:'long',timeZone:'UTC'});
@@ -652,7 +657,7 @@ function mock3D(){const r=room();return is3DReal()?$h`une maquette 3D de ma piè
 function buildPrompt(){const r=room(),P=S.profile,W=wallInfo(r),a=Math.abs(area(poly(r)))/1e4,rectish=r.walls.length===4&&r.walls.every(w=>Math.abs(Math.abs(w.turn)-90)<1.5);
   const walls=W.map((w,i)=>$h`mur ${L(i)} ${fmt(w.len)} cm${r.walls[i].label?$h` (${r.walls[i].label})`:''}`).join(', ');
   const ops=r.ops.map(o=>{const t=OPS[o.type][0];return o.type==='prise'?$h`prise sur le mur ${L(o.wall)} à ${fmt(o.offset)} cm du coin ${o.wall+1}`:$h`${t.toLowerCase()} sur le mur ${L(o.wall)}, à ${fmt(o.offset)} cm du coin ${o.wall+1}, ${fmt(o.width)} cm de large × ${fmt(o.height)} cm de haut${+o.sill?$h`, à ${fmt(o.sill)} cm du sol`:''}`});
-  const keep=[],other=[];r.items.forEach(it=>{if(it.test)return;const nw=nearWall(r,it),inv=S.inv.find(v=>v.id===it.inv),pos=nw?(nw.d<=12?$h`contre le mur ${L(nw.i)}`:$h`à ${fmt(nw.d)} cm du mur ${L(nw.i)}`):'';const t=$h`${it.name} ${fmt(it.w)} × ${fmt(it.d)} cm, ${fmt(it.h)} cm de haut${inv&&inv.finish?$h` (${inv.finish})`:''}, ${pos}`;(it.inv&&invStatus(it.inv)==='garder'?keep:other).push(t)});
+  const keep=[],other=[];r.items.forEach(it=>{if(it.test||it.forme==='esc')return;const nw=nearWall(r,it),inv=S.inv.find(v=>v.id===it.inv),pos=nw?(nw.d<=12?$h`contre le mur ${L(nw.i)}`:$h`à ${fmt(nw.d)} cm du mur ${L(nw.i)}`):'';const t=$h`${it.name} ${fmt(it.w)} × ${fmt(it.d)} cm, ${fmt(it.h)} cm de haut${inv&&inv.finish?$h` (${inv.finish})`:''}, ${pos}`;(it.inv&&invStatus(it.inv)==='garder'?keep:other).push(t)});
   S.inv.filter(v=>!r.items.some(it=>it.inv===v.id)).forEach(v=>{});
   const pal=P.palette.map(c=>$h`${cname(c)} (${c})`).join(', ');
   const task={photo:$h`Redécore la pièce de la photo jointe. Garde exactement la même architecture, le même cadrage et la même perspective : murs, plafond, sol, fenêtres, portes et radiateurs restent à leur place et à leur taille. Produis une image photoréaliste, lumière naturelle, même format que la photo.`,
@@ -788,7 +793,7 @@ function refreshImgs(){renderPhotos();renderMood();renderGal();renderInv()}
 
 /* ---------- Vérificateur d'agencement ---------- */
 function sepAxis(a,b){for(const Pg of[a,b])for(let i=0;i<Pg.length;i++){const[x1,y1]=Pg[i],[x2,y2]=Pg[(i+1)%Pg.length],nx=y1-y2,ny=x2-x1,l=Math.hypot(nx,ny)||1;let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const[x,y]of a){const v=(x*nx+y*ny)/l;a0=Math.min(a0,v);a1=Math.max(a1,v)}for(const[x,y]of b){const v=(x*nx+y*ny)/l;b0=Math.min(b0,v);b1=Math.max(b1,v)}if(a1-b0<=.5||b1-a0<=.5)return true}return false}
-const overlap=(a,b)=>!sepAxis(a,b);
+const cvx=P=>P.parts||[P],overlap=(a,b)=>cvx(a).some(p=>cvx(b).some(q=>!sepAxis(p,q)));
 function pdist(a,b){if(overlap(a,b))return 0;let m=1e9;for(const[A,B]of[[a,b],[b,a]])for(const[x,y]of A)for(let i=0;i<B.length;i++){const[ax,ay]=B[i],[bx,by]=B[(i+1)%B.length];m=Math.min(m,dSeg(x,y,ax,ay,bx,by))}return m}
 function zones(r){const W=wallInfo(r),z=[];r.ops.forEach(o=>{const w=W[o.wall];if(!w)return;const a=+o.offset||0,b=a+(+o.width||0),t=o.type,dep=t==='porte'?(+o.width||80):t==='porte-fenetre'?Math.min(+o.width||0,90):t==='fenetre'?40:t==='radiateur'?15:0;if(!dep)return;const Pt=(u,k)=>[w.A[0]+w.ux*u+w.nx*k,w.A[1]+w.uy*u+w.ny*k];z.push({o,poly:[Pt(a,1),Pt(b,1),Pt(b,dep),Pt(a,dep)]})});return z}
 /* Ouverture des meubles : l'avant est le côté +profondeur (dos contre le mur quand « Suggérer une place » le pose). */
@@ -827,7 +832,7 @@ function circRun(r,items,skip){const G=circGrid(r,items,skip);if(!G)return null;
   const win=r.ops.filter(o=>o.type==='fenetre'&&G.W[o.wall]).map(o=>{const w=G.W[o.wall],a=+o.offset||0,b2=a+(+o.width||0),A=[w.A[0]+w.ux*a,w.A[1]+w.uy*a],B=[w.A[0]+w.ux*b2,w.A[1]+w.uy*b2];let ok=false;if(src){const{x0,y0,nx,st}=G;for(let k=0;k<reach.length&&!ok;k++){if(!reach[k])continue;const i=k%nx,j=(k-i)/nx;if(dSeg(x0+i*st,y0+j*st,A[0],A[1],B[0],B[1])<=G.R+60)ok=true}}return{o,ok}});
   return{G,D,src,reach,tgt,win,doorsOk:D.map(d=>d.seed>=0&&!!reach[d.seed])}}
 let circMemo={k:'',v:null};
-function circulation(r,items=r.items){const key=JSON.stringify([r.walls,r.ops,items.map(i=>[i.id,i.x,i.y,i.w,i.d,i.rot,i.ouv,i.clr]),S.profile.passage]);if(circMemo.k===key)return circMemo.v;
+function circulation(r,items=r.items){const key=JSON.stringify([r.walls,r.ops,r.pentes,r.height,items.map(i=>[i.id,i.x,i.y,i.w,i.d,i.rot,i.ouv,i.clr,i.forme,i.lw,i.ld,i.lc]),S.profile.passage]);if(circMemo.k===key)return circMemo.v;
   const C=circRun(r,items),out=[],min=+S.profile.passage||60;if(C&&C.D.length){
     const SK=new Map(),culprits=test=>{const ids=[];items.forEach(o=>{if(!SK.has(o.id))SK.set(o.id,circRun(r,items,o.id));const c2=SK.get(o.id);if(c2&&test(c2))ids.push(o.id)});return ids},nm=id=>nmOf((items.find(o=>o.id===id)||{}).name),hint=ids=>ids.length?$h` Déplace ${ids.map(nm).join($t(' ou '))} pour libérer le passage.`:'';
     C.D.forEach((d,i)=>{const lab=$h`la ${OPS[d.o.type][0].toLowerCase()} du mur ${L(d.o.wall)}`;
@@ -886,7 +891,7 @@ function renderScen(){const r=room(),sc=r.scens.find(x=>x.id===r.scen);
   <div class="chips">${r.scens.map(x=>$h`<button class="chip ${x.id===r.scen?'on':''}" data-scen="${esc(x.id)}">${esc(x.name)}</button>`).join('')}<button class="chip" data-dupscen>＋ Copier celui-ci</button></div>
   <div class="row" style="margin-top:10px;align-items:end"><label class="f" style="margin:0">Nom du scénario actif<input data-b="scen.name" value="${esc(sc.name)}"></label><button data-move${r.scens.length<2?' disabled':''}>Plan de déménagement</button><button class="danger" data-delscen${r.scens.length<2?' disabled':''}>Supprimer ce scénario</button></div>
   <p class="note">Chaque scénario garde sa propre disposition des meubles ; les murs et ouvertures sont communs. Le plan de déménagement donne l'ordre pour passer de l'un à l'autre.</p>`}
-function scenStats(r,items){const iss=evaluate(r,items),fl=Math.abs(area(poly(r))),used=items.reduce((s,it)=>s+(+it.w)*(+it.d),0);return{e:iss.filter(i=>i.lv==='e').length,w:iss.filter(i=>i.lv==='w').length,free:fl?Math.max(0,100-used/fl*100):0,n:items.length}}
+function scenStats(r,items){const iss=evaluate(r,items),fl=Math.abs(area(poly(r))),used=items.reduce((s,it)=>s+Math.abs(area(corners(it))),0);return{e:iss.filter(i=>i.lv==='e').length,w:iss.filter(i=>i.lv==='w').length,free:fl?Math.max(0,100-used/fl*100):0,n:items.length}}
 /* Coût d'un scénario : meubles gardés = 0 €, achats au prix de la liste de courses (sinon du catalogue). */
 function scenCost(r,items){const L=[];let t=0,b=0,miss=0,keep=0;
   items.filter(it=>!it.test).forEach(it=>{const v=it.inv?S.inv.find(x=>x.id===it.inv):null,sh=it.shop?(r.shop||[]).find(x=>x.id===it.shop):null;
@@ -1646,7 +1651,7 @@ function openMove(){const r=room();if(!MV||MV.room!==r.id||!r.scens.some(s=>s.id
 let CATF='all',CATQ='';const ST={garder:'À garder',acheter:'À acheter',idee:'Idée'};
 const invStatus=id=>{const v=S.inv.find(x=>x.id===id);return v?(v.status||'garder'):null};
 function usedIn(v){const o=[];S.rooms.forEach(r=>(r.scens||[{name:'',items:r.items}]).forEach(s=>{if(s.items.some(it=>it.inv===v.id&&!it.test))o.push(r.scens&&r.scens.length>1?$h`${r.name} (${s.name})`:r.name)}));return o}
-function placeInv(id){const r=room(),v=S.inv.find(x=>x.id===id);if(!v)return;const p=poly(r),it={id:uid(),inv:v.id,name:v.name||$t('Meuble'),w:+v.w||80,d:+v.d||40,h:+v.h||75,x:0,y:0,rot:0,ouv:ENUMS.ouv.includes(v.ouv)?v.ouv:''},c=candidates(r,it,r.items).top[0];
+function placeInv(id){const r=room(),v=S.inv.find(x=>x.id===id);if(!v)return;const p=poly(r),it={id:uid(),inv:v.id,name:v.name||$t('Meuble'),w:+v.w||80,d:+v.d||40,h:+v.h||75,x:0,y:0,rot:0,ouv:ENUMS.ouv.includes(v.ouv)?v.ouv:'',...(/angle|m[ée]ridienne/i.test($fr(v.name))&&+v.d>=120?{forme:'L',ld:Math.round(Math.min(95,v.d*.65)),lw:Math.round(Math.min(95,v.w*.42)),lc:'d'}:{})},c=candidates(r,it,r.items).top[0];
   if(c&&!c.e)Object.assign(it,{x:c.x,y:c.y,rot:c.rot});else{it.x=Math.round(p.reduce((s,q)=>s+q[0],0)/p.length);it.y=Math.round(p.reduce((s,q)=>s+q[1],0)/p.length)}
   r.items.push(it);S.sel=it.id;SG=null;save();renderItems();renderCatList();go('piece');S.view==='3d'?show3D():drawPlan();toast($h`${it.name} placé dans « ${r.name} ». Fais-le glisser ou « Suggérer une place ».`)}
 function renderInv(){
@@ -2287,7 +2292,7 @@ function aptNeighbours(r){const A=S.apt;if(!A)return[];return A.links.filter(l=>
    Un seul fichier avec le profil, les pièces, les meubles ET les photos (en base64).
    Il part par le menu de partage d'Android (Google Drive, Proton Drive, e-mail…) ou se télécharge :
    l'app ne parle à aucun serveur, la règle de sécurité (CSP) reste inchangée. */
-const BK_FMT='atelier-deco-sauvegarde',PH_KINDS=['room','inv','mood','render'],PH_TYPES=['image/jpeg','image/png','image/webp'];
+const BK_FMT='atelier-deco-sauvegarde',PH_KINDS=['room','inv','mood','render','plan','paper','glb'],PH_TYPES=['image/jpeg','image/png','image/webp'];
 const PH_MAX=2000,PH_BYTES=15e6;
 let BK={last:0,every:7,snooze:0,sig:'',first:0},BKF=null;
 async function loadBK(){try{const o=await kvGet('backup');if(obj(o))BK={...BK,
@@ -2302,7 +2307,7 @@ function bkDue(){if(!S||!BK.every)return false;const now=Date.now();if(now<BK.sn
 function renderBKBanner(){const el=$('#bkBanner');if(!el)return;const due=bkDue();el.hidden=!due;if(!due)return;
   el.innerHTML=$h`<div class="msg w" style="margin:0"><strong>Pense à sauvegarder.</strong> ${esc(bkAgo())} Si Chrome est effacé ou le téléphone perdu, tes pièces et tes photos le seraient aussi.</div><div class="bar" style="margin-top:10px"><button class="pri" data-bkfull>Sauvegarder maintenant</button><button class="ghost" data-bksnooze>Plus tard</button></div>`}
 const blob64=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]||'');f.onerror=()=>rej(f.error);f.readAsDataURL(b)});
-async function buildBackup(){const photos=[];for(const p of PH.values()){try{photos.push({id:p.id,kind:kind(p),room:p.room||null,inv:p.inv||null,date:p.date||0,
+async function buildBackup(){const photos=[];for(const p of PH.values()){try{photos.push({id:p.id,kind:kind(p),room:['plan','paper','glb'].includes(p.kind)&&!S.rooms.some(r=>r.id===p.room)?S.rooms[0].id:p.room||null,inv:p.inv||null,date:p.date||0,
   before:p.before||null,scen:p.scen||null,mode:p.mode||null,fav:!!p.fav,use:!!p.use,gen:p.gen===true,ai:p.ai||null,txt:p.txt||null,type:p.blob.type||'image/jpeg',data:await blob64(p.blob)})}catch(e){}}
   const o={format:BK_FMT,v:2,date:new Date().toISOString(),state:S,photos};return{text:JSON.stringify(o),n:photos.length}}
 async function offerBackup(){toast($t('Préparation de la sauvegarde…'));let B;try{B=await buildBackup()}catch(e){return toast($t('La sauvegarde n\'a pas pu être préparée.'))}
@@ -2510,7 +2515,7 @@ const slug=t=>nrm(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'planche';
 function cleanPaint(p,n){const o={all:'',walls:[]};if(!obj(p))return o;if(isHex(p.all))o.all=p.all.toLowerCase();o.walls=arr(p.walls).slice(0,n).map(h=>isHex(h)?h.toLowerCase():'');return o}
 function wallColor(r,i){const p=r.paint||{};return(p.walls&&p.walls[i])||p.all||S.profile.palette[0]||'#f3efe6'}
 const painted=r=>!!(r.paint&&(r.paint.all||(r.paint.walls||[]).some(Boolean)));
-function wallNet(r,i){const H=(+r.height||250)/100,w=(+r.walls[i].len||0)/100;let a=w*H;r.ops.filter(o=>o.wall===i&&['porte','fenetre','porte-fenetre'].includes(o.type)).forEach(o=>{a-=(+o.width||0)*(+o.height||0)/1e4});return Math.max(0,a)}
+function wallNet(r,i){let a=wallGross(r,i);r.ops.filter(o=>o.wall===i&&['porte','fenetre','porte-fenetre'].includes(o.type)).forEach(o=>{a-=(+o.width||0)*(+o.height||0)/1e4});return Math.max(0,a)}
 const paintArea=r=>r.walls.reduce((s,_,i)=>s+wallNet(r,i),0);
 const fmtM2=a=>`${a.toLocaleString(LOC,{maximumFractionDigits:1})} m²`;
 const litres=a=>{const l=a*2/10;return $h`≈ ${l.toLocaleString(LOC,{maximumFractionDigits:1})} L (prévoir ${(Math.ceil(l*2)/2).toLocaleString(LOC)} L)`};// 10 m²/L par couche, deux couches
@@ -2527,7 +2532,7 @@ function renderPaint(){const el=$('#paintCard');if(!el)return;const show=S.view=
   <p class="note">Surfaces nettes, portes et fenêtres déduites ; rendement compté à 10 m²/L par couche, vérifie celui indiqué sur le pot.</p>
   <div class="bar"><button data-ptroom>Essayer sur ma photo</button></div>`}
 function setWallPaint(r,i,h){r.paint=cleanPaint(r.paint,r.walls.length);while(r.paint.walls.length<r.walls.length)r.paint.walls.push('');if(i==null){r.paint.all=h;r.paint.walls=r.paint.walls.map(()=>'')}else r.paint.walls[i]=h;applyPaint(r)}
-function applyPaint(r){r.paint=cleanPaint(r.paint,r.walls.length);if(V&&V.B&&V.B.wallMats)V.B.wallMats.forEach((m,k)=>m.color.set(wallColor(r,k)));if(V)V.draw();save();renderPaint()}
+function applyPaint(r){r.paint=cleanPaint(r.paint,r.walls.length);if(V&&V.B&&V.B.wallMats)V.B.wallMats.forEach((m,k)=>m.color.set(paperOn(r,k)?'#ffffff':wallColor(r,k)));if(V)V.draw();save();renderPaint()}
 function paintTap(e,c,cam,B){if(!BRUSH||!B.wallMats)return;const T=THREE,rc=c.getBoundingClientRect(),v=new T.Vector2((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1),ray=new T.Raycaster();ray.setFromCamera(v,cam);
   const meshes=[];B.walls.forEach(w=>{w.grp.children.forEach(m=>{if(m.isMesh&&m.userData.wall!=null&&m.material!==w.ghost)meshes.push(m)})});const hit=ray.intersectObjects(meshes,false)[0];if(!hit)return;
   const r=room(),i=hit.object.userData.wall,old=JSON.parse(JSON.stringify(r.paint||{}));setWallPaint(r,i,BRUSH);toast($h`Mur ${L(i)} en ${cname(BRUSH)}`,()=>{r.paint=old;applyPaint(r)})}
@@ -2642,7 +2647,7 @@ const isBed=it=>/(^|[^a-zà-ÿ])lits?([^a-zà-ÿ]|$)/i.test($fr(it.name))&&!/cof
 function spPlace(w,u,deep,along,dep){const na=Math.atan2(w.ny,w.nx)*180/Math.PI;return{x:Math.round(w.A[0]+w.ux*u+w.nx*(dep/2+1)),y:Math.round(w.A[1]+w.uy*u+w.ny*(dep/2+1)),rot:((Math.round(na-90)%360)+360)%360}}
 function spBusy(r,wi,m){/* intervalles [a,b] du mur wi occupés par portes / fenêtres / porte-fenêtres (marge m) */return r.ops.filter(o=>o.wall===wi&&o.type!=='prise'&&o.type!=='radiateur').map(o=>[(+o.offset||0)-m,(+o.offset||0)+(+o.width||0)+m,o])}
 function spFree(len,busy,min){let segs=[[0,len]];busy.forEach(([a,b])=>{segs=segs.flatMap(([s,e])=>b<=s||a>=e?[[s,e]]:[[s,a],[b,e]].filter(([x,y])=>y-x>0))});return segs.filter(([s,e])=>e-s>=min)}
-function spaceAnalysis(r){const items=r.items.filter(o=>!o.test),key=JSON.stringify([r.walls,r.ops,r.height,items.map(i=>[i.id,i.name,i.x,i.y,i.w,i.d,i.h,i.rot,i.ouv,i.clr]),S.profile.passage]);if(SPM.k===key)return SPM.v;
+function spaceAnalysis(r){const items=r.items.filter(o=>!o.test),key=JSON.stringify([r.walls,r.ops,r.height,r.pentes,items.map(i=>[i.id,i.name,i.x,i.y,i.w,i.d,i.h,i.rot,i.ouv,i.clr,i.forme,i.lw,i.ld,i.lc]),S.profile.passage]);if(SPM.k===key)return SPM.v;
   const Pl=poly(r),W=wallInfo(r),Z=zones(r),ar=Math.abs(area(Pl)),H=+r.height||250,res={sols:[],lost:0,cells:[],st:5,ar};SPM={k:key,v:res};
   if(!Pl.length||ar<1e4||gap(r)>5){res.err=$t('Termine d\'abord le contour de la pièce (il doit se refermer).');return res}
   const C=circRun(r,items);if(!C||!C.src){res.err=$t('Ajoute la porte de la pièce (carte Ouvertures) : les coins perdus se calculent depuis l\'entrée.');return res}
@@ -2889,17 +2894,17 @@ function peRoom(r){if(!obj(r.peinture))r.peinture={};const p=r.peinture;p.couche
   p.off=arr(p.off).filter(i=>Number.isInteger(i)&&i>=0&&i<r.walls.length);p.parCouleur=p.parCouleur!==false;return p}
 const fmt1=n=>n.toLocaleString(LOC,{maximumFractionDigits:1});
 const fmtE=n=>`${n.toLocaleString(LOC,{maximumFractionDigits:n<100&&n%1?2:0,minimumFractionDigits:n<100&&n%1?2:0})} €`;
-const wallGross=(r,i)=>(+r.walls[i].len||0)*(+r.height||250)/1e4;
+const wallGross=(r,i)=>slopesOf(r).length?slopeWallM2(r,i):(+r.walls[i].len||0)*(+r.height||250)/1e4;
 // Combinaison de pots la moins chère (à prix égal : le moins de litres en trop) qui couvre `need` litres.
 function pePots(need,gL,gP,pL,pP){if(need<=0)return{nb:0,ns:0,L:0,cost:0};const small=pL>0&&pL<gL;let best=null;
   for(let nb=0;nb<=Math.ceil(need/gL);nb++){const rest=need-nb*gL,ns=rest>1e-9?(small?Math.ceil(rest/pL-1e-9):null):0;if(ns===null)continue;
     const c={nb,ns,L:nb*gL+ns*pL,cost:nb*gP+ns*pP};if(!best||c.cost<best.cost-1e-9||(Math.abs(c.cost-best.cost)<1e-9&&c.L<best.L))best=c}
   return best}
 function peCalc(r){const q=peProd(),p=peRoom(r),k=1+q.perte/100,groups=new Map();let ded=0;
-  r.walls.forEach((_,i)=>{if(p.off.includes(i))return;const a=wallNet(r,i);ded+=wallGross(r,i)-a;const key=p.parCouleur&&painted(r)?wallColor(r,i):'';
+  r.walls.forEach((_,i)=>{if(p.off.includes(i)||paperOn(r,i))return;const a=wallNet(r,i);ded+=wallGross(r,i)-a;const key=p.parCouleur&&painted(r)?wallColor(r,i):'';
     if(!groups.has(key))groups.set(key,{h:key,walls:[],a:0,c:p.couches,rend:q.rend,price:[q.gL,q.gP,q.pL,q.pP]});const g=groups.get(key);g.walls.push(i);g.a+=a});
   const out=[...groups.values()].filter(g=>g.a>0).map(g=>({...g,nom:g.h?$h`Murs ${cname(g.h)}`:$t('Murs')}));
-  if(p.plafond){const a=roomM2(r);if(a>0)out.push({h:'',nom:$t('Plafond'),plaf:true,walls:[],a,c:p.plafC,rend:q.plafRend,price:[q.gL,q.plafP||q.gP,q.pL,q.plafP?q.plafP*q.pL/q.gL:q.pP]})}
+  if(p.plafond){const a=ceilM2(r);if(a>0)out.push({h:'',nom:$t('Plafond'),plaf:true,walls:[],a,c:p.plafC,rend:q.plafRend,price:[q.gL,q.plafP||q.gP,q.pL,q.plafP?q.plafP*q.pL/q.gL:q.pP]})}
   out.forEach(g=>{g.Lnet=g.a*g.c/g.rend;g.need=g.Lnet*k;g.pots=pePots(g.need,...g.price)});
   const tot={a:out.reduce((s,g)=>s+g.a,0),need:out.reduce((s,g)=>s+g.need,0),L:out.reduce((s,g)=>s+g.pots.L,0),cost:out.reduce((s,g)=>s+g.pots.cost,0)};
   return{q,p,g:out,ded,tot}}
@@ -2951,7 +2956,7 @@ function solState(r){if(!obj(r.sol))r.sol={};const s=r.sol;
   ['pack','price','marge','plPrice','subPrice'].forEach(k=>{if(s[k]!==''&&!(Number.isFinite(+s[k])&&+s[k]>=0))s[k]=''});
   s.fixed=arr(s.fixed).filter(id=>typeof id==='string'&&r.items.some(it=>it.id===id));s.pl=s.pl!==false;return s}
 function solCalc(r){const s=solState(r),M=SOL_MAT[s.mat],p=poly(r);
-  const room=Math.abs(area(p))/1e4,fixedIt=r.items.filter(it=>s.fixed.includes(it.id)),fixed=fixedIt.reduce((a,it)=>a+(+it.w||0)*(+it.d||0)/1e4,0);
+  const room=Math.abs(area(p))/1e4,fixedIt=r.items.filter(it=>s.fixed.includes(it.id)),fixed=fixedIt.reduce((a,it)=>a+Math.abs(area(corners(it)))/1e4,0);
   const net=Math.max(0,room-fixed),walls=r.walls.length;
   // marge de base selon matériau et pose ; petites pièces et murs en plus = plus de coupes
   const base=M.m[s.pose],small=net>0&&net<8?3:0,cplx=walls>4?2:0,auto=base+small+cplx,marge=s.marge===''?auto:+s.marge;
@@ -3227,7 +3232,7 @@ const lpWinD=(x,y,wins)=>wins.length?Math.min(...wins.map(q=>dSeg(x,y,q.A[0],q.A
 function lpWall(r,W,x,y){let best=null;W.forEach((w,wi)=>{const t=Math.max(0,Math.min(w.len,(x-w.A[0])*w.ux+(y-w.A[1])*w.uy)),d=Math.hypot(w.A[0]+w.ux*t-x,w.A[1]+w.uy*t-y);if(!best||d<best.d)best={wi,w,t,d}});if(!best)return null;
   let{t}=best;const w=best.w;r.ops.filter(o=>o.wall===best.wi&&(o.type==='porte'||o.type==='porte-fenetre')).forEach(o=>{const a=(+o.offset||0)-10,b=(+o.offset||0)+(+o.width||0)+10;if(t>a&&t<b)t=(t-a<b-t&&a>10)||b>w.len-10?a:b});
   t=Math.round(Math.max(10,Math.min(w.len-10,t)));return{wi:best.wi,t,x:w.A[0]+w.ux*t+w.nx*5,y:w.A[1]+w.uy*t+w.ny*5,w}}
-function lpPlan(r){const o=lpOpts(r),items=r.items.filter(i=>!i.test&&!i.prop),key=JSON.stringify([r.walls,r.ops,r.height,r.type,items.map(i=>[i.id,i.name,i.x,i.y,i.w,i.d,i.h,i.rot]),o.lvl,o.main,S.profile.light]);if(LPM.k===key)return LPM.v;
+function lpPlan(r){const o=lpOpts(r),items=r.items.filter(i=>!i.test&&!i.prop),key=JSON.stringify([r.walls,r.ops,r.height,r.pentes,r.type,items.map(i=>[i.id,i.name,i.x,i.y,i.w,i.d,i.h,i.rot]),o.lvl,o.main,S.profile.light]);if(LPM.k===key)return LPM.v;
   const res={L:[],soc:[],fil:[],tips:[],warn:[]};LPM={k:key,v:res};
   const Pl=poly(r),W=wallInfo(r),A=roomM2(r);if(!Pl.length||A<1||gap(r)>5){res.err=$t('Termine d\'abord le contour de la pièce (il doit se refermer).');return res}
   const ty=LUX[r.type]?r.type:'Autre',rec=LUX[ty],wins=lpWins(r,W),Z=zones(r),H=+r.height||250,lt=String(S.profile.light||''),bed=/chambre/i.test(ty),kitchen=ty==='Cuisine',bath=ty==='Salle de bain',living=/salon|séjour/i.test(ty),dining=ty==='Salle à manger',office=ty==='Bureau';
@@ -4020,7 +4025,7 @@ function rgAfter(r){const o=rgO(r),b=rgBase(r);if(!b)return null;const a=rgScen(
 function rgFind(a,B){return B.find(x=>RG_K(x)===RG_K(a))||B.find(x=>a.inv&&x.inv===a.inv)||B.find(x=>x.name===a.name&&+x.w===+a.w&&+x.d===+a.d)||null}
 const rgRot=(a,b)=>((((+b.rot||0)-(+a.rot||0))%360)+360)%360;
 const rgMoved=(a,b)=>Math.hypot((+a.x||0)-(+b.x||0),(+a.y||0)-(+b.y||0))>2||rgRot(a,b)!==0;
-const rgFixed=(r,it)=>rgO(r).fix.includes(RG_K(it));
+const rgFixed=(r,it)=>it.forme==='esc'||rgO(r).fix.includes(RG_K(it));
 /* Décision pour un meuble de « Avant » : choisie par l'utilisateur, sinon déduite de « Après ». */
 function rgDec(r,a,T){const d=rgO(r).dec[RG_K(a)],b=T?rgFind(a,rgIt(T)):null,auto=!T?'garder':!b?'vendre':rgMoved(a,b)?'deplacer':'garder';
   return{st:d&&d.st?d.st:auto,man:!!(d&&d.st),auto,price:d&&+d.price>0?+d.price:0,b}}
@@ -4188,7 +4193,7 @@ function rgBudgetHTML(r){const o=rgO(r),B=+S.profile.budget||0,cap=o.cap||100;
   <h4 style="margin:14px 0 4px">4. Petits gestes et petits achats (≤ ${fmt(cap)} €)</h4><ul class="small" style="margin:0;padding-left:18px">${RG_CHEAP.filter(x=>x[1]<=cap).map(([t,p])=>$h`<li>${esc(t)} : ${p?`≈ ${p} €`:'gratuit'}</li>`).join('')}</ul>${cheap?$h`<p class="small" style="margin:8px 0 2px">Dans tes courses, du moins cher au plus cher :</p><ul style="margin:0;padding-left:18px">${cheap}</ul>`:''}
   ${B?$h`<p class="small" style="margin:8px 0 0">Budget : ${fmt(B)} €${M.nR?$h` − ${fmt(M.repl)} € de remplacements`:''}${M.sell?$h` + ${fmt(M.sell)} € de ventes`:''} → ${fmt(B-M.repl+M.sell)} € disponibles.</p>`:''}
   <p class="note">Les propositions gardent les meubles fixes, évitent les zones à dégager et préfèrent bouger peu de meubles. Prix indicatifs.</p>`}
-const rgKey=r=>JSON.stringify([r.walls,r.ops,r.scen,r.items.map(i=>[i.id,i.x,i.y,i.rot,i.w,i.d]),rgO(r).zones,rgO(r).fix,rgO(r).dec,r.type,S.profile.passage]);
+const rgKey=r=>JSON.stringify([r.walls,r.ops,r.pentes,r.height,r.scen,r.items.map(i=>[i.id,i.x,i.y,i.rot,i.w,i.d,i.h,i.forme,i.lw,i.ld,i.lc]),rgO(r).zones,rgO(r).fix,rgO(r).dec,r.type,S.profile.passage]);
 let RGOPEN={inv:true,cons:false,bud:false};
 function renderReag(){const el=$('#reagCard');if(!el||!S)return;const r=room(),o=rgO(r),B=rgBase(r),T=rgAfter(r);
   const head=$h`<h3>Réagencer l'existant</h3><p class="lead">Pour une pièce déjà meublée : ce que tu gardes, déplaces, vends ou remplaces, les contraintes à respecter, des idées sans achat, l'ordre pour déplacer les gros meubles et l'essai avant / après.</p>`;
@@ -4272,7 +4277,7 @@ const MULTI={
   'table-murale':['Table murale rabattable',[80,10,75],[80,65,75],'rabattue','table ouverte',true,false,false,'table',0],
   'table-extensible':['Console extensible',[90,45,76],[90,180,76],'console','table pour 6',false,false,false,'table',0]};
 Object.assign(ENUMS,{ouvre:['','battante','double','coulissante','galandage','oscillo','fixe','libre'],gond:['a','b'],sens:['int','ext'],cote:['g','d'],genre:Object.keys(PG),zk:Object.keys(ZK),multi:['',...Object.keys(MULTI)]});
-['x1','y1','x2','y2','ep','ht','pw','po','w2','d2','h2'].forEach(k=>NUMK.add(k));BOOLK.add('ouvert');
+['x1','y1','x2','y2','ep','ht','pw','po','w2','d2','h2'].forEach(k=>NUMK.add(k));['lw','ld','nm','hb','dep'].forEach(k=>NUMK.add(k));IDK.add('glb');Object.assign(ENUMS,{forme:['','ovale','L','esc'],lc:['d','g']});BOOLK.add('ouvert');
 if(!RTYPES.includes('Studio'))RTYPES.splice(RTYPES.indexOf('Autre'),0,'Studio');
 if(!LUX.Studio)LUX.Studio=[150,300];
 
@@ -4742,12 +4747,15 @@ const psec=()=>PSEC[S.psec]?S.psec:'mesurer';
 const TOOLS=[
   ['Dimensions de la pièce','longueur largeur hauteur plafond type nom','piece','roomCard'],
   ['Murs','mètre ruban scanner caméra angle équerre diagonale photo mesurer','piece','wallCard'],
+  ['Sous-pentes et escalier','comble mansarde pente rampant marche hauteur','piece','penteCard'],
   ['Portes, fenêtres et prises','prise porte fenêtre radiateur ouverture allège','piece','openCard'],
   ['Meubles de la pièce','lit canapé armoire table ajouter placer détecter','piece','itemCard'],
   ['Scénarios d\'aménagement','variante comparer copie','piece','scenCard'],
   ['Ce meuble va-t-il rentrer ?','tester achat dimensions passe porte','piece','fitCard'],
   ['Réagencer l\'existant','déplacer déménager petit budget avant après','piece','reagCard'],
   ['Studio, cloisons et zones','cloison verrière rideau jour nuit convertible 2 en 1','piece','studioCard'],
+  ['Plan existant en fond','importer image calquer tracer notaire agence architecte','piece','fondCard'],
+  ['Papier peint','rouleau lé raccord motif mur','piece','paperCard'],
   ['Tableaux et étagères','cadre accrocher mur galerie','piece','artCard'],
   ['Contrôles du plan','passage circulation blocage gêne vérifier','piece','checkCard'],
   ['Analyse de l\'espace','rangement place perdue optimiser','piece','spaceCard'],
@@ -4882,15 +4890,23 @@ function mergeZone(img,out,f,M){const W=img.naturalWidth,H=img.naturalHeight,cv=
 /* Écran plein cadre : une image, des tracés ou des points, un panneau en bas. ZN.kind choisit l'outil. */
 let ZN=null;const ZNK={};
 async function znOpen(id,kindK,extra){const p=PH.get(id);if(!p)return toast($t('Image introuvable.'));let img;try{img=await blobImg(p.blob)}catch(e){return toast($t('Photo illisible.'))}
-  ZN={id,p,img,kind:kindK,strokes:[],pts:[],cur:null,ask:false,busy:false,...extra};$('#modal').style.display='none';$('#zn').hidden=false;document.body.style.overflow='hidden';znPanel();znDraw()}
+  ZN={id,p,img,kind:kindK,strokes:[],pts:[],cur:null,ask:false,busy:false,z:{s:1,x:0,y:0},ptr:new Map(),pin:null,...extra};$('#modal').style.display='none';$('#zn').hidden=false;document.body.style.overflow='hidden';znPanel();znDraw()}
 function znClose(){if(!ZN)return;if(ZN.busy&&GEMRUN)GEMRUN.abort();ZN=null;$('#zn').hidden=true;document.body.style.overflow=''}
-function znView(){const w=$('#znWrap'),W=w.clientWidth,H=w.clientHeight,im=ZN.img,s=Math.min(W/im.naturalWidth,H/im.naturalHeight);return{W,H,s,ox:(W-im.naturalWidth*s)/2,oy:(H-im.naturalHeight*s)/2}}
+function znView(){const w=$('#znWrap'),W=w.clientWidth,H=w.clientHeight,im=ZN.img,z=ZN.z,s=Math.min(W/im.naturalWidth,H/im.naturalHeight)*z.s;return{W,H,s,ox:(W-im.naturalWidth*s)/2+z.x,oy:(H-im.naturalHeight*s)/2+z.y}}
 function znDraw(){if(!ZN)return;const V0=znView(),c=$('#znCv'),dpr=devicePixelRatio||1;c.width=Math.round(V0.W*dpr);c.height=Math.round(V0.H*dpr);const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.drawImage(ZN.img,V0.ox,V0.oy,ZN.img.naturalWidth*V0.s,ZN.img.naturalHeight*V0.s);ZNK[ZN.kind].draw(x,([a,b])=>[V0.ox+a*V0.s,V0.oy+b*V0.s],V0)}
 function znPanel(){if(!ZN)return;const K=ZNK[ZN.kind];$('#znTitle').textContent=K.title();$('#znTxt').textContent=K.text();$('#znPanel').innerHTML=K.panel()}
 const znPt=e=>{const V0=znView(),b=$('#znWrap').getBoundingClientRect(),im=ZN.img;return[Math.max(0,Math.min(im.naturalWidth,(e.clientX-b.left-V0.ox)/V0.s)),Math.max(0,Math.min(im.naturalHeight,(e.clientY-b.top-V0.oy)/V0.s))]};
-$('#znWrap').addEventListener('pointerdown',e=>{if(!ZN||ZN.busy||ZN.pid!=null)return;ZN.pid=e.pointerId;try{$('#znWrap').setPointerCapture(e.pointerId)}catch(_){}ZNK[ZN.kind].down(znPt(e),e);znDraw()});
-$('#znWrap').addEventListener('pointermove',e=>{if(!ZN||e.pointerId!==ZN.pid)return;const K=ZNK[ZN.kind];if(K.move){K.move(znPt(e),e);znDraw()}});
-['pointerup','pointercancel'].forEach(t=>$('#znWrap').addEventListener(t,e=>{if(!ZN||e.pointerId!==ZN.pid)return;ZN.pid=null;const K=ZNK[ZN.kind];if(K.up)K.up(t==='pointerup');znPanel();znDraw()}));
+// Un doigt : l'outil. Deux doigts : zoom et déplacement (le geste en cours de l'outil est abandonné).
+$('#znWrap').addEventListener('pointerdown',e=>{if(!ZN||ZN.busy)return;const b=$('#znWrap').getBoundingClientRect(),q=[e.clientX-b.left,e.clientY-b.top];ZN.ptr.set(e.pointerId,q);try{$('#znWrap').setPointerCapture(e.pointerId)}catch(_){}const K=ZNK[ZN.kind];
+  if(ZN.ptr.size===2){if(ZN.pid!=null){ZN.pid=null;if(K.up)K.up(false)}const[a,c]=[...ZN.ptr.values()],V0=znView(),m=[(a[0]+c[0])/2,(a[1]+c[1])/2];ZN.pin={d:Math.hypot(a[0]-c[0],a[1]-c[1])||1,s:ZN.z.s,p:[(m[0]-V0.ox)/V0.s,(m[1]-V0.oy)/V0.s]};znDraw();return}
+  if(ZN.ptr.size>2||ZN.pin)return;ZN.pid=e.pointerId;K.down(znPt(e),e);znDraw()});
+$('#znWrap').addEventListener('pointermove',e=>{if(!ZN||!ZN.ptr.has(e.pointerId))return;const b=$('#znWrap').getBoundingClientRect();ZN.ptr.set(e.pointerId,[e.clientX-b.left,e.clientY-b.top]);
+  if(ZN.pin&&ZN.ptr.size>=2){const[a,c]=[...ZN.ptr.values()],z=ZN.z;z.s=Math.max(1,Math.min(10,ZN.pin.s*Math.hypot(a[0]-c[0],a[1]-c[1])/ZN.pin.d));znPin([(a[0]+c[0])/2,(a[1]+c[1])/2],ZN.pin.p);znDraw();return}
+  if(e.pointerId!==ZN.pid)return;const K=ZNK[ZN.kind];if(K.move){K.move(znPt(e),e);znDraw()}});
+['pointerup','pointercancel'].forEach(t=>$('#znWrap').addEventListener(t,e=>{if(!ZN)return;ZN.ptr.delete(e.pointerId);if(ZN.pin){if(!ZN.ptr.size)ZN.pin=null;return}if(e.pointerId!==ZN.pid)return;ZN.pid=null;const K=ZNK[ZN.kind];if(K.up)K.up(t==='pointerup');znPanel();znDraw()}));
+// Place le point p de l'image sous le point m de l'écran, sans laisser l'image sortir du cadre.
+function znPin(m,p){const z=ZN.z;z.x=z.y=0;const V0=znView(),iw=ZN.img.naturalWidth*V0.s,ih=ZN.img.naturalHeight*V0.s,lim=(v,a)=>Math.max(-a,Math.min(a,v));z.x=lim(m[0]-p[0]*V0.s-V0.ox,Math.max(0,(iw-V0.W)/2)+40);z.y=lim(m[1]-p[1]*V0.s-V0.oy,Math.max(0,(ih-V0.H)/2)+40);if(z.s===1)z.x=z.y=0}
+$('#znWrap').addEventListener('wheel',e=>{if(!ZN||ZN.busy)return;e.preventDefault();const b=$('#znWrap').getBoundingClientRect(),m=[e.clientX-b.left,e.clientY-b.top],V0=znView(),p=[(m[0]-V0.ox)/V0.s,(m[1]-V0.oy)/V0.s];ZN.z.s=Math.max(1,Math.min(10,ZN.z.s*Math.exp(-e.deltaY*.0015)));znPin(m,p);znDraw()},{passive:false});
 new ResizeObserver(()=>{if(ZN)znDraw()}).observe($('#znWrap'));
 addEventListener('keydown',e=>{if(ZN&&e.key==='Escape')znClose()});
 $('#zn').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ZN)return;if('znclose' in b.dataset)return znClose();const K=ZNK[ZN.kind];if(K.click)K.click(b.dataset,b)});
@@ -4978,12 +4994,306 @@ function fidDraw(){const F=FID,sc=Math.round(fidScore(F.lines,F.m,F.skip)*100),b
 
 /* Menu « Plus… » d'une photo ou d'un rendu */
 const PHMORE=[['zone','Retoucher une zone','Entoure un objet, décris le changement. Payant, avec confirmation.',()=>true],['empty','Vider la pièce','L\'IA retire meubles et objets. Payant, avec confirmation.',()=>true],
+  ['meuble','Trouver le vrai meuble','Touche un meuble : taille maximale à cet endroit et recherche en magasin.',p=>kind(p)==='render'],
   ['fid','Contrôler la fidélité','Compare les lignes du rendu à celles de la photo. Gratuit, sur le téléphone.',p=>kind(p)==='render']];
 function phMore(id){const p=PH.get(id);if(!p)return;modal($h`<h3>Outils pour cette image</h3><img src="${p.url}" alt="" style="max-height:200px;object-fit:contain"><div class="qzopts">${PHMORE.filter(m=>m[3](p)).map(m=>$h`<button class="qzo" data-pht="${m[0]}" data-id="${esc(id)}"><span><b>${$t(m[1])}</b><small>${$t(m[2])}</small></span></button>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
-const PHTOOL={zone:id=>znOpen(id,'zone'),empty:emptyAsk,fid:fidOpen};
+const PHTOOL={zone:id=>znOpen(id,'zone'),empty:emptyAsk,fid:fidOpen,meuble:id=>znOpen(id,'meuble')};
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-phmore],[data-pht],[data-emptygo],[data-fidbg]');if(!b||!S)return;const d=b.dataset;
   if(d.phmore)phMore(d.phmore);else if(d.pht)PHTOOL[d.pht](d.id);else if(d.emptygo)emptySend(d.emptygo);else if(d.fidbg&&FID){FID.bg=d.fidbg;fidDraw()}});
 Object.assign(window.__deco,{psec:setPsec,findTools:q=>findTools(q).map(i=>TOOLS[i][3]),znOpen,zn:()=>ZN,frameFor,softMask,fidRun,fidOpen,fid:()=>FID,putImage,openCard});
+/* ---------- Du rendu aux vrais meubles ----------
+   On touche un meuble sur un rendu, on dit ce que c'est et où il irait sur le plan. L'app calcule la plus grande taille qui
+   passe à cet endroit, puis ouvre la recherche d'un magasin. Seuls des mots-clés et une largeur partent, dans l'adresse ouverte. */
+// [nom, mots cherchés, profondeur courante, profondeur maximale, largeur minimale, largeur maximale, hauteur courante]
+const RM_TY={canape:['Canapé','canapé',90,110,120,320,85],lit:['Lit','lit',200,220,90,200,45],armoire:['Armoire','armoire',60,65,60,300,200],commode:['Commode','commode',45,55,60,200,80],chevet:['Table de chevet','table de chevet',40,50,25,70,50],biblio:['Bibliothèque','bibliothèque',30,40,40,300,200],
+  buffet:['Buffet','buffet',45,50,80,260,80],tv:['Meuble TV','meuble tv',40,50,80,260,50],bureau:['Bureau','bureau',60,80,80,200,75],table:['Table à manger','table à manger',90,110,80,260,75],basse:['Table basse','table basse',60,90,50,150,40],fauteuil:['Fauteuil','fauteuil',80,95,60,110,85]};
+const RM_GUESS=n=>{n=$fr(n);return/canap|sofa/i.test(n)?'canape':/chevet/i.test(n)?'chevet':/\blit\b/i.test(n)?'lit':/armoire|penderie/i.test(n)?'armoire':/commode/i.test(n)?'commode':/biblio|[ée]tag/i.test(n)?'biblio':/buffet/i.test(n)?'buffet':/t[ée]l[ée]|\btv\b/i.test(n)?'tv':/bureau/i.test(n)?'bureau':/basse/i.test(n)?'basse':/table/i.test(n)?'table':/fauteuil/i.test(n)?'fauteuil':''};
+const SHOPS={ikea:['IKEA',q=>`https://www.ikea.com/fr/fr/search/?q=${q}`],google:['Google Shopping',q=>`https://www.google.com/search?tbm=shop&q=${q}`],amazon:['Amazon',q=>`https://www.amazon.fr/s?k=${q}`],leboncoin:['Leboncoin (occasion)',q=>`https://www.leboncoin.fr/recherche?text=${q}`]};
+/* Plus grande largeur, puis plus grande profondeur, sans blocage ni gêne nouvelle. where : « w2 » (mur C) ou « i:identifiant » (à la place d'un meuble). */
+function maxFit(r,where,ty){const T=RM_TY[ty],own=where.startsWith('i:')?r.items.find(i=>i.id===where.slice(2)):null,items=r.items.filter(i=>!i.test&&i!==own),W=wallInfo(r),Z=zones(r),Pl=poly(r),h=T[6];
+  const nw=own?nearWall(r,own):{i:+where.slice(1),d:0},wall=nw&&nw.d<=15?W[nw.i]:null;if(!own&&!wall)return null;
+  const base=evaluate(r,items),n0={e:base.filter(x=>x.lv==='e').length,w:base.filter(x=>x.lv==='w').length};
+  const mk=(w,d,x,y,rot)=>({id:'probe',name:$t(T[0]),w,d,h,x:Math.round(x),y:Math.round(y),rot});
+  const spots=(w,d)=>{if(!wall)return[mk(w,d,own.x,own.y,own.rot)];const rot=((Math.round(Math.atan2(wall.ny,wall.nx)*180/Math.PI-90)%360)+360)%360,out=[],at=t=>mk(w,d,wall.A[0]+wall.ux*t+wall.nx*(d/2+1),wall.A[1]+wall.uy*t+wall.ny*(d/2+1),rot);let lo=w/2+.5,hi=wall.len-w/2-.5,mid=wall.len/2;if(hi<lo)return[];
+    if(own){mid=(own.x-wall.A[0])*wall.ux+(own.y-wall.A[1])*wall.uy;lo=Math.max(lo,mid-w/2);hi=Math.min(hi,mid+w/2);if(hi<lo)return[]}
+    for(let t=lo;t<hi;t+=5)out.push(at(t));out.push(at(hi));return out.sort((a,b)=>Math.hypot(a.x-wall.A[0]-wall.ux*mid,a.y-wall.A[1]-wall.uy*mid)-Math.hypot(b.x-wall.A[0]-wall.ux*mid,b.y-wall.A[1]-wall.uy*mid))};
+  // Libre d'abord ; la circulation, plus longue à calculer, n'est vérifiée que sur les places déjà libres.
+  const ok=(w,d)=>{let tries=0;for(const p of spots(w,d)){if(issuesFor(r,p,[...items,p],Z,W,Pl).length)continue;if(++tries>4)return null;const ev=evaluate(r,[...items,p]);if(ev.filter(x=>x.lv==='e').length<=n0.e&&ev.filter(x=>x.lv==='w').length<=n0.w)return p}return null};
+  let best=null;for(let w=T[5];w>=T[4]&&!best;w-=10)best=ok(w,T[2]);if(!best)for(let d=T[2]-10;d>=T[2]*.6&&!best;d-=10)for(let w=T[5];w>=T[4]&&!best;w-=20)best=ok(w,d);if(!best)return null;
+  const w5=ok(best.w+5,best.d);if(w5&&best.w<T[5])best=w5;for(let d=best.d+5;d<=T[3];d+=5){const p=ok(best.w,d);if(!p)break;best=p}
+  const c=corners(best);let hm=Math.floor(Math.min(...c.map(q=>heightAt(r,...q)))),win=null;Z.forEach(z=>{if(z.o.type==='fenetre'&&overlap(c,z.poly)&&(+z.o.sill||0)<hm){hm=+z.o.sill||0;win=z.o}});
+  return{p:best,w:best.w,d:best.d,h:hm,win,wall:wall?nw.i:null}}
+ZNK.meuble={title:()=>$t('Trouver le vrai meuble'),text:()=>$t(ZN.pts.length?'Dis ce que c\'est et où il irait sur ton plan.':'Touche le meuble qui te plaît sur l\'image.'),
+  draw(x,to){if(!ZN.pts.length)return;const[a,b]=to(ZN.pts[0]);[['#fff',7],['#3f6b57',4]].forEach(([c,w])=>{x.beginPath();x.arc(a,b,20,0,7);x.lineWidth=w;x.strokeStyle=c;x.stroke()})},
+  down(p){ZN.pts=[p]},
+  panel(){if(!ZN.pts.length)return'';const r=room(),Z=ZN,its=r.items.filter(i=>!i.test);
+    if(!Z.ty){Z.ty='canape'}if(!Z.at){const m=its.find(i=>RM_GUESS(i.name)===Z.ty);Z.at=m?'i:'+m.id:'w0'}
+    const key=JSON.stringify([Z.ty,Z.at,r.id]);if(Z.key!==key){Z.key=key;Z.fit=maxFit(r,Z.at,Z.ty);Z.w=Z.fit?Z.fit.w:''}const F=Z.fit;
+    return $h`<div class="row"><label class="f">C'est<select data-rm="ty">${Object.entries(RM_TY).map(([k,t])=>$h`<option value="${k}"${k===Z.ty?' selected':''}>${$t(t[0])}</option>`).join('')}</select></label><label class="f">Il irait<select data-rm="at">${its.map(i=>$h`<option value="i:${esc(i.id)}"${Z.at==='i:'+i.id?' selected':''}>à la place de : ${esc(i.name)}</option>`).join('')}${r.walls.map((w,i)=>$h`<option value="w${i}"${Z.at==='w'+i?' selected':''}>contre le mur ${L(i)}</option>`).join('')}</select></label></div>
+    ${F?$h`<div class="msg k">Au plus ${fmt(F.w)} cm de large et ${fmt(F.d)} cm de profondeur${F.win?$h`, et ${fmt(F.h)} cm de haut pour rester sous la fenêtre`:''}, sans bloquer de porte ni de passage.</div>
+    <div class="row" style="align-items:end;margin-top:10px"><label class="f" style="margin:0">Largeur cherchée (cm)<input type="number" inputmode="decimal" data-rm="w" value="${esc(Z.w)}"></label><label class="f" style="margin:0">Magasin<select data-rm="shop">${Object.entries(SHOPS).map(([k,v])=>$h`<option value="${k}"${k===(Z.shop||'ikea')?' selected':''}>${esc(v[0])}</option>`).join('')}</select></label></div>
+    <div class="bar"><button class="pri" data-rmgo>Chercher</button><button data-rmtest>Tester sur le plan</button></div>`:$h`<div class="msg w">Ce type de meuble ne passe pas à cet endroit sans bloquer une porte, un passage ou un autre meuble. Essaie un autre mur.</div>`}
+    <p class="note">L'app ne reconnaît pas le modèle de l'image : une IA l'a inventé. Elle cherche un meuble réel du même type, à la bonne taille.</p>`},
+  change(t){const k=t.dataset&&t.dataset.rm;if(!k)return;ZN[k]=t.value;if(k==='ty'){ZN.at=''}if(k!=='w'&&k!=='shop')znPanel()},input(t){if(t.dataset&&t.dataset.rm==='w')ZN.w=t.value},
+  click(d){const Z=ZN,F=Z.fit;if(!F)return;if('rmgo' in d){const w=Math.round(+Z.w)||F.w,q=`${RM_TY[Z.ty][1]} ${w} cm`,sh=SHOPS[Z.shop]||SHOPS.ikea,over=w>F.w;RMQ={url:sh[1](encodeURIComponent(q)),ty:Z.ty,F};znClose();
+      modal($h`<h3>Ouvrir ${esc(sh[0])} ?</h3><p>Ce site s'ouvre dans un nouvel onglet et reçoit cette recherche :</p><p><b>${esc(q)}</b></p>${over?$h`<div class="msg w">Plus large que la place disponible (${fmt(F.w)} cm).</div>`:''}<p class="small">Ni photo, ni plan, ni nom ne sont transmis. Le site voit ta visite, comme pour toute page ouverte dans le navigateur.</p><div class="bar"><button class="pri" data-rmopen data-close>Ouvrir le site</button><button data-close>Annuler</button></div><p class="note">Ensuite, reviens ici : Projet, « Ajouter un produit réel ». L'app vérifiera que le meuble trouvé passe bien.</p>`)}
+    else if('rmtest' in d){const F0=Z.fit,n=$t(RM_TY[Z.ty][0]),at=Z.at;znClose();placeTest({name:n,w:Math.min(+Z.w||F0.w,F0.w),d:F0.d,h:RM_TY[Z.ty][6]});const it=room().items.find(i=>i.id===S.sel);if(it){Object.assign(it,{x:F0.p.x,y:F0.p.y,rot:F0.p.rot});if(at.startsWith('i:'))toast($t('Posé en test par-dessus l\'ancien meuble : retire l\'ancien pour juger la place.'));save();drawPlan();renderItems()}}}};
+let RMQ=null;
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rmopen]');if(!b||!RMQ)return;window.open(RMQ.url,'_blank','noopener,noreferrer');openCard('courses','shopCard')});
+
+/* ---------- Visite à hauteur d'yeux ----------
+   La caméra entre dans la pièce, à 160 cm du sol (110 cm depuis le lit). Glisser tourne la tête, toucher le sol fait avancer. */
+const VIS={on:false,room:null,x:0,z:0,yaw:0,pitch:0,h:1.6,raf:0};
+const visOn=()=>VIS.on&&VIS.room===S.cur;
+// Un point au sol est accessible s'il est dans la pièce, à 25 cm des murs et hors des meubles (un tapis ne gêne pas).
+function visFree(r,x,y){return inPoly(x,y,poly(r))&&wallInfo(r).every(w=>dSeg(x,y,...w.A,...w.B)>=25)&&r.items.every(i=>+i.h<=15||ptPolyDist(x,y,corners(i))>=8)}
+function visPath(r,a,b){const walls=wallInfo(r).map(w=>[w.A,w.B]),parts=partsOf(r,r.items).flatMap(partRects);return!walls.some(([p,q])=>stSegX(a,b,p,q))&&!parts.some(P=>segHitsPoly(a,b,P))}
+function visStart(from){const r=room(),bed=r.items.find(stIsBed),b=bbox(r),c=[(b.X0+b.X1)/2,(b.Y0+b.Y1)/2];let p=c,dir=[0,1],h=1.6,ok=true;
+  if(from==='bed'&&bed){const a=(+bed.rot||0)*Math.PI/180,s=backFlip(bed)?-1:1;dir=[-Math.sin(a)*s,Math.cos(a)*s];p=[bed.x-dir[0]*bed.d*.25,bed.y-dir[1]*bed.d*.25];h=1.1}
+  else{const E=entrance(r);if(E){const n=Math.hypot(E.ix-E.x,E.iy-E.y)||1;dir=[(E.ix-E.x)/n,(E.iy-E.y)/n];p=[E.x+dir[0]*40,E.y+dir[1]*40]}else{ok=visFree(r,...c);for(let k=30;!ok&&k<400;k+=30)for(let a=0;a<8&&!ok;a++){const q=[c[0]+k*Math.cos(a*Math.PI/4),c[1]+k*Math.sin(a*Math.PI/4)];if(visFree(r,...q)){p=q;ok=true}}dir=[c[0]-p[0],c[1]-p[1]];if(!dir[0]&&!dir[1])dir=[0,-1]}
+    if(from!=='bed'&&entrance(r)){const v=[c[0]-p[0],c[1]-p[1]],l=Math.hypot(...v)||1;dir=[dir[0]+v[0]/l,dir[1]+v[1]/l]}}
+  cancelAnimationFrame(VIS.raf);Object.assign(VIS,{on:true,room:r.id,x:p[0]/100,z:p[1]/100,yaw:Math.atan2(dir[0],dir[1]),pitch:-.08,h:Math.min(h,Math.max(.8,(+r.height||250)/100-.2))});if(V)V.draw();renderR3D()}
+function visEnd(){cancelAnimationFrame(VIS.raf);VIS.on=false;if(V)V.draw();renderR3D()}
+function visLook(dx,dy,h){const k=1.2/Math.max(200,h);VIS.yaw+=dx*k;VIS.pitch=Math.max(-1.2,Math.min(1.2,VIS.pitch+dy*k))}
+function visGo(x,y){const r=room(),a=[VIS.x*100,VIS.z*100],b=[x,y];if(!visFree(r,x,y)||!visPath(r,a,b)){// on avance jusqu'au dernier point libre
+    const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/5);let last=null;for(let i=1;i<=n;i++){const q=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n];if(!visPath(r,a,q))break;if(visFree(r,...q))last=q;else if(last)break}
+    if(!last)return toast($t('On ne peut pas avancer par là : un mur ou un meuble gêne.')),false;[x,y]=last}
+  const s=[VIS.x,VIS.z,VIS.h],t=[x/100,y/100,Math.min(1.6,(+r.height||250)/100-.2)],t0=performance.now(),D=matchMedia('(prefers-reduced-motion:reduce)').matches?1:450;cancelAnimationFrame(VIS.raf);
+  const f=now=>{if(!VIS.on)return;const k=Math.min(1,Math.max(0,(now-t0)/D)),e=k*k*(3-2*k);VIS.x=s[0]+(t[0]-s[0])*e;VIS.z=s[1]+(t[1]-s[1])*e;VIS.h=s[2]+(t[2]-s[2])*e;if(V)V.draw();if(k<1)VIS.raf=requestAnimationFrame(f)};VIS.raf=requestAnimationFrame(f);return true}
+function visTap(e,c,cam){if(!visOn())return false;const rc=c.getBoundingClientRect(),v=new THREE.Vector3((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1,.5).unproject(cam).sub(cam.position);if(v.y<-.02){const k=-cam.position.y/v.y;visGo((cam.position.x+v.x*k)*100,(cam.position.z+v.z*k)*100)}return true}
+{const _pl=place;place=function(cam,B,walls){const on=visOn(),fov=on?72:55;if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
+  if(on&&!B.ceil){const T=THREE,sh=new T.Shape(poly(room()).map(([x,y])=>new T.Vector2(x/100,-y/100)));B.ceil=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:'#efece6',side:T.DoubleSide}));B.ceil.rotation.x=-Math.PI/2;B.ceil.position.y=B.H-.002;B.sc.add(B.ceil)}
+  if(B.ceil)B.ceil.visible=on;if(!on)return _pl(cam,B,walls);
+  cam.position.set(VIS.x,VIS.h,VIS.z);cam.lookAt(VIS.x+Math.sin(VIS.yaw)*Math.cos(VIS.pitch),VIS.h+Math.sin(VIS.pitch),VIS.z+Math.cos(VIS.yaw)*Math.cos(VIS.pitch));
+  walls.forEach(w=>w.grp.children.forEach(o=>{if(o.isMesh){if(o.userData.m)o.material=o.userData.m}else o.visible=true}))}}
+{const _rr=renderR3D;renderR3D=function(){_rr.apply(this,arguments);const el=$('#r3dBar');if(!el||el.hidden)return;const bed=room().items.some(stIsBed);
+  el.insertAdjacentHTML('afterbegin',visOn()?$h`<h3 style="margin:0 0 6px">Visite à hauteur d'yeux</h3><p class="small" style="margin:0 0 8px">Glisse pour tourner la tête, touche le sol pour avancer.</p><div class="chips" style="margin-bottom:12px"><button class="chip" data-vis="left" aria-label="Tourner à gauche">↶</button><button class="chip" data-vis="fwd">Avancer</button><button class="chip" data-vis="right" aria-label="Tourner à droite">↷</button><button class="chip" data-vis="door">Depuis la porte</button>${bed?$h`<button class="chip" data-vis="bed">Depuis le lit</button>`:''}<button class="chip" data-vis="end">Sortir</button></div>`:$h`<div class="bar" style="margin:0 0 12px"><button class="pri" data-vis="door">Entrer dans la pièce</button></div>`)}}
+$('#r3dBar').addEventListener('click',e=>{const b=e.target.closest('[data-vis]');if(!b)return;e.stopPropagation();const k=b.dataset.vis;if(k==='end')return visEnd();if(k==='door'||k==='bed')return visStart(k);if(k==='fwd'){visGo((VIS.x+Math.sin(VIS.yaw)*.6)*100,(VIS.z+Math.cos(VIS.yaw)*.6)*100);return}VIS.yaw+=(k==='left'?1:-1)*Math.PI/8;if(V)V.draw()});
+
+/* ---------- Plan existant en fond ----------
+   Une image de plan (notaire, agence, croquis) est mise à l'échelle avec une longueur connue, puis on touche les coins de la
+   pièce pour en tirer les murs. L'image reste sur le téléphone ; elle est comprise dans la sauvegarde complète. */
+const plans=()=>[...PH.values()].filter(p=>kind(p)==='plan').sort((a,b)=>b.date-a.date);
+const PHID=/^[\w-]{1,64}$/;
+function cleanFond(f){if(!obj(f)||typeof f.ph!=='string'||!PHID.test(f.ph))return null;const n=(v,d,lo,hi)=>{v=+v;return Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):d};
+  return{ph:f.ph,x:n(f.x,0,-1e5,1e5),y:n(f.y,0,-1e5,1e5),rot:n(f.rot,0,-360,360),k:n(f.k,1,1e-4,1e3),iw:n(f.iw,1,1,2e4),ih:n(f.ih,1,1,2e4),op:n(f.op,.6,.1,1),show:f.show!==false}}
+/* Contour touché (en px) → murs. Les angles proches de 90° sont redressés, les coins arrondis au cm. */
+function traceWalls(px,k,square=true){let P=px.map(([x,y])=>[x*k,y*k]);if(area(P)<0)P=[P[0],...P.slice(1).reverse()];const n=P.length,o=P[0],phi=Math.atan2(P[1][1]-o[1],P[1][0]-o[0]),c=Math.cos(-phi),s=Math.sin(-phi);
+  let Q=P.map(([x,y])=>[(x-o[0])*c-(y-o[1])*s,(x-o[0])*s+(y-o[1])*c]);
+  if(square){const dir=Q.map((q,i)=>{const b=Q[(i+1)%n],a=Math.atan2(b[1]-q[1],b[0]-q[0])*180/Math.PI,m=Math.round(a/90)*90;return Math.abs(a-m)<=7?((m%180)+180)%180:null});
+    for(let t=0;t<60;t++)dir.forEach((d,i)=>{if(d==null)return;const a=Q[i],b=Q[(i+1)%n],ax=d===0?1:0,m=(a[ax]+b[ax])/2;a[ax]=b[ax]=m});const z=[...Q[0]];Q=Q.map(q=>[q[0]-z[0],q[1]-z[1]])}
+  Q=Q.map(q=>q.map(Math.round));const ang=Q.map((q,i)=>{const b=Q[(i+1)%n];return Math.atan2(b[1]-q[1],b[0]-q[0])*180/Math.PI}),nm=a=>((a+540)%360)-180;
+  return{walls:Q.map((q,i)=>({len:Math.round(Math.hypot(Q[(i+1)%n][0]-q[0],Q[(i+1)%n][1]-q[1])*10)/10,turn:Math.round(nm(ang[(i+1)%n]-ang[i])*100)/100,label:''})),rot:-phi*180/Math.PI,o:px[0],k}}
+const segPx=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ZNK.fond={title:()=>$t(ZN.step==='cal'?'1. Mettre le plan à l\'échelle':'2. Tracer la pièce'),
+  text:()=>$t(ZN.step==='cal'?(ZN.pts.length<2?'Touche les deux bouts d\'une longueur que tu connais, la plus grande possible. Deux doigts pour zoomer.':'Glisse un point pour l\'ajuster, puis donne la longueur réelle.'):'Touche les coins intérieurs de la pièce, dans l\'ordre. Glisse un point pour l\'ajuster.'),
+  draw(x,to){const P=ZN.pts.map(to),tr=ZN.step==='trace';if(P.length>1){x.beginPath();P.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));if(tr&&P.length>2){x.closePath();x.fillStyle='rgba(47,91,234,.16)';x.fill()}x.lineWidth=3;x.strokeStyle='#2f5bea';x.stroke()}
+    P.forEach((p,i)=>pmDot(x,p,i===0&&tr?'#e0337a':'#2f5bea',ZN.hit===i));if(tr&&ZN.k)ZN.pts.forEach((p,i)=>{const j=(i+1)%P.length;if(P.length<2||(j===0&&P.length<3))return;pmLabel(x,(P[i][0]+P[j][0])/2,(P[i][1]+P[j][1])/2,cm(segPx(p,ZN.pts[j])*ZN.k),'#2f5bea')})},
+  down(p,e){const s=znView().s;let b=-1,bd=26/s;ZN.pts.forEach((q,i)=>{const d=segPx(p,q);if(d<bd){bd=d;b=i}});ZN.hit=b;ZN.mv=false;ZN.st=p;ZN.p0=b>=0?[...ZN.pts[b]]:null;if(b<0&&(ZN.step==='trace'?ZN.pts.length<40:ZN.pts.length<2)){ZN.pts.push(p);ZN.hit=ZN.pts.length-1;ZN.p0=[...p];ZN.add=true}else ZN.add=false},
+  move(p){if(ZN.hit<0)return;const d=[p[0]-ZN.st[0],p[1]-ZN.st[1]];if(!ZN.mv&&Math.hypot(...d)*znView().s<6)return;ZN.mv=true;ZN.pts[ZN.hit]=[ZN.p0[0]+d[0]*.6,ZN.p0[1]+d[1]*.6]},
+  up(ok){if(!ok&&ZN.add)ZN.pts.pop();ZN.hit=-1},
+  panel(){const n=ZN.pts.length;if(ZN.step==='cal')return $h`<label class="f">Longueur réelle entre les deux points (cm)<input type="number" inputmode="decimal" id="fondCm" value="${esc(ZN.cm||'')}" placeholder="ex. 420"></label><div class="bar"><button class="pri" data-fd="cal"${n===2?'':' disabled'}>Continuer</button><button data-fd="undo"${n?'':' disabled'}>Effacer</button></div><p class="note">Une cote imprimée sur le plan convient. Une photo prise de biais fausse les mesures : pose le téléphone bien à plat au-dessus.</p>`;
+    return $h`<label class="small" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="fondSq"${ZN.sq!==false?' checked':''} style="width:22px;height:22px;min-height:0;accent-color:var(--acc)">Redresser les angles proches de 90°</label><div class="bar"><button class="pri" data-fd="ok"${n>2?'':' disabled'}>Créer les murs (${n} coins)</button><button data-fd="undo"${n?'':' disabled'}>Effacer le dernier point</button><button data-fd="recal">Refaire l'échelle</button></div>`},
+  input(t){if(t.id==='fondCm')ZN.cm=t.value},change(t){if(t.id==='fondSq')ZN.sq=t.checked},
+  click(d){const Z=ZN,k=d.fd;if(!k)return;if(k==='undo'){Z.pts.pop();znPanel();znDraw()}
+    else if(k==='recal'){Z.step='cal';Z.pts=Z.p.cal?[Z.p.cal.a,Z.p.cal.b].map(q=>[...q]):[];znPanel();znDraw()}
+    else if(k==='cal'){const v=+Z.cm,l=segPx(...Z.pts);if(!(v>=10&&v<=10000)||l<5)return toast($t('Donne une longueur entre 10 et 10 000 cm, et écarte bien les deux points.'));Z.k=v/l;Z.p.cal={a:Z.pts[0],b:Z.pts[1],cm:v};phPut(Z.p);Z.step='trace';Z.pts=[];Z.z={s:1,x:0,y:0};znPanel();znDraw()}
+    else if(k==='ok')fondApply()}};
+function fondApply(){const Z=ZN,r=room(),R=traceWalls(Z.pts,Z.k,Z.sq!==false),a=Math.abs(area(poly({walls:R.walls})))/1e4;if(a<.5||a>1000||R.walls.some(w=>w.len<5))return toast($t('Ce contour ne ressemble pas à une pièce : vérifie les points et l\'échelle.'));
+  const old=JSON.stringify({w:r.walls,o:r.ops,f:r.fond||null,p:r.paint,d:r.diag}),t=R.rot*Math.PI/180,X=R.o[0]*R.k,Y=R.o[1]*R.k;r.walls=R.walls;r.diag='';r.ops.forEach(o=>{if(o.wall>=r.walls.length)o.wall=r.walls.length-1});r.paint=cleanPaint(r.paint,r.walls.length);
+  r.fond=cleanFond({ph:Z.id,k:R.k,rot:R.rot,x:-(X*Math.cos(t)-Y*Math.sin(t)),y:-(X*Math.sin(t)+Y*Math.cos(t)),iw:Z.img.naturalWidth,ih:Z.img.naturalHeight,op:.6});
+  znClose();S.view='2d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='2d'));show2D();save();all();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});
+  toast($h`${r.walls.length} murs créés, ${a.toLocaleString(LOC,{maximumFractionDigits:1})} m². Vérifie une ou deux cotes au mètre ruban.`,()=>{const o=JSON.parse(old);r.walls=o.w;r.ops=o.o;r.fond=o.f;r.paint=o.p;r.diag=o.d;save();all()})}
+function fondOpen(id){const p=PH.get(id);if(!p)return;const c=p.cal;znOpen(id,'fond',c?{step:'trace',k:c.cm/segPx(c.a,c.b),cm:c.cm}:{step:'cal'})}
+{const _ps=planSVG;planSVG=function(r,opt={}){const s=_ps(r,opt),f=r.fond,p=f&&f.show&&PH.get(f.ph);if(!s||!p||opt.px||opt.items)return s;const i=s.indexOf('<polygon');if(i<0)return s;
+  return s.slice(0,i)+`<image data-fond href="${p.url}" width="${f.iw}" height="${f.ih}" opacity="${f.op}" transform="translate(${f.x} ${f.y}) rotate(${f.rot}) scale(${f.k})" pointer-events="none"/>`+s.slice(i).replace('fill="#f1e7d6"',`fill="#f1e7d6" fill-opacity=".3"`)}}
+function renderFond(){const el=$('#fondCard');if(!el)return;const r=room(),f=r.fond,p=f&&PH.get(f.ph),others=plans().filter(x=>!p||x.id!==p.id);
+  el.innerHTML=$h`<h3>Plan existant en fond</h3><p class="lead">Tu as un plan de notaire, d'agence ou un croquis ? Importe son image, donne une longueur connue, puis touche les coins de la pièce : les murs se créent dessus.</p>
+  ${p?$h`<div class="row" style="align-items:center"><label class="small" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="fondShow"${f.show?' checked':''} style="width:22px;height:22px;min-height:0;accent-color:var(--acc)">Afficher sous le plan 2D</label><label class="f" style="margin:0">Opacité<input type="range" id="fondOp" min="10" max="100" step="5" value="${Math.round(f.op*100)}"></label></div><div class="bar"><button data-fondopen="${esc(p.id)}">Retracer la pièce</button><button class="danger" data-fonddel="${esc(p.id)}">Supprimer l'image</button></div>`:''}
+  ${others.length?$h`<p class="small" style="margin:10px 0 6px">Plans déjà importés, utilisables pour une autre pièce :</p><div class="grid">${others.slice(0,6).map(x=>$h`<div class="ph"><img src="${x.url}" alt="Plan importé"><div class="bar"><button data-fondopen="${esc(x.id)}">Tracer ici</button><button class="danger" data-fonddel="${esc(x.id)}" aria-label="Supprimer">×</button></div></div>`).join('')}</div>`:''}
+  <div class="bar"><label class="btn${p?'':` pri`}">Importer une image de plan<input type="file" accept="image/*" data-fondnew></label></div>
+  <p class="note">Pour un PDF, fais une capture d'écran de la page. Un plan porte souvent un nom ou une adresse : recadre l'image avant de l'importer. Elle reste sur ce téléphone, mais elle est incluse si tu partages la sauvegarde complète.</p>`}
+
+/* ---------- Papier peint ----------
+   Un échantillon photographié est répété à l'échelle réelle sur les murs choisis dans la 3D, et l'app compte les rouleaux.
+   Rangé dans r.papier : {ph, walls:[…], vw largeur réelle de la photo, lw largeur du rouleau, rl longueur, rap raccord, saut, prix}. */
+function cleanPapier(p,n){if(!obj(p)||typeof p.ph!=='string'||!PHID.test(p.ph))return null;const q=(v,d,lo,hi)=>{const x=+v;return Number.isFinite(x)&&v!==''&&v!=null?Math.max(lo,Math.min(hi,x)):d};
+  return{ph:p.ph,walls:[...new Set(arr(p.walls).map(Number).filter(i=>Number.isInteger(i)&&i>=0&&i<n))],vw:q(p.vw,53,2,1000),lw:q(p.lw,53,10,400),rl:q(p.rl,1005,100,10000),rap:q(p.rap,0,0,400),saut:p.saut===true,prix:q(p.prix,'',0,9999)}}
+const paperOn=(r,i)=>!!(r&&r.papier&&PH.has(r.papier.ph)&&r.papier.walls.includes(i));
+const wallTop=(r,i)=>slopesOf(r).length?Math.max(...slopeProfile(r,i)):+r.height||250;
+function paperCalc(r){const p=r.papier;if(!p)return null;const by=p.walls.filter(i=>r.walls[i]).map(i=>{const H=wallTop(r,i),h=H+10;let cut=p.rap>0?Math.ceil(h/p.rap-1e-9)*p.rap:h;if(p.rap>0&&p.saut)cut+=p.rap/2;return{i,H,cut,n:Math.ceil((+r.walls[i].len||0)/p.lw-1e-9)}});
+  const strips=by.reduce((s,x)=>s+x.n,0),cut=Math.max(0,...by.map(x=>x.cut)),per=cut?Math.floor(p.rl/cut+1e-9):0,rolls=per?Math.ceil(strips/per):0;return{by,strips,cut,per,rolls,cost:rolls*(+p.prix||0)}}
+const PAPIMG=new Map();// photo → image décodée (ou promesse en cours)
+function paperImg(id){const e=PAPIMG.get(id);if(e)return e;const p=PH.get(id);if(!p)return null;const o={img:null,p:null};o.p=blobImg(p.blob).then(i=>{o.img=i}).catch(()=>{});PAPIMG.set(id,o);return o}
+async function paperReady(r){if(r.papier&&r.papier.walls.length){const o=paperImg(r.papier.ph);if(o)await o.p}}
+function paperTex(p){const o=paperImg(p.ph);if(!o||!o.img)return null;if(o.t&&o.vw===p.vw)return o.t;const im=o.img,k=Math.min(1,1024/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  const t=new THREE.CanvasTexture(c),w=p.vw/100;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/w,1/(w*im.naturalHeight/im.naturalWidth));t.anisotropy=8;o.t=t;o.vw=p.vw;return t}
+{const _bs=buildScene;buildScene=function(r){const B=_bs(r),p=r.papier;if(p&&p.walls.length&&PH.has(p.ph)){const t=paperTex(p);if(t)p.walls.forEach(i=>{const m=B.wallMats[i];if(m){m.map=t;m.color.set('#ffffff');m.needsUpdate=true}});else{const o=paperImg(p.ph);if(o)o.p.then(()=>{if(o.img&&S.view==='3d'&&S.tab==='piece'&&room()===r)show3D()})}}return B}}
+{const _bp=buildPrompt;buildPrompt=function(){const t=_bp(),r=room(),w=r.papier?r.papier.walls.filter(i=>paperOn(r,i)):[];return w.length?t+'\n'+$h`Papier peint à motif prévu sur : ${w.map(i=>$h`mur ${L(i)}`).join(', ')}.`:t}}
+function renderPapier(){const el=$('#paperCard');if(!el)return;const r=room(),p=r.papier,ph=p&&PH.get(p.ph),C=ph?paperCalc(r):null;
+  const f=(k,l,v)=>$h`<label class="f">${l}<input type="number" inputmode="decimal" data-pp="${k}" value="${esc(v)}"></label>`;
+  el.innerHTML=$h`<h3>Papier peint</h3><p class="lead">Photographie un échantillon bien à plat : le motif se répète à sa vraie taille sur tes murs en 3D, et l'app compte les rouleaux.</p>
+  ${ph?$h`<div class="item"><div class="top"><img class="thumb" src="${ph.url}" alt="Échantillon de papier peint"><span style="flex:1" class="small">Échantillon</span><button class="ghost danger" data-ppdel>Retirer</button></div>
+    <p class="small" style="margin:0 0 6px">Murs à tapisser</p><div class="chips">${r.walls.map((w,i)=>$h`<button class="chip${p.walls.includes(i)?' on':''}" data-ppwall="${i}" aria-pressed="${p.walls.includes(i)}" aria-label="Papier peint sur le mur ${L(i)}">${L(i)} · ${cm(+w.len||0)}</button>`).join('')}</div>
+    <div class="row3" style="margin-top:10px">${f('vw',$t('Largeur réelle de la photo (cm)'),p.vw)}${f('lw',$t('Largeur du rouleau (cm)'),p.lw)}${f('rl',$t('Longueur du rouleau (cm)'),p.rl)}${f('rap',$t('Raccord du motif (cm)'),p.rap)}${f('prix',$t('Prix du rouleau (€)'),p.prix)}</div>
+    <label class="small" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" data-pp="saut"${p.saut?' checked':''} style="width:22px;height:22px;min-height:0;accent-color:var(--acc)">Raccord sauté (motif décalé d'un lé à l'autre)</label></div>
+    ${!p.walls.length?$h`<p class="small">Choisis au moins un mur.</p>`:!C.per?$h`<div class="msg w">Un lé de ${cm(C.cut)} est plus long que le rouleau : vérifie la longueur et le raccord.</div>`:$h`<div class="res" style="margin-top:0"><div class="big">${C.rolls} rouleau${C.rolls>1?'x':''}</div><p class="small" style="margin:6px 0 0">${C.strips} lés de ${cm(C.cut)}, ${C.per} par rouleau${C.cost?$h` · ${fmtE(C.cost)}`:''}.</p></div>
+    <div class="bar"><button data-pp3d>Voir en 3D</button><button data-ppshop>Ajouter aux courses</button></div><p class="note">10 cm de marge par lé. Portes et fenêtres ne sont pas déduites : elles couvrent les chutes. Prends des rouleaux du même numéro de bain, et un de plus si le motif est grand. Ces murs ne comptent plus dans la peinture.</p>`}`:''}
+  <div class="bar"><label class="btn${ph?'':` pri`}">${ph?$t('Changer l\'échantillon'):$t('Photo de l\'échantillon')}<input type="file" accept="image/*" data-ppnew></label></div>`}
+const papRefresh=()=>{save();renderPapier();renderPeint();if(S.view==='3d'&&S.tab==='piece')show3D()};
+async function dropPhoto(id){const p=PH.get(id);if(!p)return;PH.delete(id);PAPIMG.delete(id);await phDel(id);if(p.url)URL.revokeObjectURL(p.url)}
+{const cs=cleanState;cleanState=function(raw){const o=cs(raw);if(o)o.rooms.forEach(r=>{r.fond=cleanFond(r.fond);r.papier=cleanPapier(r.papier,r.walls.length)});return o};
+ const _al=all;all=function(){_al.apply(this,arguments);renderFond();renderPapier()};const _rw=renderWalls;renderWalls=function(){_rw.apply(this,arguments);const p=room().papier;if(p)p.walls=p.walls.filter(i=>i<room().walls.length);renderPapier()}}
+document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset||!S)return;const r=room();
+  if('fondnew' in t.dataset||'ppnew' in t.dataset){const f=t.files[0],fond='fondnew' in t.dataset;t.value='';if(!f)return;let blob;try{blob=await shrink(f,fond?3000:1600)}catch(x){return toast($t('Une image n\'a pas pu être lue.'))}
+    const p=await putImage(blob,{room:r.id,kind:fond?'plan':'paper'});if(fond){renderFond();fondOpen(p.id)}else{const old=r.papier;if(old&&!S.rooms.some(x=>x!==r&&x.papier&&x.papier.ph===old.ph))dropPhoto(old.ph);r.papier=cleanPapier({...(old||{walls:[0]}),ph:p.id},r.walls.length);papRefresh()}return}
+  if(t.id==='fondShow'&&r.fond){r.fond.show=t.checked;save();drawPlan();return}
+  if(t.dataset.pp&&r.papier){r.papier=cleanPapier({...r.papier,[t.dataset.pp]:t.type==='checkbox'?t.checked:t.value},r.walls.length);papRefresh()}});
+document.addEventListener('input',e=>{if(e.target.id==='fondOp'&&S&&room().fond){room().fond.op=+e.target.value/100;const im=$('#planBox [data-fond]');if(im)im.setAttribute('opacity',room().fond.op);save()}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-fondopen],[data-fonddel],[data-ppwall],[data-ppdel],[data-pp3d],[data-ppshop]');if(!b||!S)return;const d=b.dataset,r=room(),p=r.papier;
+  if(d.fondopen)return fondOpen(d.fondopen);
+  if(d.fonddel){const id=d.fonddel,used=S.rooms.filter(x=>x.fond&&x.fond.ph===id);const ph=PH.get(id),olds=used.map(x=>[x,x.fond]);PH.delete(id);used.forEach(x=>x.fond=null);save();renderFond();drawPlan();let back=false;toast($t('Plan supprimé, les murs restent.'),()=>{back=true;PH.set(id,ph);olds.forEach(([x,f])=>x.fond=f);save();renderFond();drawPlan()});setTimeout(()=>{if(!back)phDel(id)},5200);return}
+  if(!p)return;if(d.ppwall!=null){const i=+d.ppwall;p.walls=p.walls.includes(i)?p.walls.filter(x=>x!==i):[...p.walls,i].sort((a,c)=>a-c);papRefresh()}
+  else if('ppdel' in d){r.papier=null;papRefresh();toast($t('Papier peint retiré'),()=>{r.papier=p;papRefresh()})}
+  else if('pp3d' in d){S.view='3d';$$('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view==='3d'));show3D();save();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'})}
+  else{const C=paperCalc(r),x={id:uid(),name:$h`Papier peint · rouleau ${fmt(p.lw)} × ${fmt(p.rl)} cm`,w:'',d:'',h:'',price:p.prix,qty:C.rolls,url:'',bought:false};r.shop.push(x);save();renderShop();toast($h`${C.rolls} rouleau${C.rolls>1?'x':''} ajouté${C.rolls>1?'s':''} aux courses`,()=>{r.shop=r.shop.filter(y=>y!==x);save();renderShop()})}});
+Object.assign(window.__deco,{maxFit,vis:VIS,visStart,visEnd,visGo,visFree,traceWalls,fondOpen,paperCalc,renderPapier,snap3D,show3D,plans,cleanState:x=>cleanState(x)});
+/* ---------- Formes de meubles ----------
+   it.forme : '' (rectangle), 'ovale' (rond si largeur = profondeur), 'L' (angle) ou 'esc' (escalier). Les contrôles, le plan et
+   la 3D suivent la vraie forme. Pour un L, le dos est le grand côté : ld est la profondeur de l'assise, lw la largeur du retour,
+   lc le côté du retour vu depuis l'avant du meuble (d ou g sur le plan, dos en haut). */
+const FORMES={'':'Rectangle',ovale:'Rond ou ovale',L:'En L (angle)'};
+function shapeOf(it){return MULTI[it.multi]?'':it.forme==='ovale'||it.forme==='L'||it.forme==='esc'?it.forme:''}
+const inR=(v,lo,hi,d)=>{v=+v;return Math.max(lo,Math.min(hi,v>0?v:d))};
+const shapeLd=it=>inR(it.ld,5,+it.d||5,it.d*.6),shapeLw=it=>inR(it.lw,5,+it.w||5,it.w*.4);
+function shapeL(it){const a=it.w/2,b=it.d/2,m=shapeLd(it)-b,k=shapeLw(it);return it.lc==='g'?[[-a,-b],[a,-b],[a,m],[k-a,m],[k-a,b],[-a,b]]:[[-a,-b],[a,-b],[a,b],[a-k,b],[a-k,m],[-a,m]]}
+function shapeLParts(it){const a=it.w/2,b=it.d/2,m=shapeLd(it)-b,k=shapeLw(it),u=it.lc==='g'?[-a,k-a]:[a-k,a];return[[[-a,-b],[a,-b],[a,m],[-a,m]],[[u[0],-b],[u[1],-b],[u[1],b],[u[0],b]]]}
+function shapePath(it){const a=(+it.w||0)/2,b=(+it.d||0)/2,F=shapeOf(it);if(F==='ovale')return`M${-a} 0A${a} ${b} 0 1 1 ${a} 0A${a} ${b} 0 1 1 ${-a} 0Z`;if(F==='L')return'M'+shapeL(it).map(p=>p.join(' ')).join('L')+'Z';
+  const k=Math.min(3,a,b);return`M${k-a} ${-b}H${a-k}Q${a} ${-b} ${a} ${k-b}V${b-k}Q${a} ${b} ${a-k} ${b}H${k-a}Q${-a} ${b} ${-a} ${b-k}V${k-b}Q${-a} ${-b} ${k-a} ${-b}Z`}
+const stairN=it=>Math.max(2,Math.min(40,Math.round(+it.nm||(+it.h||250)/18)));
+// Les marches montent de l'avant du meuble (bas du dessin) vers l'arrière ; la flèche donne le sens de montée.
+function stairSVG(it){const n=stairN(it),a=it.w/2,b=it.d/2;let s='';for(let i=1;i<n;i++){const y=b-it.d*i/n;s+=`M${-a} ${y}H${a}`}return`<path d="${s}" stroke="#1f2a2e" stroke-width="1" fill="none"/><path d="M0 ${b-6}V${12-b}M-8 ${22-b}L0 ${12-b}L8 ${22-b}" stroke="#2f5bea" stroke-width="2.5" fill="none"/>`}
+function shapeGeo(it){const T=THREE,w=it.w/100,d=it.d/100,h=(+it.h||50)/100,F=shapeOf(it);if(F==='ovale'){const g=new T.CylinderGeometry(.5,.5,h,40);g.scale(w,1,d);return g}
+  if(F==='L'){const g=new T.ExtrudeGeometry(new T.Shape(shapeL(it).map(([u,v])=>new T.Vector2(u/100,-v/100))),{depth:h,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,-h/2,0);return g}
+  if(F==='esc'){const n=stairN(it),P=[[-d/2,0]];/* profil vu de côté : x = de l'avant vers l'arrière, y = hauteur */for(let i=0;i<n;i++)P.push([-d/2+d*i/n,h*(i+1)/n],[-d/2+d*(i+1)/n,h*(i+1)/n]);P.push([d/2,0]);const g=new T.ExtrudeGeometry(new T.Shape(P.map(p=>new T.Vector2(...p))),{depth:w,bevelEnabled:false});g.translate(0,-h/2,-w/2);g.rotateY(Math.PI/2);return g}
+  return new T.BoxGeometry(w,h,d)}
+function shapeUV(g){const p=g.attributes.position,n=g.attributes.normal,u=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i));u[2*i]=ay>.5?p.getX(i):ax>.7?p.getZ(i):p.getX(i);u[2*i+1]=ay>.5?p.getZ(i):p.getY(i)}g.setAttribute('uv',new THREE.BufferAttribute(u,2));return g}
+/* Meubles à la vraie forme dans la 3D réaliste ; un modèle importé (GLB) passe avant tout. */
+{const _ri=realItem;realItem=function(it,i){const F=shapeOf(it),G=it.glb&&glbGet(it.glb);if(!F&&!(G&&G.obj))return _ri(it,i);
+  const T=THREE,w=it.w/100,d=it.d/100,h=(+it.h||50)/100,g0=new T.Group(),nm=$fr(it.name),lk=itemLook(it,i),P=S.profile.palette,put=(ge,mat,x=0,y=0,z=0)=>{const m=new T.Mesh(shapeUV(ge),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;g0.add(m);return m};
+  if(G&&G.obj){const o=G.obj.clone();o.scale.set(w/G.size[0],h/G.size[1],d/G.size[2]);g0.add(o)}
+  else if(F==='esc')put(shapeGeo(it),lookMat(lk.wood?lk:{wood:'clair'}),0,h/2);
+  else if(F==='ovale'){const table=/table|gu[ée]ridon|bureau/i.test(nm)&&h>.25,m=lookMat(lk);if(table){put(shapeGeo({...it,h:4}),m,0,h-.02);const r=Math.max(.03,Math.min(w,d)*.06);put(new T.CylinderGeometry(r,r,h-.06,20),m,0,(h-.06)/2);put(new T.CylinderGeometry(Math.min(w,d)*.24,Math.min(w,d)*.28,.03,28),m,0,.015)}else put(shapeGeo(it),m,0,h/2)}
+  else if(/canap|sofa|banquette|m[ée]ridienne/i.test(nm)){const m=new T.MeshStandardMaterial({color:lk.col||P[1]||'#a3b1a0',map:fabricTex(),roughness:1}),sh=Math.min(.44,h*.6),bt=.2,ld=shapeLd(it)/100,lw=shapeLw(it)/100,sg=it.lc==='g'?-1:1;
+    put(shapeGeo({...it,h:sh*100}),m,0,sh/2);put(new T.BoxGeometry(w,h-.02,bt),m,0,h/2,-d/2+bt/2);put(new T.BoxGeometry(.14,h*.75,ld),m,-sg*(w/2-.07),h*.375,-d/2+ld/2);put(new T.BoxGeometry(.14,h*.75,d*.8),m,sg*(w/2-.07),h*.375,-d/2+d*.4);
+    const cu=m.clone();cu.color.offsetHSL(0,0,.03);put(new T.BoxGeometry(w-lw-.18,.1,ld-bt-.04),cu,-sg*(lw/2-.02),sh+.05,-d/2+bt+(ld-bt)/2);put(new T.BoxGeometry(lw-.18,.1,d-bt-.06),cu,sg*(w/2-lw/2-.05),sh+.05,-d/2+bt+(d-bt)/2)}
+  else put(shapeGeo(it),lookMat(lk),0,h/2);
+  if(!F||F==='ovale'){const s=new T.Mesh(new T.PlaneGeometry(w*1.45+.12,d*1.45+.12),new T.MeshBasicMaterial({color:0,map:blobTex(),transparent:true,opacity:.45,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.y=.003;s.renderOrder=1;g0.add(s)}
+  g0.position.set(it.x/100,0,it.y/100);g0.rotation.y=-(it.rot||0)*Math.PI/180;return g0}}
+{const _ri=renderItems;renderItems=function(){_ri.apply(this,arguments);room().items.forEach(it=>{const b=document.querySelector(`#itemCard [data-delitem="${CSS.escape(it.id)}"]`),box=b&&b.closest('.item');if(!box)return;const id=esc(it.id),F=shapeOf(it),n=(k,l,v)=>$h`<label class="f">${l}<input type="number" inputmode="decimal" data-fo="${id}.${k}" value="${esc(v)}"></label>`,G=it.glb&&PH.get(it.glb);
+  box.insertAdjacentHTML('beforeend',F==='esc'?$h`<div class="row3">${n('nm',$t('Marches'),stairN(it))}</div><p class="small" style="margin:0">Le côté libre, à l'avant, est le bas de l'escalier. Tourne-le avec « Rotation ».</p>`:
+   $h`<div class="row3">${MULTI[it.multi]?'':$h`<label class="f">Forme<select data-fo="${id}.forme">${Object.entries(FORMES).map(([k,t])=>$h`<option value="${k}"${F===k?' selected':''}>${$t(t)}</option>`).join('')}</select></label>`}${F==='L'?n('ld',$t('Profondeur de l\'assise'),Math.round(shapeLd(it)))+n('lw',$t('Largeur du retour'),Math.round(shapeLw(it)))+$h`<label class="f">Retour, dos en haut<select data-fo="${id}.lc"><option value="d"${it.lc!=='g'?' selected':''}>à droite</option><option value="g"${it.lc==='g'?' selected':''}>à gauche</option></select></label>`:''}</div>
+   <div class="bar" style="margin:0">${G?$h`<span class="small" style="align-self:center">Modèle 3D importé</span><button class="ghost danger" data-glbdel="${id}">Retirer le modèle</button>`:$h`<label class="btn">Modèle 3D (.glb)<input type="file" accept=".glb,model/gltf-binary" data-glbnew="${id}"></label>`}</div>`)})}}
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.fo||!S)return;const[id,k]=t.dataset.fo.split('.'),it=room().items.find(i=>i.id===id);if(!it)return;
+  if(k==='forme'){it.forme=ENUMS.forme.includes(t.value)?t.value:'';if(it.forme==='L'&&!(+it.ld>0)){it.ld=Math.round(it.d*.6);it.lw=Math.round(it.w*.4);it.lc='d'}}else if(k==='lc')it.lc=t.value==='g'?'g':'d';else if(['ld','lw','nm'].includes(k))it[k]=t.value===''?'':Math.max(1,+t.value||1);refreshAll()});
+
+/* ---------- Modèles 3D importés (GLB) ----------
+   Lecteur volontairement limité : tout doit être dans le fichier. Une adresse (uri), une extension obligatoire inconnue, un index
+   hors limites ou un fichier trop lourd font refuser l'import. Rien n'est téléchargé. Le modèle est ajusté aux cotes du meuble. */
+const GLB_MAX=15e6,GLB_TRI=300000;
+class GlbError extends Error{}
+function parseGLB(buf){const no=m=>{throw new GlbError(m)},V0=new DataView(buf);if(buf.byteLength>GLB_MAX)no($t('Fichier trop lourd : 15 Mo au plus.'));
+  if(buf.byteLength<20||V0.getUint32(0,true)!==0x46546C67||V0.getUint32(4,true)!==2)no($t('Ce fichier n\'est pas un modèle GLB (glTF 2.0).'));
+  let o=12,J=null,bin=null;while(o+8<=buf.byteLength){const n=V0.getUint32(o,true),t=V0.getUint32(o+4,true);o+=8;if(o+n>buf.byteLength)no($t('Fichier GLB incomplet.'));if(t===0x4E4F534A&&!J){try{J=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,o,n)))}catch(e){no($t('Fichier GLB illisible.'))}}else if(t===0x004E4942&&!bin)bin=new Uint8Array(buf,o,n);o+=n}
+  if(!obj(J)||!bin)no($t('Fichier GLB illisible.'));
+  if([...arr(J.buffers),...arr(J.images)].some(x=>obj(x)&&x.uri!=null))no($t('Ce modèle renvoie à des fichiers extérieurs : réexporte-le en un seul fichier .glb.'));
+  const ext=arr(J.extensionsRequired).filter(x=>!/^KHR_materials_/.test(x));if(ext.length)no(ext.some(x=>/draco|meshopt/i.test(x))?$t('Modèle compressé (Draco ou Meshopt) : réexporte-le sans compression.'):$t('Ce modèle utilise une option que l\'app ne sait pas lire.'));
+  const view=i=>{const v=arr(J.bufferViews)[i];if(!obj(v)||(v.buffer||0)!==0)no($t('Fichier GLB illisible.'));const a=v.byteOffset||0,n=v.byteLength;if(!(Number.isInteger(a)&&Number.isInteger(n)&&a>=0&&n>=0&&a+n<=bin.length))no($t('Fichier GLB illisible.'));return{a,n,st:v.byteStride||0}};
+  const CT={5120:[1,'getInt8',127],5121:[1,'getUint8',255],5122:[2,'getInt16',32767],5123:[2,'getUint16',65535],5125:[4,'getUint32',1],5126:[4,'getFloat32',1]},NC={SCALAR:1,VEC2:2,VEC3:3,VEC4:4},dv=new DataView(bin.buffer,bin.byteOffset,bin.length);
+  const acc=(i,nc)=>{const A=arr(J.accessors)[i];if(!obj(A)||A.sparse||A.bufferView==null||!CT[A.componentType]||NC[A.type]!==nc)no($t('Ce modèle utilise une option que l\'app ne sait pas lire.'));const[sz,fn,mx]=CT[A.componentType],v=view(A.bufferView),n=A.count,st=v.st||sz*nc,off=A.byteOffset||0;
+    if(!(Number.isInteger(n)&&n>0&&n<=GLB_TRI*3&&Number.isInteger(off)&&off>=0&&st>=sz*nc&&off+st*(n-1)+sz*nc<=v.n))no($t('Fichier GLB illisible.'));const out=nc===1?new Uint32Array(n):new Float32Array(n*nc);
+    for(let k=0;k<n;k++)for(let c=0;c<nc;c++){let x=dv[fn](v.a+off+k*st+c*sz,true);if(A.normalized&&A.componentType!==5126)x=Math.max(-1,x/mx);if(!Number.isFinite(x))no($t('Fichier GLB illisible.'));out[k*nc+c]=x}return out};
+  const prims=[];let tri=0,nodes=0;const T=THREE,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],num3=(v,d)=>Array.isArray(v)&&v.length===d.length&&v.every(Number.isFinite)?v:d;
+  const walk=(i,M,depth)=>{const N=arr(J.nodes)[i];if(!obj(N)||depth>32||++nodes>3000)no($t('Fichier GLB illisible.'));const m=new T.Matrix4();if(Array.isArray(N.matrix)&&N.matrix.length===16&&N.matrix.every(Number.isFinite))m.fromArray(N.matrix);else m.compose(new T.Vector3(...num3(N.translation,[0,0,0])),new T.Quaternion(...num3(N.rotation,[0,0,0,1])),new T.Vector3(...num3(N.scale,[1,1,1])));m.premultiply(M);
+    if(N.mesh!=null)arr((arr(J.meshes)[N.mesh]||{}).primitives).forEach(p=>{if(!obj(p)||(p.mode??4)!==4||!obj(p.attributes)||p.attributes.POSITION==null)return;const pos=acc(p.attributes.POSITION,3),n=pos.length/3,idx=p.indices!=null?acc(p.indices,1):null;tri+=(idx?idx.length:n)/3;if(tri>GLB_TRI)no($t('Modèle trop détaillé : 300 000 triangles au plus.'));if(idx&&idx.some(x=>x>=n))no($t('Fichier GLB illisible.'));
+      const get=(k,c)=>{if(p.attributes[k]==null)return null;const a=acc(p.attributes[k],c);return a.length/c===n?a:null},v=new T.Vector3();for(let k=0;k<n;k++){v.fromArray(pos,k*3).applyMatrix4(m).toArray(pos,k*3);for(let c=0;c<3;c++){lo[c]=Math.min(lo[c],pos[k*3+c]);hi[c]=Math.max(hi[c],pos[k*3+c])}}
+      const nor=get('NORMAL',3);if(nor){const q=new T.Matrix3().getNormalMatrix(m);for(let k=0;k<n;k++)v.fromArray(nor,k*3).applyMatrix3(q).normalize().toArray(nor,k*3)}prims.push({pos,nor,uv:get('TEXCOORD_0',2),idx,mat:p.material,flip:m.determinant()<0})});
+    arr(N.children).forEach(c=>walk(c,m,depth+1))};
+  const sc=arr(J.scenes)[J.scene||0],roots=obj(sc)?arr(sc.nodes):arr(J.nodes).map((_,i)=>i).filter(i=>!arr(J.nodes).some(n=>arr(n&&n.children).includes(i)));roots.forEach(i=>walk(i,new T.Matrix4(),0));
+  if(!prims.length)no($t('Aucune forme lisible dans ce modèle.'));const size=hi.map((v,c)=>v-lo[c]);if(size.some(v=>!(v>1e-6)))no($t('Aucune forme lisible dans ce modèle.'));
+  const mats=arr(J.materials).slice(0,200).map(m=>{const p=obj(m)&&obj(m.pbrMetallicRoughness)?m.pbrMetallicRoughness:{},tx=p.baseColorTexture&&arr(J.textures)[p.baseColorTexture.index],im=tx&&arr(J.images)[tx.source];let img=null;if(im&&im.bufferView!=null&&PH_TYPES.includes(im.mimeType)){const v=view(im.bufferView);img=new Blob([bin.slice(v.a,v.a+v.n)],{type:im.mimeType})}
+    return{col:num3(p.baseColorFactor,[1,1,1,1]),metal:Number.isFinite(p.metallicFactor)?p.metallicFactor:1,rough:Number.isFinite(p.roughnessFactor)?p.roughnessFactor:1,img,blend:!!m&&m.alphaMode==='BLEND',mask:!!m&&m.alphaMode==='MASK',two:!!m&&m.doubleSided===true}});
+  return{prims,mats,size,lo,tri:Math.round(tri)}}
+async function buildGLB(D){const T=THREE,g=new T.Group(),srgb=v=>Math.pow(Math.max(0,Math.min(1,v)),1/2.2),def=new T.MeshStandardMaterial({color:'#c9c4ba',roughness:.8,side:T.DoubleSide});
+  const mats=await Promise.all(D.mats.map(async m=>{const o={color:new T.Color(...m.col.slice(0,3).map(srgb)),roughness:Math.max(0,Math.min(1,m.rough)),metalness:Math.min(.4,Math.max(0,m.metal)),side:m.two?T.DoubleSide:T.FrontSide};if(m.blend&&m.col[3]<1||m.blend&&m.img){o.transparent=true;o.opacity=Math.max(.05,Math.min(1,m.col[3]))}if(m.mask)o.alphaTest=.5;
+    if(m.img){try{const im=await blobImg(m.img),k=Math.min(1,1024/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);const t=new T.CanvasTexture(c);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;o.map=t}catch(e){}}return new T.MeshStandardMaterial(o)}));
+  D.prims.forEach(p=>{const ge=new T.BufferGeometry();ge.setAttribute('position',new T.BufferAttribute(p.pos,3));if(p.uv)ge.setAttribute('uv',new T.BufferAttribute(p.uv,2));if(p.idx)ge.setIndex(new T.BufferAttribute(p.idx,1));if(p.flip&&p.idx)for(let i=0;i<p.idx.length;i+=3){const a=p.idx[i];p.idx[i]=p.idx[i+1];p.idx[i+1]=a}
+    if(p.nor)ge.setAttribute('normal',new T.BufferAttribute(p.nor,3));else ge.computeVertexNormals();ge.translate(-(D.lo[0]+D.size[0]/2),-D.lo[1],-(D.lo[2]+D.size[2]/2));const m=new T.Mesh(ge,mats[p.mat]||def);m.castShadow=m.receiveShadow=true;g.add(m)});return g}
+const GLBC=new Map();// modèle → {obj,size} une fois prêt, {bad} s'il est illisible
+function glbGet(id){let e=GLBC.get(id);if(e)return e;const p=PH.get(id);if(!p)return null;e={obj:null,size:null};e.p=(async()=>{await loadThree();const D=parseGLB(await p.blob.arrayBuffer());e.obj=await buildGLB(D);e.size=D.size})().catch(x=>{e.bad=true;console.warn(x&&x.message)});GLBC.set(id,e);return e}
+async function glbReady(r){await Promise.all(r.items.filter(i=>i.glb).map(i=>glbGet(i.glb)).filter(Boolean).map(e=>e.p))}
+{const _bs=buildScene;buildScene=function(r){const wait=r.items.filter(i=>i.glb).map(i=>glbGet(i.glb)).filter(e=>e&&!e.obj&&!e.bad);if(wait.length)Promise.all(wait.map(e=>e.p)).then(()=>{if(wait.some(e=>e.obj)&&S.view==='3d'&&S.tab==='piece'&&room()===r)show3D()});return _bs(r)}}
+{const _cp=cleanPhoto;cleanPhoto=function(p,ids){if(!obj(p)||p.kind!=='glb')return _cp(p,ids);if(typeof p.id!=='string'||!PHID.test(p.id)||typeof p.room!=='string'||!ids.room.has(p.room)||typeof p.data!=='string'||p.data.length>GLB_MAX*4/3+4||!/^Z2xURg[A-Za-z0-9+/]*={0,2}$/.test(p.data))return null;// « glTF » en tête ; le contenu est revérifié à l'affichage
+  try{return{id:p.id,kind:'glb',room:p.room,inv:null,date:Number.isFinite(p.date)?p.date:Date.now(),blob:unb64(p.data,'model/gltf-binary')}}catch(e){return null}}}
+async function glbImport(id,f){const r=room(),it=r.items.find(i=>i.id===id);if(!it||!f)return;if(f.size>GLB_MAX)return toast($t('Fichier trop lourd : 15 Mo au plus.'));let D;const buf=await f.arrayBuffer();
+  try{await loadThree();D=parseGLB(buf)}catch(e){return modal($h`<h3>Modèle refusé</h3><div class="msg w">${esc(e instanceof GlbError?e.message:$t('Fichier GLB illisible.'))}</div><p class="small">L'app n'accepte que des modèles complets, sans lien extérieur. Beaucoup de logiciels savent exporter en « .glb ».</p><div class="bar"><button data-close>Fermer</button></div>`)}
+  const p=await putImage(new Blob([buf],{type:'model/gltf-binary'}),{room:r.id,kind:'glb'}),old={glb:it.glb||null,w:it.w,d:it.d,h:it.h,forme:it.forme||''},c=D.size.map(v=>Math.round(v*100)),real=[c[0],c[2],c[1]].every(v=>v>=5&&v<=600);it.glb=p.id;it.forme='';if(real)Object.assign(it,{w:c[0],d:c[2],h:c[1]});refreshAll();
+  toast(real?$h`Modèle ajouté, avec ses dimensions : ${c[0]} × ${c[2]} × ${c[1]} cm.`:$t('Modèle ajouté, ajusté aux dimensions du meuble : vérifie-les.'),()=>{Object.assign(it,old);refreshAll();glbSweep()})}
+// Supprime les modèles que plus aucun meuble n'utilise, dans aucune pièce ni aucun scénario.
+function glbSweep(){const used=new Set(S.rooms.flatMap(r=>[...r.items,...arr(r.scens).flatMap(s=>s.items)]).map(i=>i.glb).filter(Boolean));[...PH.values()].filter(p=>p.kind==='glb'&&!used.has(p.id)).forEach(p=>{GLBC.delete(p.id);dropPhoto(p.id)})}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.glbnew){const f=t.files[0];t.value='';glbImport(t.dataset.glbnew,f)}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-glbdel]');if(!b||!S)return;const it=room().items.find(i=>i.id===b.dataset.glbdel);if(!it)return;const g=it.glb;it.glb=null;refreshAll();let back=false;toast($t('Modèle 3D retiré'),()=>{back=true;it.glb=g;refreshAll()});setTimeout(()=>{if(!back)glbSweep()},5200)});
+
+/* ---------- Sous-pentes et escalier ----------
+   r.pentes : [{id, wall, hb hauteur au pied du mur, dep distance au mur où l'on retrouve la hauteur normale}]. La hauteur en un
+   point est la plus basse de toutes les pentes ; elle sert à la 3D, aux surfaces à peindre, aux passages et aux meubles. */
+const HEAD=150;// sous cette hauteur on ne compte plus un passage ; 180 cm sert à la surface habitable
+function cleanPentes(a,n){return arr(a).filter(p=>obj(p)&&p.id&&Number.isInteger(+p.wall)&&+p.wall>=0&&+p.wall<n).slice(0,8).map(p=>({id:String(p.id).replace(/[^\w-]/g,'').slice(0,64)||uid(),wall:+p.wall,hb:Math.max(0,Math.min(990,+p.hb||0)),dep:Math.max(10,Math.min(2000,+p.dep||150))}))}
+const slopesOf=r=>Array.isArray(r.pentes)?r.pentes.filter(p=>r.walls[p.wall]&&+p.hb<(+r.height||250)):[];
+function heightAt(r,x,y,sl=slopesOf(r),W=wallInfo(r)){let h=+r.height||250;const H=h;for(const p of sl){const w=W[p.wall],t=(x-w.A[0])*w.nx+(y-w.A[1])*w.ny;h=Math.min(h,Math.max(0,p.hb+(H-p.hb)*t/p.dep))}return h}
+function slopeProfile(r,i,n=200){const W=wallInfo(r),w=W[i],sl=slopesOf(r);return Array.from({length:n+1},(_,k)=>heightAt(r,w.A[0]+(w.B[0]-w.A[0])*k/n,w.A[1]+(w.B[1]-w.A[1])*k/n,sl,W))}
+function slopeWallM2(r,i){const p=slopeProfile(r,i);let s=0;for(let k=1;k<p.length;k++)s+=(p[k]+p[k-1])/2;return s/(p.length-1)*(+r.walls[i].len||0)/1e4}
+// Échantillonnage de la pièce : part de la surface au-dessus de 180 cm et allongement du plafond dû aux pentes.
+function slopeStats(r){const P=poly(r),b=bbox(r),sl=slopesOf(r),W=wallInfo(r),H=+r.height||250,st=Math.max(2,Math.sqrt((b.X1-b.X0)*(b.Y1-b.Y0)/20000));let n=0,hi=0,f=0;
+  for(let y=b.Y0+st/2;y<b.Y1;y+=st)for(let x=b.X0+st/2;x<b.X1;x+=st){if(!inPoly(x,y,P))continue;n++;let h=H,k=1;for(const p of sl){const w=W[p.wall],g=(H-p.hb)/p.dep,v=p.hb+g*((x-w.A[0])*w.nx+(y-w.A[1])*w.ny);if(v<h){h=v;k=Math.sqrt(1+g*g)}}if(h>=180)hi++;f+=k}return n?{hi:hi/n,ceil:f/n}:{hi:1,ceil:1}}
+const ceilM2=r=>roomM2(r)*(slopesOf(r).length?slopeStats(r).ceil:1);
+// Partie d'un contour du côté où f ≥ 0 (f affine).
+function halfClip(P,f){const o=[];P.forEach((a,i)=>{const b=P[(i+1)%P.length],u=f(a),v=f(b);if(u>=0)o.push(a);if((u>=0)!==(v>=0)){const t=u/(u-v);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}});return o}
+{const _cg=circGrid;circGrid=function(r,items,skip){const G=_cg(r,items,skip),sl=slopesOf(r);if(!G||!sl.length)return G;const W=wallInfo(r);for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){const k=j*G.nx+i;if(G.free[k]&&heightAt(r,G.x0+i*G.st,G.y0+j*G.st,sl,W)<HEAD)G.free[k]=0}return G};
+ const _if=issuesFor;issuesFor=function(r,it,items,Z,W,Pl){const out=_if(r,it,items,Z,W,Pl),sl=slopesOf(r);if(!sl.length)return out;const h=Math.min(...corners(it).map(q=>heightAt(r,q[0],q[1],sl,W)));
+   if(it.forme!=='esc'&&+it.h>h+.5)out.push({lv:'e',ids:[it.id],t:$h`${it.name||$t('Meuble')} touche la sous-pente : ${fmt(h)} cm de haut à cet endroit, il en fait ${fmt(it.h)}.`});return out};
+ // Sous une pente basse, on atteint un meuble en se penchant : on ne signale que ceux qu'aucun passage n'approche à moins de 1 m.
+ const _cr=circRun;circRun=function(r,items,skip){const C=_cr(r,items,skip),sl=slopesOf(r);if(!C||!sl.length)return C;const W=C.G.W;C.tgt.forEach(t=>{if(t.ok||!C.src)return;const c=corners(t.o);if(c.some(q=>heightAt(r,q[0],q[1],sl,W)<HEAD+40))t.ok=circNear(C.G,C.reach,c,100)});C.win.forEach(w=>{if(!w.ok&&C.src&&sl.some(p=>p.wall===w.o.wall))w.ok=true});return C};
+ const _bs=buildScene;buildScene=function(r){const B=_bs(r),sl=slopesOf(r);if(!sl.length)return B;const T=THREE,W=wallInfo(r),H=(+r.height||250)/100,P=poly(r);B.clip=[];
+   sl.forEach(p=>{const w=W[p.wall],g=(H*100-p.hb)/p.dep,A=w.A,dist=q=>(q[0]-A[0])*w.nx+(q[1]-A[1])*w.ny,n=new T.Vector3(g*w.nx,-1,g*w.ny),pl=new T.Plane(n,p.hb/100-g*(A[0]*w.nx+A[1]*w.ny)/100).normalize();B.clip.push(pl);
+     const Q=halfClip(halfClip(P,q=>dist(q)+.01),q=>p.dep-dist(q));if(Q.length<3)return;const V2=Q.map(q=>new T.Vector2(q[0],q[1])),F=T.ShapeUtils.triangulateShape(V2,[]),ge=new T.BufferGeometry(),pos=[],uv=[];Q.forEach(q=>{const d=dist(q);pos.push(q[0]/100,(p.hb+g*d)/100-.004,q[1]/100);uv.push(((q[0]-A[0])*w.ux+(q[1]-A[1])*w.uy)/100,d/100)});
+     ge.setAttribute('position',new T.Float32BufferAttribute(pos,3));ge.setAttribute('uv',new T.Float32BufferAttribute(uv,2));const ix=F.flat();ge.setIndex(ix);ge.computeVertexNormals();if(ge.attributes.normal.getY(0)>0){for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];ge.setIndex(ix);ge.computeVertexNormals()}
+     const me=new T.Mesh(ge,B.real?new T.MeshStandardMaterial({color:'#f3f0ea',emissive:'#d8d2c6',emissiveIntensity:.62,map:wallTex('peinture'),roughness:.95}):new T.MeshLambertMaterial({color:'#f3f0ea'}));me.userData.slope=true;B.sc.add(me);
+     const ln=new T.LineLoop(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos.map((v,i)=>i%3===1?v-.004:v),3)),new T.LineBasicMaterial({color:'#8d8778'}));B.sc.add(ln)});return B};
+ const _ps=planSVG;planSVG=function(r,opt={}){const s=_ps(r,opt),sl=slopesOf(r);if(!s||!sl.length)return s;const W=wallInfo(r),P=poly(r),b=opt.box||planBox(r,opt.items||r.items),fs=Math.max(9,Math.max(b.vw,b.vh)/30),H=+r.height||250;let g='<g pointer-events="none" data-pente>';
+   sl.forEach(p=>{const w=W[p.wall],D=q=>(q[0]-w.A[0])*w.nx+(q[1]-w.A[1])*w.ny,at=k=>halfClip(halfClip(P,q=>D(q)+.01),q=>k-D(q)),poly2=(Q,a)=>Q.length>2?`<polygon points="${Q.map(q=>q.map(v=>Math.round(v*10)/10).join(',')).join(' ')}" ${a}/>`:'',d18=Math.min(p.dep,(180-p.hb)/(H-p.hb)*p.dep);
+     g+=poly2(at(p.dep),`fill="#6d5fa8" fill-opacity=".10" stroke="#6d5fa8" stroke-width="1.5" stroke-dasharray="9 5"`);if(d18>0)g+=poly2(at(d18),`fill="#6d5fa8" fill-opacity=".14"`);const m=w.len/2,k=Math.min(p.dep*.5,fs*1.6);
+     g+=$h`<text x="${w.A[0]+w.ux*m+w.nx*k}" y="${w.A[1]+w.uy*m+w.ny*k}" font-size="${fs*.62}" fill="#4b3f82" text-anchor="middle" dominant-baseline="middle" stroke="#fbfaf6" stroke-width="3" paint-order="stroke">pente ${fmt(p.hb)} → ${fmt(H)} cm</text>`});
+   g+='</g>';const i=s.indexOf('<g data-item');return i>0?s.slice(0,i)+g+s.slice(i):s.replace('</svg>',g+'</svg>')};
+ const _bp=buildPrompt;buildPrompt=function(){const t=_bp(),r=room(),o=[],st=r.items.filter(i=>i.forme==='esc');slopesOf(r).forEach(p=>o.push($h`Plafond en pente au-dessus du mur ${L(p.wall)} : ${fmt(p.hb)} cm de haut contre le mur, hauteur normale à ${fmt(p.dep)} cm du mur.`));st.forEach(i=>o.push($h`Escalier existant de ${fmt(i.w)} × ${fmt(i.d)} cm, à garder à sa place.`));return o.length?t+'\n'+o.join('\n'):t};
+ const cs=cleanState;cleanState=function(raw){const o=cs(raw);if(o)o.rooms.forEach(r=>{r.pentes=cleanPentes(r.pentes,r.walls.length)});return o};
+ const _al=all;all=function(){_al.apply(this,arguments);renderPentes()};const _rw=renderWalls;renderWalls=function(){_rw.apply(this,arguments);const r=room();if(r.pentes)r.pentes=cleanPentes(r.pentes,r.walls.length);renderPentes()}}
+function renderPentes(){const el=$('#penteCard');if(!el)return;const r=room(),L0=arr(r.pentes),H=+r.height||250,X=slopesOf(r).length?slopeStats(r):null,st=r.items.filter(i=>i.forme==='esc').length;
+  el.innerHTML=$h`<h3>Sous-pentes et escalier</h3><p class="lead">Pièce sous les toits ? Indique la hauteur au pied du mur, et à quelle distance du mur tu retrouves le plafond normal (${fmt(H)} cm).</p>
+  ${L0.map(p=>$h`<div class="item"><div class="row3"><label class="f">Mur<select data-pte="${esc(p.id)}.wall">${r.walls.map((w,i)=>$h`<option value="${i}"${p.wall===i?' selected':''}>Mur ${L(i)}</option>`).join('')}</select></label><label class="f">Hauteur au mur (cm)<input type="number" inputmode="decimal" data-pte="${esc(p.id)}.hb" value="${esc(p.hb)}"></label><label class="f">Distance (cm)<input type="number" inputmode="decimal" data-pte="${esc(p.id)}.dep" value="${esc(p.dep)}"></label></div>${p.hb>=H?$h`<div class="msg w">Hauteur supérieure ou égale au plafond : pente ignorée.</div>`:''}<button class="ghost danger" data-ptedel="${esc(p.id)}">Retirer la pente</button></div>`).join('')}
+  ${X?$h`<div class="msg k" style="margin:0 0 10px">Sol : ${fmtM2(roomM2(r))}, dont ${fmtM2(roomM2(r)*X.hi)} à plus de 1,80 m de haut. Plafond et pentes : ${fmtM2(ceilM2(r))}.</div>`:''}
+  <div class="bar"><button data-pteadd${L0.length>=8?' disabled':''}>＋ Sous-pente</button><button data-escadd>＋ Escalier</button></div>
+  <p class="note">La pente suit tout l'alignement du mur. L'app en tient compte pour la 3D, la peinture, les passages (1,50 m de haut au moins) et la hauteur des meubles. L'escalier se déplace et se tourne comme un meuble${st?$t(' ; ses marches se règlent dans Meubler'):''}. La surface à plus de 1,80 m est une estimation, pas un mesurage légal.</p>`}
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.pte||!S)return;const r=room(),[id,k]=t.dataset.pte.split('.'),p=arr(r.pentes).find(x=>x.id===id);if(!p||!['wall','hb','dep'].includes(k))return;p[k]=+t.value;r.pentes=cleanPentes(r.pentes,r.walls.length);penteRefresh()});
+function penteRefresh(){refreshAll();renderPentes();renderPeint();renderPapier()}
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.b==='room.height'&&S)renderPentes()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pteadd],[data-ptedel],[data-escadd]');if(!b||!S)return;const r=room(),d=b.dataset;
+  if('pteadd' in d){const used=arr(r.pentes).map(p=>p.wall),w=r.walls.findIndex((_,i)=>!used.includes(i));r.pentes=[...arr(r.pentes),{id:uid(),wall:Math.max(0,w),hb:120,dep:150}];penteRefresh();return}
+  if(d.ptedel){const old=r.pentes;r.pentes=old.filter(p=>p.id!==d.ptedel);penteRefresh();toast($t('Pente retirée'),()=>{r.pentes=old;penteRefresh()});return}
+  // Un escalier fait partie de la pièce : il est ajouté à tous les scénarios, et déduit du revêtement de sol.
+  const H=+r.height||250,it={id:uid(),inv:null,name:$t('Escalier'),w:80,d:260,h:H,x:0,y:0,rot:0,forme:'esc',nm:Math.round(H/18)},c=candidates(r,it,r.items).top[0],bb=bbox(r);if(c)Object.assign(it,{x:c.x,y:c.y,rot:c.rot});else Object.assign(it,{x:Math.round((bb.X0+bb.X1)/2),y:Math.round((bb.Y0+bb.Y1)/2)});
+  it.key=it.id;r.scens.forEach(s=>s.items.push(s.items===r.items?it:{...it,id:uid()}));solState(r).fixed.push(it.id);S.sel=it.id;refreshAll();renderPentes();$('#sheet').scrollIntoView({behavior:'smooth',block:'center'});toast($t('Escalier ajouté : fais-le glisser à sa place.'))});
+Object.assign(window.__deco,{corners,overlap,pdist,evaluate,parseGLB,glbGet,glbImport,heightAt,slopeStats,wallNet,ceilM2,cleanPentes,peCalc,solCalc,readBackup,buildBackup,refreshAll});
 (async()=>{db=await openDB();await gemLoad();let st=null;try{st=await kvGet('state')}catch(e){}S=(st&&cleanState(st))||demo();await guideLoad(!st);
   try{(await phAll()).forEach(addPhotoMem)}catch(e){}
   await loadHist();if(!HIST.length)pushHist($t('Première version'));await loadBK();
