@@ -3426,6 +3426,7 @@ globalThis.LANG_EN={
 "Le modèle de détection n'est pas disponible avec ta clé OpenAI":"The detection model is not available with your OpenAI key",
 "Photo refusée par le filtre d'OpenAI":"Photo refused by OpenAI's filter",
 "un à deux centimes (estimation)":"one to two cents (estimate)",
+"OpenAI a arrêté ce modèle : choisis-en un plus récent":"OpenAI has retired this model: pick a more recent one",
 "Envoi bloqué : une image contient encore des informations cachées (date, lieu)":"Sending blocked: an image still contains hidden information (date, place)",
 "L'IA et tes données":"AI and your data",
 "Activer l'IA ?":"Turn AI on?",

@@ -48,7 +48,7 @@ ok(JSON.stringify(Object.keys(e).sort()) === '["c","fn","i","m","o","t"]', 'seul
 await page.selectOption('#gemProv', 'openai'); await page.fill('#gemKey', 'sk-' + 'c'.repeat(40)); await page.click('[data-gemsave]'); await page.waitForSelector('#budCap');
 await page.evaluate(t => { const p = document.querySelector('#prompt'); if (p) p.value = t; }, SECRET_PROMPT);
 await gen(); L = await log(); e = L[1];
-ok(L.length === 2 && e.m === 'gpt-image-1' && e.i === 1000 && e.o === 4160 && near(e.c, 0.1744, 1e-4), `appel OpenAI journalisé (${e?.i} → ${e?.o} jetons, ${e?.c} €)`);
+ok(L.length === 2 && e.m === 'gpt-image-2.6-sunburst' && e.i === 1000 && e.o === 4160 && near(e.c, 0.1316, 1e-4), `appel OpenAI journalisé (${e?.i} → ${e?.o} jetons, ${e?.c} €)`);
 const dump = await page.evaluate(() => JSON.stringify(__deco.bud.log()) + JSON.stringify(__deco.bud.get()));
 ok(!dump.includes(SECRET_PROMPT) && !dump.includes(png.slice(0, 20)) && !/AIza|sk-c/.test(dump), 'ni texte de demande, ni image, ni clé dans le journal');
 ok(!(await page.evaluate(() => JSON.stringify(__deco.state()))).includes('"gemlog"'), 'le journal n\'est pas dans l\'état du projet (ni sauvegardes)');
@@ -60,7 +60,7 @@ await page.evaluate(() => { const b = __deco.bud, d = new Date(); d.setUTCDate(1
   b.logAdd({ fn: 'vider', model: 'gemini-test', tin: 5, tout: 5 }, 0.25); });
 await openCost();
 let t = await modalText();
-const total = (0.034 + 0.001) + 0.1744 + 0.25;
+const total = (0.034 + 0.001) + 0.1316 + 0.25;
 ok(t.includes('Coût IA') && t.includes('3 appels') && t.includes('Rendu d\'image') && t.includes('Pièce vidée') && (await page.evaluate(() => document.querySelector('#modalBody table').textContent)).indexOf('Détection') < 0, 'écran : nombre d\'appels et coût par fonction (le mois précédent n\'est pas mélangé)');
 ok(/0,45\s*€/.test(t) || /0,46\s*€/.test(t) || /0,4[0-9]\s*€/.test(t), 'total du mois affiché');
 ok(/par rapport au mois précédent/.test(t) && /0,50\s*€/.test(t), 'comparaison avec le mois précédent');
