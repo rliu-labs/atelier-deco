@@ -19,7 +19,7 @@ const errs = []; page.on('pageerror', e => errs.push(e.message));
 const URL0 = `http://127.0.0.1:${srv.address().port}/index.html`;
 const calls = [];
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-let oaiUsage = { input_tokens: 1000, input_tokens_details: { text_tokens: 400, image_tokens: 600 }, output_tokens: 4160 }; // = 0,0020 + 0,0060 + 0,1664 $
+let oaiUsage = { input_tokens: 1000, input_tokens_details: { text_tokens: 400, image_tokens: 600 }, output_tokens: 4160 }; // = 0,0020 + 0,0048 + 0,1248 $
 await page.route(/googleapis\.com|api\.openai\.com/, async route => {
   const u = route.request().url(); calls.push(u);
   if (u.includes('images/edits')) return route.fulfill({ json: { data: [{ b64_json: png }], usage: oaiUsage } });
@@ -41,7 +41,7 @@ ok(b.cap === 5 && b.on === true && b.spent === 0 && b.st === 'ok', 'plafond par 
 ok((await page.textContent('#budCard')).includes('Plafond de dépense IA') && (await page.textContent('#budCard')).includes('vraie protection reste un plafond de budget chez le fournisseur'), 'la carte explique que c\'est une estimation et que le plafond du fournisseur reste la vraie protection');
 
 // 2. Estimation depuis l'usage renvoyé (OpenAI, en jetons) et depuis le tarif par image (Gemini)
-ok(near(await page.evaluate(u => __deco.bud.oaiUsd(u), oaiUsage), 0.0020 + 0.0060 + 0.1664), 'coût OpenAI calculé à partir des jetons renvoyés');
+ok(near(await page.evaluate(u => __deco.bud.oaiUsd(u), oaiUsage), 0.0020 + 0.0048 + 0.1248), 'coût OpenAI calculé à partir des jetons renvoyés');
 ok(near(await page.evaluate(() => __deco.bud.oaiUsd(null)), 0.25), 'coût OpenAI prudent (0,25 $) si l\'usage n\'est pas renvoyé');
 ok(near(await page.evaluate(() => __deco.bud.gemTokUsd({ promptTokenCount: 1e6, candidatesTokenCount: 1e6 })), 3.5), 'coût Gemini texte calculé à partir des jetons');
 await go1(); await page.waitForFunction(() => /ajoutée/.test(document.querySelector('#gemOut')?.textContent || ''), null, { timeout: 30000 });

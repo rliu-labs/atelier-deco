@@ -4,7 +4,7 @@
    Aucune clé ni aucun secret ici : ce fichier est public. */
 globalThis.TARIFS_IA={
   verifie:'2026-12-24',// date de dernière vérification des tarifs ci-dessous (AAAA-MM-JJ)
-  sources:{gemini:'https://ai.google.dev/gemini-api/docs/pricing',openai:'https://openai.com/api/pricing/'},
+  sources:{gemini:'https://ai.google.dev/gemini-api/docs/pricing',openai:'https://developers.openai.com/api/docs/pricing'},
   euroParDollar:1,// 1 $ compté pour 1 € ; un euro vaut en général un peu plus, donc l'estimation reste prudente
   gemini:{
     // prix par image générée, en $ (définitions 1K et 2K)
@@ -17,8 +17,11 @@ globalThis.TARIFS_IA={
     texte:{entree:.5,sortie:3}// $ par million de jetons (texte, détection des meubles, jetons d'entrée des images)
   },
   openai:{
-    imageRepli:.25,// $ par image « haute qualité » 1536×1024 si l'usage n'est pas renvoyé
-    jetons:{texteEntree:5,imageEntree:10,sortie:40},// $ par million de jetons
+    // Modèle d'images par défaut et tarifs, vérifiés le 2026-12-25 : developers.openai.com/api/docs/models/gpt-image-2.6-sunburst et /pricing.
+    // Modèles arrêtés par OpenAI (developers.openai.com/api/docs/deprecations) : un réglage enregistré avec l'un d'eux passe au modèle par défaut.
+    image:{modele:'gpt-image-2.6-sunburst',qualite:'high',arretes:['gpt-image-1','gpt-image-1-mini','gpt-image-1.5','gpt-image-1.5-2025-12-16','chatgpt-image-latest']},
+    imageRepli:.25,// $ réservés par image avant l'appel, et comptés si l'usage n'est pas renvoyé : ordre de grandeur, OpenAI facture aux jetons
+    jetons:{texteEntree:5,imageEntree:8,sortie:30},// $ par million de jetons
     // détection des meubles : modèle texte lisant une image, $ par million de jetons (vérifié le 2026-12-25 sur developers.openai.com/api/docs/pricing)
     detection:{modele:'gpt-6.1-terra',entree:1,sortie:5,repli:.03}// repli : montant réservé avant l'appel, et compté si l'usage n'est pas renvoyé
   },

@@ -32,7 +32,7 @@ ok((await page.textContent('#iaCard')).includes('Fournisseur'), 'sélecteur de f
 // OpenAI : clé locale, jamais dans l'état exporté
 await page.selectOption('#gemProv', 'openai');
 await page.fill('#gemKey', 'sk-test-' + 'a'.repeat(30)); await page.click('[data-gemsave]');
-await page.waitForSelector('#oaiModel');
+await page.waitForSelector('#oaiModel'); await page.waitForFunction(() => /Clé valide/.test(document.querySelector('#gemOut')?.textContent || ''));
 ok(calls.some(c => c.url.endsWith('/v1/models') && c.auth.startsWith('Bearer sk-test')), 'vérification de la clé OpenAI (gratuite, en-tête Authorization)');
 const state = await page.evaluate(() => JSON.stringify(__deco.state()));
 ok(!state.includes('sk-test-'), 'la clé n\'est pas dans l\'état sauvegardé');
@@ -45,6 +45,11 @@ await validerApercu(page);
 await page.waitForFunction(() => /ajoutée/.test(document.querySelector('#gemOut')?.textContent || ''), null, { timeout: 30000 });
 const edit = calls.find(c => c.url.includes('images/edits'));
 ok(edit && edit.auth.startsWith('Bearer sk-test'), 'génération OpenAI via images/edits');
+const champ = n => (edit.body.match(new RegExp(`name="${n}"\\r\\n\\r\\n([^\\r]*)`)) || [])[1];
+ok(champ('model') === 'gpt-image-2.6-sunburst' && champ('quality') === 'high' && champ('size') === '1536x1024' && champ('n') === '1' && /name="image\[\]"/.test(edit.body), 'OpenAI : modèle d\'images actuel et paramètres attendus');
+ok(!/name="(?:input_fidelity|response_format|style)"/.test(edit.body), 'OpenAI : aucun paramètre abandonné');
+await page.fill('#oaiModel', 'gpt-image-1'); await page.dispatchEvent('#oaiModel', 'change');
+ok(await page.inputValue('#oaiModel') === 'gpt-image-2.6-sunburst', 'OpenAI : un modèle arrêté est refusé');
 ok(edit.body.includes('Contraintes de mesures'), 'consignes de mesures ajoutées à la demande');
 // Gemini : autre clé, autre fournisseur
 await page.selectOption('#gemProv', 'gemini');
@@ -55,6 +60,13 @@ await page.waitForFunction(() => /ajoutée/.test(document.querySelector('#gemOut
 const g = calls.find(c => c.url.includes(':generateContent'));
 ok(g && g.gkey.startsWith('AIza') && g.body.includes('Contraintes de mesures'), 'génération Gemini avec consignes de mesures');
 ok(g.body.split('inline_data').length - 1 >= 1, 'images jointes à la demande Gemini');
+// Mise à jour : un réglage enregistré avec un modèle arrêté passe au modèle actuel ; un autre identifiant est gardé
+for (const [avant, apres] of [['gpt-image-1', 'gpt-image-2.6-sunburst'], ['gpt-image-1.5', 'gpt-image-2.6-sunburst'], ['gpt-image-2.6-flare', 'gpt-image-2.6-flare']]) {
+  await page.evaluate(m => new Promise(ok => { const r = indexedDB.open('atelier-deco', 1); r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ provider: 'openai', omodel: m, n: 1 }, 'gemcfg'); t.oncomplete = () => { r.result.close(); ok(); }; }; }), avant);
+  await page.reload(); await page.waitForSelector('#iaCard h2', { state: 'attached' }); await page.evaluate(() => document.querySelector('[data-go="rendu"]').click());
+  ok(await page.inputValue('#oaiModel') === apres, `réglage enregistré « ${avant} » : modèle ${apres}`);
+}
+await page.selectOption('#gemProv', 'gemini'); await page.waitForTimeout(300);
 // Persistance du choix
 await page.reload(); await page.waitForSelector('#iaCard h2', { state: 'attached' });
 await page.evaluate(() => document.querySelector('[data-go="rendu"]').click());
