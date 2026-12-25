@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
+import { activerIA, validerApercu } from './commun/ia.mjs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
@@ -69,6 +70,8 @@ const photo = await add(await make(0, true), { kind: 'room' });
 await page.click('nav [data-go="gouts"]'); await page.click('[data-go="photos"]');
 
 /* ---------- Retouche d'une zone ---------- */
+await page.click(`[data-phmore="${photo}"]`); await page.click('[data-pht="zone"]');
+ok(await page.isVisible('[data-aiyes="gemini"]') && (await page.textContent('#modalBody')).includes('éteinte'), 'IA éteinte : la retouche explique pourquoi elle est indisponible'); await page.click('[data-aiyes="gemini"]');
 await page.click(`[data-phmore="${photo}"]`); await page.click('[data-pht="zone"]'); await page.waitForSelector('#zn:not([hidden])');
 ok((await page.textContent('#znPanel')).includes('clé'), 'sans clé : la retouche explique quoi faire'); await page.click('[data-znclose]');
 await page.click('nav [data-go="rendu"]'); await page.fill('#gemKey', 'AIza' + 'b'.repeat(35)); await page.click('[data-gemsave]'); await page.waitForSelector('#gemModel');
@@ -76,12 +79,12 @@ await page.selectOption('#gemModel', 'gemini-nano-banana-3'); ok((await page.tex
 await page.evaluate(id => __deco.znOpen(id, 'zone'), photo); await page.waitForSelector('#znReq');
 const box = await page.locator('#znWrap').boundingBox(), k = Math.min(box.width / 1200, box.height / 900), P = (x, y) => [box.x + (box.width - 1200 * k) / 2 + x * k, box.y + (box.height - 900 * k) / 2 + y * k];
 await page.mouse.move(...P(520, 520)); await page.mouse.down(); for (const q of [[680, 520], [680, 740], [520, 740], [520, 525]]) await page.mouse.move(...P(...q), { steps: 6 }); await page.mouse.up();
-await page.click('[data-znq="0"]'); await shot('zone-1'); await page.click('[data-znask]'); await shot('zone-2');
-ok(calls.length === 0 && (await page.textContent('#znPanel')).includes('quittent ton téléphone'), 'rien ne part avant la confirmation, qui dit ce qui est envoyé');
+await page.click('[data-znq="0"]'); await shot('zone-1'); await page.click('[data-znask]'); await page.waitForSelector('[data-apgo]'); await shot('zone-2');
+ok(calls.length === 0 && (await page.textContent('#modalBody')).includes('quittent ton téléphone') && await page.locator('[data-apim] img').count() === 2, 'rien ne part avant la confirmation, qui dit ce qui est envoyé');
 const fr = await page.evaluate(() => { const z = __deco.zn(), f = __deco.frameFor([400, 400, 800, 850], 1200, 900); return { f, s: z.strokes.length }; });
 ok(fr.f.w < 1200 && fr.f.x >= 0 && fr.f.x + fr.f.w <= 1200.01 && fr.f.y + fr.f.h <= 900.01, 'le cadre envoyé est une partie de l\'image, sans déborder');
 reply = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#0a0'; x.fillRect(0, 0, 300, 200); return c.toDataURL('image/png').split(',')[1]; });
-await page.click('[data-zngo]'); await page.waitForSelector('#baBox');
+await validerApercu(page); await page.waitForSelector('#baBox');
 const g = JSON.parse(calls.find(c => c.url.includes(':generateContent')).body), imgs = g.contents[0].parts.filter(p => p.inline_data).length;
 ok(calls.length === 1 && imgs === 2 && calls[0].url.includes('gemini-nano-banana-3') && /^\d:\d$/.test(g.generationConfig.imageConfig.aspectRatio), 'un seul envoi : la partie cadrée et sa version marquée');
 const px = await page.evaluate(async id => { const s = __deco.state(), ps = await new Promise(r => { const q = indexedDB.open('atelier-deco', 1); q.onsuccess = () => { const a = q.result.transaction('ph').objectStore('ph').getAll(); a.onsuccess = () => r(a.result); }; }); const p = ps.find(x => x.kind === 'render'); const i = await createImageBitmap(p.blob), c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const at = (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3); return { w: i.width, before: p.before === id, inn: at(600, 630), out: at(300, 300), out2: at(850, 400), near: at(745, 620) }; }, photo);
@@ -92,9 +95,9 @@ ok(px.before, 'le résultat garde le lien avec la photo d\'avant'); await shot('
 
 /* ---------- Vider la pièce ---------- */
 calls.length = 0; reply = await make(0, true); await page.click('nav [data-go="gouts"]'); await page.click('[data-go="photos"]');
-await page.click(`[data-phmore="${photo}"]`); await page.click('[data-pht="empty"]'); await page.waitForSelector('[data-emptygo]'); await shot('vider-1');
+await page.click(`[data-phmore="${photo}"]`); await page.click('[data-pht="empty"]'); await page.waitForSelector('[data-apgo]'); await shot('vider-1');
 ok(calls.length === 0 && (await page.textContent('#modalBody')).includes('invente'), 'vider la pièce : confirmation et avertissement avant l\'envoi');
-await page.click('[data-emptygo]'); await page.waitForSelector('#modal [data-pick]'); await page.click('#modal [data-pick]');
+await validerApercu(page); await page.waitForSelector('#modal [data-pick]'); await page.click('#modal [data-pick]');
 ok(calls.length === 1 && (await page.evaluate(() => __deco.room().photo)) !== photo, 'la pièce vidée devient la photo de base');
 ok((await page.locator('#photoGrid .ph').count()) === 2, 'la photo d\'origine est conservée');
 

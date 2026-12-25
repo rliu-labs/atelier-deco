@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
+import { activerIA, validerApercu } from './commun/ia.mjs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
@@ -28,11 +29,11 @@ await page.route(/googleapis\.com|api\.openai\.com/, async route => {
 });
 const load = async () => { await page.goto(URL0); await page.waitForSelector('#iaCard h2', { state: 'attached' }); await page.evaluate(() => document.querySelector('[data-go="rendu"]').click()); };
 await load();
-await page.waitForSelector('#gemProv'); await page.click('[data-mode="plan3d"]');
+await page.waitForSelector('#gemProv'); await page.click('[data-mode="plan3d"]'); await activerIA(page, 'gemini'); await activerIA(page, 'openai');
 await page.selectOption('#gemProv', 'gemini'); await page.fill('#gemKey', 'AIza' + 'b'.repeat(35)); await page.click('[data-gemsave]'); await page.waitForSelector('#budCap');
 const log = () => page.evaluate(() => JSON.parse(JSON.stringify(__deco.bud.log())));
 const bud = () => page.evaluate(() => { const b = __deco.bud; return { cap: b.get().cap, spent: b.spent(), st: b.state() }; });
-const gen = async () => { await page.click('[data-gemn="1"]'); await page.click('[data-gemgo]'); await page.click('[data-gemgook]'); await page.waitForFunction(() => /ajoutée|Plafond|dépasserait/.test(document.querySelector('#gemOut')?.textContent || ''), null, { timeout: 30000 }); };
+const gen = async () => { await page.click('[data-gemn="1"]'); await page.click('[data-gemgo]'); await validerApercu(page); await page.waitForFunction(() => /ajoutée|Plafond|dépasserait/.test(document.querySelector('#gemOut')?.textContent || ''), null, { timeout: 30000 }); };
 const modalText = () => page.evaluate(() => document.querySelector('#modalBody').textContent);
 const openCost = async () => { await page.evaluate(() => document.querySelector('[data-logshow]').click()); await page.waitForFunction(() => /Coût IA/.test(document.querySelector('#modalBody')?.textContent || '')); };
 const closeModal = () => page.evaluate(() => { document.querySelector('#modal').style.display = 'none'; });

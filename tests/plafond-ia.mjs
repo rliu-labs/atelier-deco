@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
+import { activerIA, validerApercu } from './commun/ia.mjs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
@@ -27,11 +28,11 @@ await page.route(/googleapis\.com|api\.openai\.com/, async route => {
 });
 const load = async () => { await page.goto(URL0); await page.waitForSelector('#iaCard h2', { state: 'attached' }); await page.evaluate(() => document.querySelector('[data-go="rendu"]').click()); };
 await load();
-await page.waitForSelector('#gemProv'); await page.click('[data-mode="plan3d"]');
+await page.waitForSelector('#gemProv'); await page.click('[data-mode="plan3d"]'); await activerIA(page, 'gemini'); await activerIA(page, 'openai');
 await page.selectOption('#gemProv', 'gemini'); await page.fill('#gemKey', 'AIza' + 'b'.repeat(35)); await page.click('[data-gemsave]'); await page.waitForSelector('#budCap');
 const bud = () => page.evaluate(() => { const b = __deco.bud; return { ...JSON.parse(JSON.stringify(b.get())), spent: b.spent(), st: b.state() }; });
 const addSpent = usd => page.evaluate(v => { const b = __deco.bud, t = b.reserve(0); b.commit(t, v); }, usd);
-const go1 = async () => { await page.click('[data-gemn="1"]'); await page.click('[data-gemgo]'); await page.click('[data-gemgook]'); };
+const go1 = async () => { await page.click('[data-gemn="1"]'); await page.click('[data-gemgo]'); await validerApercu(page); };
 const out = () => page.evaluate(() => document.querySelector('#gemOut')?.textContent || '');
 
 // 1. Valeurs par défaut
@@ -62,7 +63,7 @@ await addSpent(0.05); b = await bud(); ok(b.spent > 0.44 && b.st === 'warn', 'so
 // 5. Demande qui dépasserait : refusée avant tout envoi, avec le nombre de variantes possibles
 await page.selectOption('#gemModel', 'gemini-3-pro-image'); await page.click('[data-gemn="4"]');
 let n0 = calls.length; await page.click('[data-gemgo]');
-ok(calls.length === n0 && !(await page.isVisible('[data-gemgook]')), 'demande trop chère : aucun envoi, pas de confirmation');
+ok(calls.length === n0 && !(await page.isVisible('[data-apgo]')), 'demande trop chère : aucun envoi, pas de confirmation');
 ok(/dépasserait le plafond/.test(await out()), 'message clair en français : ' + (await out()).slice(0, 90));
 await page.selectOption('#gemModel', 'gemini-nano-banana-2.1');
 

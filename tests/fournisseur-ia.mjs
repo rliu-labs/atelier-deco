@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
+import { activerIA, validerApercu } from './commun/ia.mjs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
@@ -26,7 +27,7 @@ await page.route(/googleapis\.com|api\.openai\.com/, async route => {
   return route.fulfill({ json: { models: [] } });
 });
 await page.evaluate(() => document.querySelector('[data-go="rendu"]').click());
-await page.waitForSelector('#gemProv'); await page.click('[data-mode="plan3d"]');
+await page.waitForSelector('#gemProv'); await page.click('[data-mode="plan3d"]'); await activerIA(page, 'gemini'); await activerIA(page, 'openai');
 ok((await page.textContent('#iaCard')).includes('Fournisseur'), 'sélecteur de fournisseur affiché');
 // OpenAI : clé locale, jamais dans l'état exporté
 await page.selectOption('#gemProv', 'openai');
@@ -38,9 +39,9 @@ ok(!state.includes('sk-test-'), 'la clé n\'est pas dans l\'état sauvegardé');
 // Confirmation avant envoi
 await page.selectOption('#gemSize', '1K');
 const n0 = calls.length; await page.click('[data-gemgo]');
-await page.waitForSelector('[data-gemgook]');
+await page.waitForSelector('[data-apgo]');
 ok(calls.length === n0, 'rien n\'est envoyé avant la confirmation');
-await page.click('[data-gemgook]');
+await validerApercu(page);
 await page.waitForFunction(() => /ajoutée/.test(document.querySelector('#gemOut')?.textContent || ''), null, { timeout: 30000 });
 const edit = calls.find(c => c.url.includes('images/edits'));
 ok(edit && edit.auth.startsWith('Bearer sk-test'), 'génération OpenAI via images/edits');
@@ -49,7 +50,7 @@ ok(edit.body.includes('Contraintes de mesures'), 'consignes de mesures ajoutées
 await page.selectOption('#gemProv', 'gemini');
 await page.fill('#gemKey', 'AIza' + 'b'.repeat(35)); await page.click('[data-gemsave]');
 await page.waitForSelector('#gemModel');
-await page.click('[data-gemn="1"]'); await page.click('[data-gemgo]'); await page.click('[data-gemgook]');
+await page.click('[data-gemn="1"]'); await page.click('[data-gemgo]'); await validerApercu(page);
 await page.waitForFunction(() => /ajoutée/.test(document.querySelector('#gemOut')?.textContent || ''), null, { timeout: 30000 });
 const g = calls.find(c => c.url.includes(':generateContent'));
 ok(g && g.gkey.startsWith('AIza') && g.body.includes('Contraintes de mesures'), 'génération Gemini avec consignes de mesures');

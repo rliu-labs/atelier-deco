@@ -18,7 +18,9 @@ globalThis.TARIFS_IA={
   },
   openai:{
     imageRepli:.25,// $ par image « haute qualité » 1536×1024 si l'usage n'est pas renvoyé
-    jetons:{texteEntree:5,imageEntree:10,sortie:40}// $ par million de jetons
+    jetons:{texteEntree:5,imageEntree:10,sortie:40},// $ par million de jetons
+    // détection des meubles : modèle texte lisant une image, $ par million de jetons (vérifié le 2026-12-25 sur developers.openai.com/api/docs/pricing)
+    detection:{modele:'gpt-6.1-terra',entree:1,sortie:5,repli:.03}// repli : montant réservé avant l'appel, et compté si l'usage n'est pas renvoyé
   },
-  detection:{repli:.02,minimum:.001}// détection des meubles : réservation avant l'appel, coût minimal compté
+  detection:{repli:.02,minimum:.001}// détection des meubles par Gemini : réservation avant l'appel, coût minimal compté
 };
