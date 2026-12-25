@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confidentialité · Mon intérieur</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark}
+body{margin:0 auto;max-width:760px;padding:20px 16px 60px;font:16px/1.55 system-ui,sans-serif;background:light-dark(#f6f5f2,#121415);color:light-dark(#1a1c1e,#ecedea)}
+h1{font-size:26px;line-height:1.2}h2{font-size:20px;margin-top:32px}h3{font-size:17px}
+a{color:light-dark(#3f6b57,#8fc2a6)}hr{margin:48px 0;border:0;border-top:1px solid light-dark(#e4e2dd,#2c3134)}
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}th,td{border:1px solid light-dark(#e4e2dd,#2c3134);padding:8px;text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<p><a href="index.html">← Mon intérieur</a> · <a href="#en" lang="en">English</a></p>
+<main>
+<h1>Confidentialité</h1>
+<p>Éditeur : rliu-labs. Informations sur les services d'IA vérifiées le 25 décembre 2026.</p>
+<h2>En bref</h2>
+<ul>
+<li>Tes pièces, photos, notes et réglages restent dans le navigateur de ton appareil. L'app n'a ni compte, ni serveur, ni mesure d'audience.</li>
+<li>L'IA est éteinte au départ. Tu l'allumes service par service, après une information.</li>
+<li>Avant chaque envoi vers une IA, un aperçu montre toutes les images et tout le texte. Rien ne part sans ton accord.</li>
+<li>Une donnée envoyée ne peut plus être reprise.</li>
+</ul>
+<h2>Ce que chaque fonction IA envoie</h2>
+<div class="t"><table>
+<tr><th>Fonction</th><th>Données</th><th>Service</th></tr>
+<tr><td>Rendu d'image</td><td>Photo de la pièce ou vue 3D, au plus 3 photos de meubles à garder et 3 images d'inspiration ; texte : cotes, meubles, goûts, budget, achats envisagés, notes, noms des pièces voisines, exposition au soleil</td><td>Google (API Gemini) ou OpenAI, selon ton choix</td></tr>
+<tr><td>Retouche d'une zone</td><td>La partie de l'image autour de la zone, deux fois (telle quelle et marquée), et ta demande</td><td>Google (API Gemini) ou OpenAI</td></tr>
+<tr><td>Pièce vidée</td><td>L'image entière et une consigne</td><td>Google (API Gemini) ou OpenAI</td></tr>
+<tr><td>Détection des meubles</td><td>La photo, les cotes et les ouvertures de la pièce, les noms donnés aux murs</td><td>Google (API Gemini) ou OpenAI, selon ton choix</td></tr>
+<tr><td>Partage vers l'appli Gemini</td><td>Photo, vue 3D ou plan, images d'inspiration cochées, texte de la demande</td><td>L'appli que tu choisis dans le menu de partage</td></tr>
+</table></div>
+<p>Ta clé est envoyée au service auquel elle appartient, et à lui seul : quand tu l'enregistres ou la vérifies, puis à chaque demande. Comme pour tout site, le service voit aussi ton adresse IP, le type de navigateur et l'adresse du site de l'app.</p>
+<h2>Tes deux choix</h2>
+<ul>
+<li><strong>Données limitées</strong> (par défaut) : objets seuls, sans personnes. Une photo ne part que si tu confirmes que personne n'y est visible. Tu peux masquer une zone : le masque est peint dans l'image envoyée.</li>
+<li><strong>Données complètes</strong> (à activer toi-même) : une photo où une personne apparaît peut partir, visage compris.</li>
+</ul>
+<p>L'app ne détecte pas les personnes : dans le mode limité, la protection repose sur ta vérification de chaque image. Les papiers, écrans ou courriers visibles sur une photo partent aussi, sauf si tu les masques.</p>
+<p>Dans les deux cas, l'image est refaite sans date, lieu ni modèle d'appareil. Chaque demande dit à l'IA de n'identifier personne et de ne juger ni le physique ni l'âge ; c'est une consigne, l'app ne peut pas garantir que le service la suit.</p>
+<h2>Ce que font les services</h2>
+<div class="t"><table>
+<tr><th>Service</th><th>Durée de conservation</th><th>Entraînement ou amélioration de produits</th><th>Source officielle</th></tr>
+<tr><td>Google, API Gemini</td><td>55 jours pour repérer les abus, avec accès possible d'employés autorisés. Journaux du compte AI Studio : 55 jours au plus par défaut, durée réglable.</td><td>Non avec une clé payante, ni dans l'Espace économique européen, en Suisse et au Royaume-Uni. Ailleurs, avec une clé gratuite : oui, avec relecture possible par des personnes. Âge minimum : 18 ans.</td><td><a href="https://ai.google.dev/gemini-api/terms" rel="noopener">Conditions</a> (28 avril 2026), <a href="https://ai.google.dev/gemini-api/docs/usage-policies" rel="noopener">surveillance des abus</a> (9 juin 2026), <a href="https://ai.google.dev/gemini-api/docs/logs-policy" rel="noopener">journaux</a> (26 octobre 2026)</td></tr>
+<tr><td>OpenAI, API</td><td>Jusqu'à 30 jours pour repérer les abus, plus si la loi l'exige. Une image signalée par le filtre de protection des mineurs peut être gardée pour examen.</td><td>Non par défaut, sauf accord donné dans ton compte OpenAI.</td><td><a href="https://developers.openai.com/api/docs/guides/your-data" rel="noopener">Données envoyées à l'API</a> (page sans date)</td></tr>
+<tr><td>Google, appli Gemini</td><td>18 mois par défaut, réglable. Échanges relus par des personnes : jusqu'à 3 ans, même après effacement.</td><td>Oui, sauf si tu coupes ce réglage dans l'historique de Gemini.</td><td><a href="https://support.google.com/gemini/answer/13594961" rel="noopener">Confidentialité de l'appli Gemini</a> (14 décembre 2026)</td></tr>
+</table></div>
+<p>Entre parenthèses : la date de mise à jour affichée par la page au moment de la vérification. Ces règles peuvent changer : en cas de doute, c'est la page officielle qui compte.</p>
+<h2>Coût</h2>
+<p>Les API de Google et d'OpenAI facturent les demandes sur ta clé. L'app estime le coût et bloque les appels au-delà de ton plafond mensuel ; seule la facture du service fait foi.</p>
+<h2>Éteindre l'IA, effacer</h2>
+<ul>
+<li>Projet › Données › « IA et confidentialité » : « Éteindre » pour un service ou « Tout éteindre ». L'envoi en cours est arrêté, mais ce qui est déjà parti reste chez le service.</li>
+<li>« Oublier la clé », dans l'onglet Rendus, l'efface de l'appareil. Supprime-la aussi dans ton compte chez le service.</li>
+<li>Effacer les données du site dans le navigateur supprime tout ce que l'app a enregistré.</li>
+</ul>
+<h2>Ce qui sort sans IA</h2>
+<ul>
+<li>La sauvegarde complète contient tes photos et tes notes. Elle va où tu l'envoies.</li>
+<li>La recherche d'un meuble ouvre le site du magasin avec quelques mots et une largeur.</li>
+<li>Le site qui héberge l'app reçoit les demandes de fichiers habituelles, comme tout site.</li>
+</ul>
+
+<hr>
+<div lang="en" id="en">
+<h1>Privacy</h1>
+<p>Publisher: rliu-labs. Information about the AI services checked on 25 December 2026.</p>
+<h2>In short</h2>
+<ul>
+<li>Your rooms, photos, notes and settings stay in your device's browser. The app has no account, no server and no analytics.</li>
+<li>AI is off by default. You turn it on service by service, after reading the information.</li>
+<li>Before each send to an AI, a preview shows every image and all the text. Nothing is sent without your approval.</li>
+<li>Once data is sent, it cannot be taken back.</li>
+</ul>
+<h2>What each AI feature sends</h2>
+<div class="t"><table>
+<tr><th>Feature</th><th>Data</th><th>Service</th></tr>
+<tr><td>Image render</td><td>Room photo or 3D view, up to 3 photos of furniture to keep and 3 inspiration images; text: measurements, furniture, tastes, budget, planned purchases, notes, names of adjoining rooms, sun exposure</td><td>Google (Gemini API) or OpenAI, as you choose</td></tr>
+<tr><td>Zone retouch</td><td>The part of the image around the area, twice (as is and marked), and your request</td><td>Google (Gemini API) or OpenAI</td></tr>
+<tr><td>Emptied room</td><td>The whole image and an instruction</td><td>Google (Gemini API) or OpenAI</td></tr>
+<tr><td>Furniture detection</td><td>The photo, the room's measurements and openings, the names given to walls</td><td>Google (Gemini API) or OpenAI, as you choose</td></tr>
+<tr><td>Sharing to the Gemini app</td><td>Photo, 3D view or plan, ticked inspiration images, request text</td><td>The app you pick in the share menu</td></tr>
+</table></div>
+<p>Your key is sent to the service it belongs to, and to no other: when you save or check it, then with each request. As with any site, the service also sees your IP address, browser type and the address of the app's site.</p>
+<h2>Your two choices</h2>
+<ul>
+<li><strong>Limited data</strong> (default): objects only, no people. A photo is sent only if you confirm that nobody is visible in it. You can mask an area: the mask is painted into the image that is sent.</li>
+<li><strong>Full data</strong> (you turn it on yourself): a photo with someone in it can be sent, face included.</li>
+</ul>
+<p>The app does not detect people: in limited mode, protection relies on you checking each image. Papers, screens or letters visible in a photo are sent too, unless you mask them.</p>
+<p>In both cases, the image is rebuilt without date, place or device model. Each request tells the AI not to identify anyone and not to judge looks or age; this is an instruction, and the app cannot guarantee that the service follows it.</p>
+<h2>What the services do</h2>
+<div class="t"><table>
+<tr><th>Service</th><th>How long data is kept</th><th>Training or product improvement</th><th>Official source</th></tr>
+<tr><td>Google, Gemini API</td><td>55 days to detect abuse, with possible access by authorised employees. AI Studio account logs: 55 days at most by default, adjustable.</td><td>No with a paid key, nor in the European Economic Area, Switzerland and the United Kingdom. Elsewhere, with a free key: yes, and people may read it. Minimum age: 18.</td><td><a href="https://ai.google.dev/gemini-api/terms" rel="noopener">Terms</a> (28 April 2026), <a href="https://ai.google.dev/gemini-api/docs/usage-policies" rel="noopener">abuse monitoring</a> (9 June 2026), <a href="https://ai.google.dev/gemini-api/docs/logs-policy" rel="noopener">logs</a> (26 October 2026)</td></tr>
+<tr><td>OpenAI, API</td><td>Up to 30 days to detect abuse, longer if the law requires it. An image flagged by the child-safety filter may be kept for review.</td><td>Not by default, unless you agreed to it in your OpenAI account.</td><td><a href="https://developers.openai.com/api/docs/guides/your-data" rel="noopener">Data sent to the API</a> (undated page)</td></tr>
+<tr><td>Google, Gemini app</td><td>18 months by default, adjustable. Chats reviewed by people: up to 3 years, even after deletion.</td><td>Yes, unless you turn this setting off in your Gemini history.</td><td><a href="https://support.google.com/gemini/answer/13594961" rel="noopener">Gemini app privacy</a> (14 December 2026)</td></tr>
+</table></div>
+<p>In brackets: the update date shown by the page when it was checked. These rules may change: if in doubt, the official page prevails.</p>
+<h2>Cost</h2>
+<p>The Google and OpenAI APIs bill requests to your key. The app estimates the cost and blocks calls above your monthly cap; only the service's invoice is authoritative.</p>
+<h2>Turning AI off, erasing</h2>
+<ul>
+<li>Project › Data › “AI and privacy”: turn off one service or all of them. A send in progress is stopped, but what was already sent stays with the service.</li>
+<li>“Forget the key”, in the Renders tab, erases it from the device. Delete it in your account with the service too.</li>
+<li>Clearing the site's data in the browser removes everything the app has stored.</li>
+</ul>
+<h2>What leaves without AI</h2>
+<ul>
+<li>The full backup contains your photos and notes. It goes wherever you send it.</li>
+<li>Searching for a piece of furniture opens the shop's site with a few words and a width.</li>
+<li>The site hosting the app receives the usual file requests, like any site.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

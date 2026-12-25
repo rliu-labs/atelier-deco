@@ -625,17 +625,17 @@ function quizClick(d){const q=quiz(),P=S.profile;
 function renderPhotos(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
   $('#photoGrid').innerHTML=list.map(p=>$h`<div class="ph ${r.photo===p.id?'sel':''}"><img src="${p.url}" alt="Photo de ${esc(r.name)}">${r.photo===p.id?$h`<span class="tag">Pour le rendu</span>`:p.gen?$h`<span class="tag">Vidée par l'IA</span>`:''}<div class="bar"><button data-pick="${esc(p.id)}">${r.photo===p.id?$t('Choisie'):$t('Choisir')}</button><button data-pmphoto="${esc(p.id)}">Mesurer</button><button data-detphoto="${esc(p.id)}">Meubles</button><button data-ptphoto="${esc(p.id)}">Peindre</button><button data-phmore="${esc(p.id)}">Plus…</button><button class="danger" data-delphoto="${esc(p.id)}">Suppr.</button></div></div>`).join('')||$h`<p class="small">Pas encore de photo pour « ${esc(r.name)} ».</p>`}
 function renderRendu(){const r=room(),ph=r.photo&&PH.get(r.photo);
-  $('#renduCard').innerHTML=$h`<h2>Préparer le rendu Gemini</h2><p class="lead">L'app écrit la demande à partir de ton plan coté et de ta fiche de goûts. Gemini fait l'image, gratuitement.</p>
+  $('#renduCard').innerHTML=$h`<h2>Préparer le rendu Gemini</h2><p class="lead">L'app écrit la demande à partir de ton plan coté et de ta fiche de goûts. Tu peux la partager vers l'appli Gemini, après un aperçu.</p>
   <div class="chips" role="group" aria-label="Type de rendu">${[['photo',$t('Redécorer ma photo')],['plan3d',$t('Depuis la vue 3D')],['agencement',$t('Idées d\'agencement')]].map(([k,t])=>$h`<button data-mode="${k}" class="chip ${S.mode===k?'on':''}">${t}</button>`).join('')}</div>
   <div style="margin:12px 0">${S.mode==='photo'?(ph?`<img src="${ph.url}" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:10px">`:$h`<div class="msg w">Choisis d'abord une photo de la pièce dans l'onglet Style › Images.</div>`):S.mode==='plan3d'?$h`<p class="small">L'image jointe sera une vue 3D de ta pièce et de tes meubles, avec le point de vue réglé dans l'onglet Plan.</p>`:$h`<p class="small">Gemini te proposera trois agencements cotés, que tu pourras reproduire sur le plan.</p>`}</div>
   <label class="f">Consignes pour ce rendu<textarea data-b="room.extra" id="extra" placeholder="ex. garder le lit contre le mur C, ajouter une liseuse">${esc(r.extra)}</textarea></label>
   <div class="chips" style="margin-bottom:12px">${QUICK.map(q=>$h`<button class="chip" data-quick="${esc(q)}">＋ ${esc(q)}</button>`).join('')}</div>
   <label class="f">Prompt (modifiable)<textarea id="prompt" style="min-height:220px;font-size:14px">${esc(buildPrompt())}</textarea></label>
   <div class="bar"><button class="pri" data-share>${canShareFiles()?$t('Copier et partager vers Gemini'):$t('Copier le prompt et préparer l\'image')}</button><button data-copy>Copier le prompt seul</button><button data-regen class="ghost">Régénérer</button></div>
-  <ol class="steps small" style="margin-top:14px"><li>Appuie sur le bouton bleu : le prompt est copié.</li><li>${canShareFiles()?$t('Choisis Gemini dans le menu de partage : l\'image part avec.'):$t('Garde l\'image affichée (appui long pour l\'enregistrer).')}</li><li>Dans <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>, joins l'image si besoin, colle le prompt et envoie.</li><li>Pas satisfait ? Réponds à Gemini « garde la pièce identique, change seulement… ».</li></ol>`;renderIA()}
+  <ol class="steps small" style="margin-top:14px"><li>Appuie sur le premier bouton, vérifie l'aperçu, puis envoie : le prompt est copié.</li><li>${canShareFiles()?$t('Choisis Gemini dans le menu de partage : l\'image part avec.'):$t('Garde l\'image affichée (appui long pour l\'enregistrer).')}</li><li>Dans <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>, joins l'image si besoin, colle le prompt et envoie.</li><li>Pas satisfait ? Réponds à Gemini « garde la pièce identique, change seulement… ».</li></ol>`;renderIA()}
 function renderData(){setTimeout(renderHist);
   $('#dataCard').innerHTML=$h`<h2>Données et installation</h2>
-  <p class="lead">Tes données sont enregistrées sur ce téléphone. Rien n'en sort sans ton action : rendu ou détection de meubles par IA, partage, sauvegarde. ${persistOK||db?$t('Stockage local actif.'):$h`<strong>Stockage local indisponible ici</strong> : exporte tes données avant de fermer.`}</p>
+  <p class="lead">Tes données sont enregistrées sur ce téléphone. Rien n'en sort sans ton action : IA (éteinte au départ), partage, sauvegarde. ${persistOK||db?$t('Stockage local actif.'):$h`<strong>Stockage local indisponible ici</strong> : exporte tes données avant de fermer.`}</p>
   <div class="bar"><button class="pri" data-install ${installEvt?'':'hidden'}>Installer l'app sur l'écran d'accueil</button></div>
   <p class="small" id="instHint">${installEvt?'':$t('Pour l\'installer : ouvre l\'app depuis son adresse web dans Chrome, menu ⋮, puis « Ajouter à l\'écran d\'accueil ».')}</p>
   <h3 style="margin-top:16px">Sauvegarde hors du téléphone</h3>
@@ -695,12 +695,14 @@ $('#langSel').addEventListener('change',async e=>{const l=e.target.value;
   if(!db||!I18N.setLang(l)){e.target.value=I18N.lang;return toast('Stockage local indisponible : la langue ne peut pas être changée.')}
   location.reload()});
 async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
-async function doShare(){const text=$('#prompt').value,ok=await copy(text),r=room();let blob=null,name='piece.png';
-  try{if(S.mode==='photo'){const ph=r.photo&&PH.get(r.photo);if(ph){blob=ph.blob;name='photo-piece.jpg'}}else if(S.mode==='plan3d'){blob=await snap3D();name='vue-3d.png'}else{blob=await planPNG();name='plan-cote.png'}}catch(e){}
+async function doShare(){if(!aiNeed('partage'))return;const r=room();let blob=null,what='',app=false;
+  try{if(S.mode==='photo'){const ph=r.photo&&PH.get(r.photo);if(ph){blob=ph.blob;what=$t('la photo de la pièce')}}else if(S.mode==='plan3d'){blob=await snap3D();what=$t('la vue 3D de la pièce');app=appOnly(r)}else{blob=await planPNG();what=$t('le plan coté');app=true}}catch(e){}
   const extra=S.mode==='agencement'?[]:moods(r).filter(p=>p.use);
-  if(blob&&canShareFiles()){try{const files=[new File([blob],name,{type:blob.type||'image/png'}),...extra.map((p,i)=>new File([p.blob],`inspiration-${i+1}.jpg`,{type:'image/jpeg'}))];await navigator.share({files:navigator.canShare({files})?files:files.slice(0,1),text});toast(ok?$t('Prompt copié. Colle-le dans Gemini si le texte n\'est pas passé.'):$t('Partage lancé.'));return}catch(e){if(e.name==='AbortError')return}}
-  const url=blob?URL.createObjectURL(blob):null;
-  modal($h`<h3>${ok?$t('Prompt copié'):$t('Copie le prompt ci-dessous')}</h3>${url?$h`<p class="small">Appui long sur l'image pour l'enregistrer, puis joins-la dans Gemini.</p><img src="${url}" alt="Image à joindre">${extra.map(p=>$h`<img src="${p.url}" alt="Inspiration">`).join('')}`:''}${ok?'':$h`<textarea readonly style="min-height:200px">${esc(text)}</textarea>`}<div class="bar"><a class="btn pri" href="https://gemini.google.com/app" target="_blank" rel="noopener">Ouvrir Gemini</a><button data-close>Fermer</button></div>`)}
+  try{await aiPreview({prov:'partage',title:$t('Vérifie avant de partager'),text:$('#prompt').value,imgs:[...(blob?[{blob,what,app}]:[]),...extra.map(p=>({blob:p.blob,what:$t('une image d\'inspiration (ambiance, couleurs, matières seulement)')}))],run:shareRun})}catch(e){toast($t('Une image n\'a pas pu être préparée.'))}}
+async function shareRun(tk){const text=aiTxt(tk);try{await aiGuard('partage',tk)}catch(e){return toast(e.message)}const ok=await copy(text);
+  if(tk.imgs.length&&canShareFiles()){try{const files=tk.imgs.map((x,i)=>new File([x.blob],`image-${i+1}.jpg`,{type:'image/jpeg'}));await navigator.share({files:navigator.canShare({files})?files:files.slice(0,1),text});toast(ok?$t('Prompt copié. Colle-le dans Gemini si le texte n\'est pas passé.'):$t('Partage lancé.'));return}catch(e){if(e.name==='AbortError')return}}
+  const urls=tk.imgs.map(x=>URL.createObjectURL(x.blob));
+  modal($h`<h3>${ok?$t('Prompt copié'):$t('Copie le prompt ci-dessous')}</h3>${urls.length?$h`<p class="small">Appui long sur l'image pour l'enregistrer, puis joins-la dans Gemini.</p>${urls.map(u=>$h`<img src="${u}" alt="Image à joindre">`).join('')}`:''}${ok?'':$h`<textarea readonly style="min-height:200px">${esc(text)}</textarea>`}<div class="bar"><a class="btn pri" href="https://gemini.google.com/app" target="_blank" rel="noopener">Ouvrir Gemini</a><button data-close>Fermer</button></div>`)}
 
 /* ---------- UI utilitaires ---------- */
 let undoFn=null,toastT=null;
@@ -1717,7 +1719,7 @@ const PROVIDERS={gemini:{name:'Google Gemini (Nano Banana)',keyUrl:'https://aist
   openai:{name:'OpenAI (gpt-image)',keyUrl:'https://platform.openai.com/api-keys',ph:'sk-…',re:/^[A-Za-z0-9_\-]{20,200}$/,kv:'oaikey',model:'gpt-image-1'}};
 let GEM={key:'',okey:'',provider:'gemini',omodel:'gpt-image-1',model:GEM_MODELS[0].id,n:3,size:'1K',furn:true,guide:true},GEMST={},GEMRUN=null,GEMAV=null;
 const gemCurKey=()=>GEM.provider==='openai'?GEM.okey:GEM.key;
-async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s;BUD=budClean(await kvGet('gembudget'));LOG=logClean(await kvGet('gemlog'))}catch(e){}}
+async function gemLoad(){try{GEM.key=(await kvGet('gemkey'))||'';GEM.okey=(await kvGet('oaikey'))||'';const c=await kvGet('gemcfg');if(c&&typeof c==='object'){if(c.provider in PROVIDERS)GEM.provider=c.provider;if(typeof c.omodel==='string'&&/^[A-Za-z0-9.\-_]{3,60}$/.test(c.omodel))GEM.omodel=c.omodel;GEM.guide=c.guide!==false;if(typeof c.model==='string'&&/^[a-z0-9.\-]{3,60}$/.test(c.model))GEM.model=c.model;if([1,2,3,4].includes(c.n))GEM.n=c.n;if(['1K','2K'].includes(c.size))GEM.size=c.size;GEM.furn=c.furn!==false}const s=await kvGet('gemstats');if(s&&typeof s==='object')GEMST=s;BUD=budClean(await kvGet('gembudget'));AIP=await aiRead();LOG=logClean(await kvGet('gemlog'))}catch(e){}}
 function gemCfgSave(){kvSet('gemcfg',{provider:GEM.provider,omodel:GEM.omodel,model:GEM.model,n:GEM.n,size:GEM.size,furn:GEM.furn,guide:GEM.guide})}
 const gemPrice=(m,s)=>{if(GEM.provider!=='gemini')return null;const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.p['1K']:null};
 const curModel=()=>GEM.provider==='openai'?GEM.omodel:GEM.model;
@@ -1755,6 +1757,140 @@ const gemImgUsd=(m,s)=>{const x=GEM_MODELS.find(q=>q.id===m);return x?x.p[s]||x.
 const gemTokUsd=u=>u&&typeof u==='object'?((+u.promptTokenCount||0)*TAR.gemini.texte.entree+((+u.candidatesTokenCount||0)+(+u.thoughtsTokenCount||0))*TAR.gemini.texte.sortie)/1e6:0;// tarif texte prudent, par million de jetons
 function oaiUsd(u){if(!u||typeof u!=='object')return BUD_OAI;const T=TAR.openai.jetons;const d=u.input_tokens_details||{},tx=+d.text_tokens,im=+d.image_tokens,inT=+u.input_tokens||0,out=+u.output_tokens||0;
   const inUsd=Number.isFinite(tx)&&Number.isFinite(im)&&tx+im>0?(tx*T.texteEntree+im*T.imageEntree)/1e6:inT*T.imageEntree/1e6;const v=inUsd+out*T.sortie/1e6;return v>0?v:BUD_OAI}
+/* ---------- IA et confidentialité : accord, réglage, aperçu, contrôle à l'envoi ----------
+   Aucune donnée ne part vers une IA sans trois choses : un accord donné pour ce service (éteint au départ), un aperçu
+   validé de ce qui part, et un dernier contrôle juste avant l'envoi (aiGuard) qui relit le réglage enregistré.
+   L'envoi se fait à partir du « ticket » créé par l'aperçu : ce qui n'a pas été montré ne peut pas partir.
+   Réglage rangé à part (IndexedDB « iaprefs »), jamais dans l'état S ni les sauvegardes : importer une sauvegarde n'allume pas l'IA.
+   Durées et conditions : relevées sur les pages officielles listées dans « src », à la date AI_CHECK.
+   Si ce texte change sur le fond, augmenter AI_V : l'IA s'éteint et l'accord est redemandé. */
+const AI_V=1,AI_CHECK='2026-12-25';
+const AI_SVC={
+  gemini:{name:'Google (API Gemini)',keep:'Jusqu\'à 55 jours, pour repérer les abus. Des employés autorisés de Google peuvent alors y accéder. Les journaux de ton compte AI Studio peuvent aussi garder les demandes, 55 jours au plus par défaut.',
+    train:'Non avec une clé payante, ni en Europe, en Suisse ou au Royaume-Uni. Ailleurs, avec une clé gratuite, Google peut s\'en servir pour améliorer ses produits et des personnes peuvent les lire.',
+    pay:'Oui : les demandes sont facturées par Google sur ta clé. Le plafond de dépense de l\'app limite le risque.',
+    src:[['Conditions de l\'API Gemini','https://ai.google.dev/gemini-api/terms'],['Surveillance des abus','https://ai.google.dev/gemini-api/docs/usage-policies'],['Journaux','https://ai.google.dev/gemini-api/docs/logs-policy']]},
+  openai:{name:'OpenAI (API)',keep:'Jusqu\'à 30 jours, pour repérer les abus, ou plus si la loi l\'exige. Une image signalée par leur filtre de protection des mineurs peut être gardée pour être examinée.',
+    train:'Non par défaut, sauf si tu l\'as accepté dans ton compte OpenAI.',
+    pay:'Oui : les demandes sont facturées par OpenAI sur ta clé. Le plafond de dépense de l\'app limite le risque.',
+    src:[['Données envoyées à l\'API OpenAI','https://developers.openai.com/api/docs/guides/your-data']]},
+  partage:{name:'Google (appli Gemini, par le menu de partage)',keep:'18 mois par défaut, durée à changer dans ton compte Google. Les échanges relus par des personnes sont gardés jusqu\'à 3 ans, même si tu effaces ton historique.',
+    train:'Oui, sauf si tu coupes ce réglage dans l\'historique de Gemini. Des personnes peuvent relire une partie des échanges.',
+    pay:'Selon ton compte Google. L\'app ne facture rien et ne voit pas ce coût. Si tu choisis une autre appli que Gemini, ce sont ses règles qui s\'appliquent.',
+    src:[['Confidentialité de l\'appli Gemini','https://support.google.com/gemini/answer/13594961']]}};
+const aiHas=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+function aiClean(o){const c={v:AI_V,ok:{},mode:'limite'};if(!o||typeof o!=='object'||o.v!==AI_V)return c;
+  for(const k of Object.keys(AI_SVC))if(o.ok&&o.ok[k]===true)c.ok[k]=true;if(o.mode==='complet')c.mode='complet';return c}
+let AIP=aiClean(null);
+const aiOn=p=>AIP.ok[p]===true,aiAny=()=>Object.keys(AI_SVC).some(aiOn),aiFull=()=>AIP.mode==='complet';
+// Copie immédiate dans localStorage le temps que l'écriture se termine : fermer l'app juste après « Éteindre » n'annule pas le choix.
+const AI_WAIT='atelier-deco-ia';
+async function aiRead(){let w=null;try{w=JSON.parse(localStorage.getItem(AI_WAIT))}catch(e){}return aiClean(w||await kvGet('iaprefs'))}
+async function aiSave(){const j=JSON.stringify(AIP);try{localStorage.setItem(AI_WAIT,j)}catch(e){}renderIA();renderAI();
+  if(await kvSet('iaprefs',JSON.parse(j)))try{if(localStorage.getItem(AI_WAIT)===j)localStorage.removeItem(AI_WAIT)}catch(e){}}
+function aiStop(){if(GEMRUN)GEMRUN.abort();if(DET&&DET.busy)DET.busy.abort()}
+const aiErr=t=>Object.assign(new Error(t),{ia:true});
+// Règle ajoutée à chaque demande, quel que soit le réglage.
+const AI_RULE='Règle de confidentialité, impérative : si une personne apparaît sur une image, ne l\'identifie pas, ne la décris pas et ne donne aucun avis sur son physique ni sur son âge. N\'ajoute aucune personne. Un rectangle noir uni cache un élément : n\'essaie pas de deviner ce qu\'il cache.';
+/* Un JPEG refait par l'app ne contient que l'image. Tout bloc EXIF, XMP, IPTC ou commentaire (date, lieu, appareil) fait refuser l'envoi. */
+function jpegPlain(u){if(u.length<4||u[0]!==0xFF||u[1]!==0xD8)return false;let i=2;
+  while(i+3<u.length){if(u[i]!==0xFF)return false;const m=u[i+1];if(m===0xFF){i++;continue}if(m===0xDA)return true;if((m>=0xE0&&m<=0xEF&&m!==0xE0&&m!==0xE2&&m!==0xEE)||m===0xFE)return false;i+=2+(u[i+2]<<8|u[i+3])}
+  return false}
+const AI_TK=new WeakMap();// ticket validé dans l'aperçu -> nombre d'envois restants
+/* Dernier contrôle, juste avant chaque envoi. L'accord et le réglage doivent être bons en mémoire ET dans le stockage
+   (un autre onglet a pu éteindre l'IA). tk=null : simple vérification de clé, sans image ni texte. */
+async function aiGuard(prov,tk){let plain=true;if(tk&&AI_TK.has(tk))for(const x of tk.imgs)if(!jpegPlain(new Uint8Array(await x.blob.arrayBuffer())))plain=false;
+  const st=await aiRead();
+  if(!aiOn(prov)||st.ok[prov]!==true)throw aiErr($t('L\'IA est éteinte pour ce service : rien n\'a été envoyé.'));
+  if(tk===null)return;
+  const left=tk&&AI_TK.get(tk);if(!left||tk.prov!==prov)throw aiErr($t('Envoi bloqué : cette demande n\'a pas été validée dans un aperçu.'));
+  if(!(aiFull()&&st.mode==='complet')&&tk.imgs.some(x=>!x.app&&x.person!==false))throw aiErr($t('Envoi bloqué : le réglage « Données limitées » interdit une image où une personne peut être visible.'));
+  if(!plain)throw aiErr($t('Envoi bloqué : une image contient encore des informations cachées (date, lieu).'));
+  AI_TK.set(tk,left-1)}
+const aiTxt=(tk,k=0)=>tk.suffix[k]?tk.text+'\n'+tk.suffix[k]:tk.text;
+const aiDate=()=>new Date(AI_CHECK+'T12:00:00Z').toLocaleDateString(LOC,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+/* Information affichée à l'activation, relisible à tout moment dans Projet › Données. */
+function aiInfo(p,why){if(!aiHas(AI_SVC,p))return;const V=AI_SVC[p],on=aiOn(p),part=p==='partage';
+  modal($h`<h3>${on?$t('L\'IA et tes données'):$t('Activer l\'IA ?')}</h3>${why?$h`<div class="msg w" style="margin:0 0 10px">${esc(why)}</div>`:''}
+  <dl class="aidl"><dt>Chez qui</dt><dd>${esc($t(V.name))}</dd>
+  <dt>Ce qui part</dt><dd>${part?$t('Les images et le texte que tu valides dans l\'aperçu.'):$t('Les images et le texte que tu valides dans l\'aperçu, et ta clé.')} ${$t('Le texte contient tes cotes, tes meubles, tes goûts, ton budget, tes achats, tes notes et les noms de tes pièces.')}</dd>
+  <dt>Ce qui ne part jamais</dt><dd>La date et le lieu enregistrés dans tes photos, tes autres photos et tes sauvegardes.</dd>
+  <dt>Combien de temps c'est gardé</dt><dd>${esc($t(V.keep))}</dd>
+  <dt>Entraîner ou améliorer des produits</dt><dd>${esc($t(V.train))}</dd>
+  <dt>Payant</dt><dd>${esc($t(V.pay))}</dd></dl>
+  <p><strong>Une donnée envoyée ne peut plus être reprise.</strong></p>
+  <p class="small">Pour éteindre l'IA : Projet › Données › « IA et confidentialité ».</p>
+  <p class="note">Vérifié le ${esc(aiDate())} : ${V.src.map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${esc($t(t))}</a>`).join(', ')}. Ces règles peuvent changer. <a href="confidentialite.html" target="_blank" rel="noopener">Page de confidentialité</a></p>
+  <div class="bar">${on?$h`<button data-close>Fermer</button><button class="danger" data-aioff="${p}" data-close>Éteindre l'IA</button>`:$h`<button class="pri" data-aiyes="${p}">Activer</button><button data-close>Pas maintenant</button>`}</div>`)}
+// Vrai si le service est allumé ; sinon explique pourquoi la fonction est indisponible et propose l'information.
+function aiNeed(p){if(aiOn(p))return true;aiInfo(p,$t('Cette fonction a besoin de l\'IA, qui est éteinte.'));return false}
+const AI_FN=[['Rendu d\'image',()=>GEM.provider],['Retouche d\'une zone',()=>GEM.provider],['Pièce vidée',()=>GEM.provider],['Détection des meubles',()=>GEM.provider],['Partage vers l\'appli Gemini',()=>'partage']];
+function aiFnWhy(p){if(!aiOn(p))return $h`indisponible : l'IA est éteinte pour ${$t(AI_SVC[p].name)}`;if(p==='partage')return'';
+  if(!(p==='openai'?GEM.okey:GEM.key))return $t('indisponible : il manque ta clé (onglet Rendus)');if(budState()==='block')return $t('indisponible : le plafond de dépense est atteint');return''}
+function renderAI(){const el=$('#aiCard');if(!el||!S)return;
+  el.innerHTML=$h`<h2>IA et confidentialité</h2><p class="lead">${aiAny()?$t('L\'IA est allumée. Chaque envoi demande ton accord, après un aperçu.'):$t('L\'IA est éteinte. Aucune image ni aucun texte ne part vers une IA.')}</p>
+  ${Object.entries(AI_SVC).map(([k,V])=>$h`<div class="item"><strong>${esc($t(V.name))}</strong> · ${aiOn(k)?$t('allumée'):$t('éteinte')}<div class="bar">${aiOn(k)?$h`<button data-aiinfo="${k}">Relire l'information</button><button class="danger" data-aioff="${k}">Éteindre</button>`:$h`<button data-aiinfo="${k}">Lire et activer</button>`}</div></div>`).join('')}
+  ${aiAny()?$h`<div class="bar"><button class="danger" data-aioff="tout">Tout éteindre</button></div>`:''}
+  <h3 style="margin-top:16px">Ce que l'IA peut recevoir</h3>
+  <div role="radiogroup" aria-label="Ce que l'IA peut recevoir"><label class="aimode"><input type="radio" name="aimode" value="limite" ${aiFull()?'':'checked'}><span><b>Données limitées</b> (objets seuls, sans personnes)<small>Tu gagnes : aucune image ne part sans que tu confirmes que personne n'y est visible. Tu peux masquer une zone. Rien de plus ne part.</small></span></label>
+  <label class="aimode"><input type="radio" name="aimode" value="complet" ${aiFull()?'checked':''}><span><b>Données complètes</b> (avec visage)<small>Tu gagnes : tu peux envoyer une photo où quelqu'un apparaît, sans la masquer. En plus, part : l'image de cette personne, visage compris.</small></span></label></div>
+  <p class="note">L'app ne sait pas reconnaître une personne toute seule : c'est toi qui regardes chaque image dans l'aperçu. Dans les deux cas, la date et le lieu sont retirés, et l'IA reçoit la consigne de n'identifier personne et de ne juger ni le physique ni l'âge.</p>
+  <h3 style="margin-top:16px">Fonctions</h3><ul class="small" style="margin:0;padding-left:18px">${AI_FN.map(([t,f])=>{const w=aiFnWhy(f());return $h`<li>${esc($t(t))} : ${w?esc(w):$t('disponible')}</li>`}).join('')}</ul>
+  <p class="small"><a href="confidentialite.html" target="_blank" rel="noopener">Page de confidentialité</a></p>`}
+/* ---------- Aperçu avant envoi ----------
+   o : {prov, title, text, suffix (un par variante), imgs:[{blob,what,app,pair,enc}], n (envois permis), cost, note, run(ticket)}.
+   app : image dessinée par l'app sans aucune photo dedans. pair : même cadrage que l'image n° pair, suit sa réponse et ses masques. */
+let AP=null;
+const apFree=()=>{if(AP)AP.imgs.forEach(x=>URL.revokeObjectURL(x.url))};
+async function aiPreview(o){if(!aiNeed(o.prov))return;const imgs=[];
+  for(const x of o.imgs){const blob=x.enc?x.blob:await shrink(x.blob,2048);imgs.push({what:x.what,app:x.app===true,pair:x.pair,orig:blob,blob,url:URL.createObjectURL(blob),rects:[],person:null})}
+  apFree();AP={prov:o.prov,title:o.title,text:o.text.slice(0,28000)+'\n\n'+$t(AI_RULE),suffix:o.suffix||[],n:o.n||1,cost:o.cost||'',note:o.note||'',run:o.run,imgs,mask:-1,busy:false,txt:false};apDraw(true)}
+const apAsk=x=>!x.app&&x.pair==null&&!aiFull();
+function apWhy(){if(AP.busy)return $t('Masque en cours…');if(aiFull())return'';const q=AP.imgs.filter(apAsk);
+  if(q.some(x=>x.person===true))return $t('« Données limitées » : une image où une personne est visible ne peut pas partir. Masque la personne, choisis une autre photo, ou change le réglage dans Projet › Données.');
+  return q.some(x=>x.person===null)?$t('Pour chaque photo, dis si une personne est visible.'):''}
+function apDraw(first){const w=$('#modal'),y=w.scrollTop,why=apWhy();
+  modal($h`<h3>${esc(AP.title)}</h3><p>Ces données quittent ton téléphone et sont reçues par <strong>${esc($t(AI_SVC[AP.prov].name))}</strong>. Une fois envoyées, elles ne peuvent plus être reprises.</p>
+  ${AP.imgs.map((x,i)=>$h`<div class="item"><div class="apim${AP.mask===i?' on':''}" data-apim="${i}"><img src="${x.url}" alt="Image envoyée ${i+1}" draggable="false"><i hidden></i></div><p class="small" style="margin:4px 0">Image ${i+1} : ${esc(x.what)}</p>
+    ${x.app?$h`<p class="note">Dessinée par l'app, sans photo.</p>`:x.pair!=null?$h`<p class="note">Même image que la ${x.pair+1} : elle suit ta réponse et tes masques.</p>`:$h`${apAsk(x)?$h`<div class="chips" role="group" aria-label="Personne visible ?"><button class="chip ${x.person===false?'on':''}" aria-pressed="${x.person===false}" data-apwho="${i}:non">Personne n'est visible</button><button class="chip ${x.person===true?'on':''}" aria-pressed="${x.person===true}" data-apwho="${i}:oui">Quelqu'un est visible</button></div>`:''}<div class="bar"><button data-apmask="${i}">${AP.mask===i?$t('Trace un rectangle sur l\'image'):$t('Masquer une zone')}</button>${x.rects.length?$h`<button class="ghost" data-apunmask="${i}">Retirer les masques</button>`:''}</div>`}</div>`).join('')}
+  <details id="apTxt"${AP.txt?' open':''}><summary>Texte envoyé (à lire : il peut contenir tes notes)</summary><pre class="aptxt">${esc(AP.text)}</pre>${AP.suffix.filter(Boolean).length?$h`<p class="small">Ajouté selon la variante :</p><pre class="aptxt">${esc(AP.suffix.join('\n'))}</pre>`:''}</details>
+  ${AP.imgs.length?$h`<p class="small">Date et lieu retirés des images.</p>`:''}${AP.n>1&&AP.suffix.length?$h`<p class="small">Envoyé ${AP.n} fois, une par variante.</p>`:''}
+  ${aiFull()&&AP.imgs.some(x=>!x.app)?$h`<div class="msg w">Réglage « Données complètes » : si une personne est visible, son image part aussi. Demande-lui son accord.</div>`:''}
+  ${AP.note?$h`<div class="msg w">${esc(AP.note)}</div>`:''}${AP.cost?$h`<p class="small">Coût : ${AP.cost}</p>`:''}
+  ${why?$h`<div class="msg w" id="apWhy">${esc(why)}</div>`:''}
+  <div class="bar"><button class="pri" data-apgo ${why?'disabled':''}>Envoyer</button><button data-close>Annuler</button></div>`);w.scrollTop=first?0:y}
+// Les masques sont peints dans l'image elle-même, à partir de l'originale : ce qui est dessous ne part pas.
+async function apPaint(i){const all=AP.imgs.filter((x,k)=>k===i||x.pair===i),R=AP.imgs[i].rects,A=AP;A.busy=true;apDraw();
+  try{for(const x of all){let b=x.orig;if(R.length){const im=await blobImg(x.orig),c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);g.fillStyle='#000';R.forEach(q=>g.fillRect(Math.floor(q[0]*c.width),Math.floor(q[1]*c.height),Math.ceil(q[2]*c.width)+1,Math.ceil(q[3]*c.height)+1));b=await cvBlob(c)}
+    if(AP!==A)return;URL.revokeObjectURL(x.url);x.blob=b;x.url=URL.createObjectURL(b);x.person=null}A.busy=false}
+  catch(e){if(AP===A){AP=null;$('#modal').style.display='none';toast($t('Une image n\'a pas pu être préparée.'))}return}
+  if(AP===A&&$('#modal').style.display==='block')apDraw()}
+{const mb=$('#modalBody');let D=null;const at=(e,b)=>[Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))];
+ const box=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])];
+ mb.addEventListener('pointerdown',e=>{const f=e.target.closest('[data-apim]');if(!f||!AP||AP.busy||AP.mask!==+f.dataset.apim)return;e.preventDefault();const b=f.querySelector('img').getBoundingClientRect();D={f,id:e.pointerId,a:at(e,b)};try{f.setPointerCapture(e.pointerId)}catch(_){}});
+ mb.addEventListener('pointermove',e=>{if(!D||e.pointerId!==D.id)return;const m=D.f.querySelector('i'),q=box(D.a,at(e,D.f.querySelector('img').getBoundingClientRect()));m.hidden=false;m.style.cssText=`left:${q[0]*100}%;top:${q[1]*100}%;width:${q[2]*100}%;height:${q[3]*100}%`});
+ mb.addEventListener('pointerup',e=>{if(!D||e.pointerId!==D.id)return;const q=box(D.a,at(e,D.f.querySelector('img').getBoundingClientRect())),i=AP?AP.mask:-1;D=null;if(i<0)return;if(q[2]<.01||q[3]<.01)return apDraw();AP.imgs[i].rects.push(q);AP.mask=-1;apPaint(i)});
+ mb.addEventListener('pointercancel',()=>{if(D){D=null;if(AP)apDraw()}});
+ mb.addEventListener('toggle',e=>{if(AP&&e.target.id==='apTxt')AP.txt=e.target.open},true)}
+function aiClick(b,d){
+  if('aiinfo' in d){aiInfo(d.aiinfo);return true}
+  if(d.aiyes){if(!aiHas(AI_SVC,d.aiyes))return true;AIP.ok[d.aiyes]=true;aiSave();$('#modal').style.display='none';toast($t('IA activée. Rien ne part sans ton accord.'));return true}
+  if(d.aioff){if(d.aioff==='tout')AIP.ok={};else delete AIP.ok[d.aioff];aiStop();aiSave();$('#modal').style.display='none';toast($t('IA éteinte'));return true}
+  if('aifull' in d){AIP.mode='complet';aiSave();$('#modal').style.display='none';toast($t('Données complètes activées'));return true}
+  if(d.apwho&&AP){const[i,v]=d.apwho.split(':');if(AP.imgs[+i])AP.imgs[+i].person=v==='oui';apDraw();return true}
+  if(d.apmask&&AP){AP.mask=AP.mask===+d.apmask?-1:+d.apmask;apDraw();return true}
+  if(d.apunmask&&AP){AP.imgs[+d.apunmask].rects=[];apPaint(+d.apunmask);return true}
+  if('apgo' in d){const A=AP;if(!A||apWhy())return true;
+    const tk=Object.freeze({prov:A.prov,text:A.text,suffix:Object.freeze([...A.suffix]),imgs:Object.freeze(A.imgs.map(x=>Object.freeze({blob:x.blob,app:x.app,person:x.pair!=null?A.imgs[x.pair].person:x.person})))});
+    AI_TK.set(tk,A.n);apFree();AP=null;$('#modal').style.display='none';A.run(tk);return true}
+  return false}
+document.addEventListener('change',e=>{const t=e.target;if(t.name!=='aimode')return;
+  if(t.value!=='complet'){AIP.mode='limite';aiSave();toast($t('Données limitées activées'));return}
+  renderAI();// reste sur « limitées » tant que ce n'est pas confirmé
+  modal($h`<h3>Passer en données complètes ?</h3><p>Une photo où une personne est visible pourra partir sans masque, visage compris. Demande l'accord des personnes concernées.</p><p class="small">L'aperçu reste obligatoire avant chaque envoi. Tu peux revenir en arrière à tout moment, mais pas reprendre ce qui est déjà parti.</p><div class="bar"><button data-aifull>Activer les données complètes</button><button class="pri" data-close>Rester en données limitées</button></div>`)});
+// La vue 3D ne contient aucune photo, sauf papier peint photographié ou modèle 3D importé.
+const appOnly=r=>!(r.papier&&r.papier.walls&&r.papier.walls.length)&&!r.items.some(i=>i.glb);
+
 function gemInputs(){const r=room(),out=[];let base=null;
   if(S.mode==='photo'){const ph=r.photo&&PH.get(r.photo);if(ph)base={blob:ph.blob,what:$t('la photo actuelle de ma pièce (à redécorer)')}}
   const mo=moods(r).filter(p=>p.use).slice(0,3).map(p=>({blob:p.blob,what:$t('une image d\'inspiration (ambiance, couleurs, matières seulement)')}));
@@ -1819,8 +1955,9 @@ function budCardHTML(){const s=budSpent(),st=budState(),pct=Math.min(100,Math.ro
 function budRender(){const el=$('#budCard');if(el)el.innerHTML=budCardHTML();const g=$('[data-gemgo]');if(g&&budState()==='block')g.disabled=true}
 function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=curModel(),pr=gemPrice(m,GEM.size),st=GEMST[gemMonth()]||{n:0,usd:0};
   const PV=PROVIDERS[GEM.provider],provSel=$h`<label class="f">Fournisseur d'images<select id="gemProv">${Object.entries(PROVIDERS).map(([k,v])=>$h`<option value="${k}" ${k===GEM.provider?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`;
+  if(!aiOn(GEM.provider)){el.innerHTML=$h`<h2>Rendus IA dans l'app</h2><p class="lead">L'IA est éteinte pour ${esc($t(AI_SVC[GEM.provider].name))} : la génération d'images est indisponible et rien ne part.</p>${provSel}<div class="bar"><button class="pri" data-aiinfo="${GEM.provider}">Activer l'IA…</button>${gemCurKey()?$h`<button class="ghost" data-gemforget>Oublier la clé</button>`:''}</div><div id="gemOut" aria-live="polite"></div>`;return}
   if(!gemCurKey()){el.innerHTML=$h`<h2>Rendus IA dans l'app</h2><p class="lead">Avec ta propre clé, l'app envoie la photo, le plan coté et tes goûts au fournisseur choisi et range les variantes dans ta galerie.</p>${provSel}
-    <ol class="steps small"><li>Ouvre <a href="${PV.keyUrl}" target="_blank" rel="noopener">la page des clés de ${GEM.provider==='openai'?$t('OpenAI'):$t('Google AI Studio')}</a> et crée une clé. La génération d'images est payante : active la facturation et fixe une alerte de budget (ex. 5 $ par mois).</li>${GEM.provider==='gemini'?$h`<li>Conseillé : dans Google Cloud, limite la clé à « Generative Language API » et au site de l'app (ex. <code>https://rliu-labs.github.io/*</code>).</li>`:$h`<li>Conseillé : crée une clé avec des droits restreints et une limite de dépense mensuelle.</li>`}<li>Colle-la ci-dessous. Elle reste dans ce téléphone : elle n'est ni dans le dépôt, ni dans les sauvegardes.</li></ol>
+    <ol class="steps small"><li>Ouvre <a href="${PV.keyUrl}" target="_blank" rel="noopener">la page des clés de ${GEM.provider==='openai'?$t('OpenAI'):$t('Google AI Studio')}</a> et crée une clé. La génération d'images est payante : active la facturation et fixe une alerte de budget (ex. 5 $ par mois).</li>${GEM.provider==='gemini'?$h`<li>Conseillé : dans Google Cloud, limite la clé à « Generative Language API » et au site de l'app (ex. <code>https://rliu-labs.github.io/*</code>).</li>`:$h`<li>Conseillé : crée une clé avec des droits restreints et une limite de dépense mensuelle.</li>`}<li>Colle-la ci-dessous. Elle est gardée dans ce téléphone, ni dans le dépôt, ni dans les sauvegardes, et n'est envoyée qu'à ce fournisseur : dès l'enregistrement pour la vérifier, puis à chaque demande.</li></ol>
     <div class="row" style="align-items:end"><label class="f" style="margin:0;flex:1">Clé API<input id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="${PV.ph}"></label><button class="pri" data-gemsave>Enregistrer la clé</button></div>`;return}
   const {base,extra}=gemInputs(),noBase=S.mode==='photo'&&!base,agc=S.mode==='agencement',busy=!!GEMRUN;
   el.innerHTML=$h`<h2>Rendus IA dans l'app</h2><p class="lead">Envoie la demande ci-dessus à ${GEM.provider==='openai'?$t('OpenAI'):$t('Gemini')} et reçois ${GEM.n>1?$h`${GEM.n} variantes`:$t('une image')} directement dans ta galerie.</p>${provSel}
@@ -1835,28 +1972,33 @@ function renderIA(){const el=$('#iaCard');if(!el)return;const r=room(),m=curMode
   <div class="bar">${busy?$h`<button class="danger" data-gemstop>Arrêter</button>`:$h`<button class="pri" data-gemgo ${agc||noBase||budState()==='block'?'disabled':''}>Générer ${GEM.n>1?$h`${GEM.n} variantes`:$t('le rendu')}</button>`}<button data-gemtest>Vérifier la clé</button><button class="ghost" data-gemforget>Oublier la clé</button></div>
   <div id="gemOut" aria-live="polite"></div>
   <div id="budCard" style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)">${budCardHTML()}</div>`}
+{const _ri=renderIA;renderIA=function(){_ri();renderAI()}}
 function gemStatus(h){const o=$('#gemOut');if(o)o.innerHTML=h}
 function b64(blob){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(blob)})}
 function unb64(s,type){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:type||'image/png'})}
-async function gemFetch(url,opt){const h={...(opt&&opt.headers||{})};if(GEM.provider==='openai')h.Authorization='Bearer '+GEM.okey;else h['x-goog-api-key']=GEM.key;return fetch(url,{...opt,referrerPolicy:'origin',headers:h})}
-function gemErr(status,j){const m=(j&&j.error&&j.error.message)||'';
-  if(GEM.provider==='openai'){if(status===401)return $t('Clé refusée par OpenAI : vérifie-la ou crée-en une nouvelle.');if(status===403)return $t('Accès refusé : l\'organisation doit peut-être être vérifiée pour ce modèle d\'images.');if(status===404)return $t('Ce modèle n\'existe pas avec ta clé : vérifie son identifiant.');if(status===429)return $t('Quota atteint ou crédit épuisé. Vérifie la facturation puis réessaie.');if(status>=500)return $t('OpenAI est momentanément indisponible, réessaie dans un instant.');return $h`Erreur ${status}${m?$h` : ${m.slice(0,200)}`:''}`}
+// Seul point de sortie vers une IA. Le service, donc la clé jointe, se déduit de l'adresse : une clé ne part jamais chez l'autre fournisseur.
+async function gemFetch(url,opt,tk=null){const prov=url.startsWith(OAI_API)?'openai':url.startsWith(GEM_API.replace(/\/$/,''))?'gemini':'';if(!prov||(opt&&opt.method&&!tk))throw aiErr($t('Envoi bloqué : cette demande n\'a pas été validée dans un aperçu.'));
+  await aiGuard(prov,tk);if(opt&&opt.signal&&opt.signal.aborted)throw new DOMException('','AbortError');
+  const h={...(opt&&opt.headers||{})};if(prov==='openai')h.Authorization='Bearer '+GEM.okey;else h['x-goog-api-key']=GEM.key;return fetch(url,{...opt,referrerPolicy:'origin',headers:h})}
+const gemParts=async(tk,k)=>[{text:aiTxt(tk,k)},...await Promise.all(tk.imgs.map(async x=>({inline_data:{mime_type:'image/jpeg',data:await b64(x.blob)}})))];
+function gemErr(status,j,prov=GEM.provider){const m=(j&&j.error&&j.error.message)||'';
+  if(prov==='openai'){if(status===401)return $t('Clé refusée par OpenAI : vérifie-la ou crée-en une nouvelle.');if(status===403)return $t('Accès refusé : l\'organisation doit peut-être être vérifiée pour ce modèle d\'images.');if(status===404)return $t('Ce modèle n\'existe pas avec ta clé : vérifie son identifiant.');if(status===429)return $t('Quota atteint ou crédit épuisé. Vérifie la facturation puis réessaie.');if(status>=500)return $t('OpenAI est momentanément indisponible, réessaie dans un instant.');return $h`Erreur ${status}${m?$h` : ${m.slice(0,200)}`:''}`}
   if(status===400&&/API key/i.test(m))return $t('Clé refusée par Google : vérifie-la ou crée-en une nouvelle.');
   if(status===403)return $t('Accès refusé : la clé est peut-être limitée à un autre site ou à une autre API.');
   if(status===404)return $t('Ce modèle n\'est pas disponible avec ta clé : appuie sur « Vérifier la clé » puis choisis-en un autre.');
   if(status===429)return $t('Quota atteint ou facturation non activée (la génération d\'images n\'est pas gratuite). Réessaie dans une minute ou vérifie la facturation dans AI Studio.');
   if(status>=500)return $t('Google est momentanément indisponible, réessaie dans un instant.');
   return $h`Erreur ${status}${m?$h` : ${m.slice(0,200)}`:''}`}
-async function oaiOne(text,blobs,signal,size='1536x1024',fn='rendu'){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',text.slice(0,30000));fd.append('n','1');fd.append('size',size);
-  blobs.slice(0,16).forEach((b,i)=>fd.append('image[]',b,`image${i+1}.jpg`));
+async function oaiOne(tk0,k,signal,size='1536x1024',fn='rendu'){const fd=new FormData();fd.append('model',GEM.omodel);fd.append('prompt',aiTxt(tk0,k));fd.append('n','1');fd.append('size',size);
+  tk0.imgs.slice(0,16).forEach((x,i)=>fd.append('image[]',x.blob,`image${i+1}.jpg`));
   const tk=budReserve(BUD_OAI);let res,j=null;
-  try{res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+  try{res=await gemFetch(OAI_API+'images/edits',{method:'POST',signal,body:fd},tk0);try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
   if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}const d=j&&j.data&&j.data[0];
   if(!d||!d.b64_json){budCommit(tk,j&&j.usage?oaiUsd(j.usage):0,{fn,model:GEM.omodel,...oaiTok(j&&j.usage)});throw new Error($t('OpenAI n\'a pas renvoyé d\'image cette fois.'))}
   budCommit(tk,oaiUsd(j.usage),{fn,model:GEM.omodel,...oaiTok(j.usage)});return{img:unb64(d.b64_json,'image/png'),txt:''}}
-async function gemOne(parts,signal,ratio,fn='rendu'){const body={contents:[{role:'user',parts}],generationConfig:{responseModalities:['TEXT','IMAGE'],...(ratio?{imageConfig:{aspectRatio:ratio}}:{})}};
+async function gemOne(tk0,k,signal,ratio,fn='rendu'){const body={contents:[{role:'user',parts:await gemParts(tk0,k)}],generationConfig:{responseModalities:['TEXT','IMAGE'],...(ratio?{imageConfig:{aspectRatio:ratio}}:{})}};
   const tk=budReserve(gemImgUsd(GEM.model,GEM.size));let res,j=null;
-  try{res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+  try{res=await gemFetch(GEM_API+encodeURIComponent(GEM.model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},tk0);try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
   if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
   if(j&&j.promptFeedback&&j.promptFeedback.blockReason){budCommit(tk,gemTokUsd(j.usageMetadata),{fn,model:GEM.model,...gemTok(j.usageMetadata)});throw new Error($t('Demande refusée par le filtre de Google : reformule les consignes.'))}
   const c=(j&&j.candidates&&j.candidates[0])||{},ps=(c.content&&c.content.parts)||[];let img=null,txt='';
@@ -1864,17 +2006,21 @@ async function gemOne(parts,signal,ratio,fn='rendu'){const body={contents:[{role
   if(!img){budCommit(tk,gemTokUsd(j&&j.usageMetadata),{fn,model:GEM.model,...gemTok(j&&j.usageMetadata)});throw new Error(c.finishReason&&/SAFETY|PROHIBITED|BLOCK/.test(c.finishReason)?$t('Image bloquée par le filtre de Google : reformule les consignes.'):$t('Gemini n\'a pas renvoyé d\'image cette fois.'))}
   budCommit(tk,gemImgUsd(GEM.model,GEM.size)+(+(j&&j.usageMetadata&&j.usageMetadata.promptTokenCount)||0)*TAR.gemini.texte.entree/1e6,{fn,model:GEM.model,...gemTok(j&&j.usageMetadata)});// prix par image + jetons d'entrée
   return{img,txt:txt.trim().slice(0,4000)}}
-async function gemGenerate(){if(GEMRUN)return;if(!budCheckGen())return;const r=room(),{base,extra}=gemInputs();let main=base;
-  try{if(S.mode==='plan3d')main={blob:await snap3D(),what:mock3D()}}catch(e){return toast($t('La vue 3D n\'a pas pu être capturée.'))}
-  if(!main)return toast($t('Choisis d\'abord une photo de la pièce.'));
-  let guide=null;if(GEM.guide&&S.mode==='photo'){try{guide={blob:await snap3D(),what:$t('le plan 3D coté de la pièce, uniquement pour respecter les dimensions et l\'emplacement des murs, portes, fenêtres et meubles (ne recopie pas son style graphique)')}}catch(e){}}
-  const imgs=[main,...(guide?[guide]:[]),...extra],prompt=($('#prompt')?$('#prompt').value:buildPrompt())+'\n\n'+GEM_GEO,n=GEM.n,ctl=new AbortController();GEMRUN=ctl;renderIA();
-  gemStatus($h`<p class="small">Préparation des images…</p>`);
-  let blobs,enc;try{blobs=await Promise.all(imgs.map(x=>x.blob.size>1.5e6||x.blob.type!=='image/jpeg'?shrink(x.blob,2048):x.blob));enc=GEM.provider==='gemini'?await Promise.all(blobs.map(async b=>({inline_data:{mime_type:'image/jpeg',data:await b64(b)}}))):null}catch(e){GEMRUN=null;renderIA();return toast($t('Une image n\'a pas pu être préparée.'))}
-  const intro=$h`Images jointes, dans l'ordre : ${imgs.map((x,i)=>$h`image ${i+1} = ${x.what}`).join(SEMI)}.`,size=$h`Format : même cadrage et même proportion que l'image 1, définition ${GEM.size}.`;
+let GEMPREP=false;
+async function gemAsk(){if(GEMRUN||GEMPREP||!aiNeed(GEM.provider)||!budCheckGen())return;const r=room(),{base,extra}=gemInputs();let main=base;GEMPREP=true;gemStatus($h`<p class="small">Préparation des images…</p>`);
+  try{try{if(S.mode==='plan3d')main={blob:await snap3D(),what:mock3D(),app:appOnly(r)}}catch(e){return toast($t('La vue 3D n\'a pas pu être capturée.'))}
+    if(!main)return toast($t('Choisis d\'abord une photo de la pièce.'));
+    let guide=null;if(GEM.guide&&S.mode==='photo'){try{guide={blob:await snap3D(),app:appOnly(r),what:$t('le plan 3D coté de la pièce, uniquement pour respecter les dimensions et l\'emplacement des murs, portes, fenêtres et meubles (ne recopie pas son style graphique)')}}catch(e){}}
+    const imgs=[main,...(guide?[guide]:[]),...extra],n=GEM.n,pr=gemPrice(curModel(),GEM.size),mode=S.mode;
+    const intro=$h`Images jointes, dans l'ordre : ${imgs.map((x,i)=>$h`image ${i+1} = ${x.what}`).join(SEMI)}.`,size=$h`Format : même cadrage et même proportion que l'image 1, définition ${GEM.size}.`;
+    const text=[($('#prompt')?$('#prompt').value:buildPrompt()).slice(0,24000),'',GEM_GEO,'',intro,size].join('\n');
+    await aiPreview({prov:GEM.provider,title:$t('Vérifie avant d\'envoyer'),text,suffix:n>1?Array.from({length:n},(_,k)=>GEM_VAR[k%GEM_VAR.length]):[],imgs,n,cost:pr!=null?usd(pr*n):$t('selon la grille du fournisseur'),run:tk=>gemGenerate(tk,r,n,mode)})}
+  catch(e){toast($t('Une image n\'a pas pu être préparée.'))}
+  finally{GEMPREP=false;gemStatus('')}}
+async function gemGenerate(tk,r,n,mode){if(GEMRUN)return;const ctl=new AbortController();GEMRUN=ctl;renderIA();
   let done=0;const tick=()=>gemStatus($h`<p class="small">Génération en cours : ${done} / ${n} reçue${done>1?'s':''}. Compte 10 à 40 secondes par image.</p>`);tick();
-  const jobs=Array.from({length:n},(_,k)=>{const txt=[prompt,'',intro,size,n>1?GEM_VAR[k%GEM_VAR.length]:''].filter(Boolean).join('\n');return(GEM.provider==='openai'?oaiOne(txt,blobs,ctl.signal):gemOne([{text:txt},...enc],ctl.signal))}).map((pr,k)=>pr.then(async o=>{done++;tick();
-    const blob=await shrink(o.img,2048).catch(()=>o.img),p={id:uid(),room:r.id,inv:null,blob,date:Date.now()+k,kind:'render',before:r.photo,scen:r.scen,mode:S.mode,fav:false,ai:curModel(),txt:o.txt};
+  const jobs=Array.from({length:n},(_,k)=>GEM.provider==='openai'?oaiOne(tk,k,ctl.signal):gemOne(tk,k,ctl.signal)).map((pr,k)=>pr.then(async o=>{done++;tick();
+    const blob=await shrink(o.img,2048).catch(()=>o.img),p={id:uid(),room:r.id,inv:null,blob,date:Date.now()+k,kind:'render',before:r.photo,scen:r.scen,mode,fav:false,ai:curModel(),txt:o.txt};
     await phPut(p);addPhotoMem(p);renderGal();return p}));
   const res=await Promise.allSettled(jobs);GEMRUN=null;
   const ok=res.filter(x=>x.status==='fulfilled').map(x=>x.value),ko=res.filter(x=>x.status==='rejected').map(x=>x.reason);
@@ -1884,18 +2030,16 @@ async function gemGenerate(){if(GEMRUN)return;if(!budCheckGen())return;const r=r
   gemStatus(`${ok.length?$h`<div class="msg k">${ok.length} variante${ok.length>1?'s':''} ajoutée${ok.length>1?'s':''} à ta galerie ci-dessous.</div>`:''}${err.length?$h`<div class="msg w">${err.map(esc).join('<br>')}</div>`:''}
     ${ok.length?$h`<div class="grid" style="margin-top:10px">${ok.map(p=>$h`<div class="ph"><img src="${p.url}" alt="Variante générée" data-ba="${esc(p.id)}" style="cursor:zoom-in"><div class="bar"><button data-ba="${esc(p.id)}">Avant / après</button>${p.txt?$h`<button data-gemtxt="${esc(p.id)}">Liste et prix</button>`:''}</div></div>`).join('')}</div>`:''}`);
   if(ok.length)toast($h`${ok.length} rendu${ok.length>1?'s':''} reçu${ok.length>1?'s':''}`);else if(!aborted&&err.length)toast(err[0])}
-async function gemTest(){gemStatus($h`<p class="small">Vérification de la clé…</p>`);if(GEM.provider==='openai'){try{const res=await gemFetch(OAI_API+'models',{});let j=null;try{j=await res.json()}catch(e){}if(!res.ok)return gemStatus($h`<div class="msg w">${esc(gemErr(res.status,j))}</div>`);return gemStatus($h`<div class="msg k">Clé valide.</div><p class="note">La vérification est gratuite ; seule la génération d'images est facturée.</p>`)}catch(e){return gemStatus($h`<div class="msg w">Pas de réponse d'OpenAI : vérifie la connexion.</div>`)}}try{const res=await gemFetch(GEM_API.replace(/\/$/,'')+'?pageSize=1000',{});let j=null;try{j=await res.json()}catch(e){}
+async function gemTest(){gemStatus($h`<p class="small">Vérification de la clé…</p>`);if(GEM.provider==='openai'){try{const res=await gemFetch(OAI_API+'models',{});let j=null;try{j=await res.json()}catch(e){}if(!res.ok)return gemStatus($h`<div class="msg w">${esc(gemErr(res.status,j))}</div>`);return gemStatus($h`<div class="msg k">Clé valide.</div><p class="note">La vérification est gratuite ; seule la génération d'images est facturée.</p>`)}catch(e){return gemStatus(e&&e.ia?$h`<div class="msg w">${esc(e.message)}</div>`:$h`<div class="msg w">Pas de réponse d'OpenAI : vérifie la connexion.</div>`)}}try{const res=await gemFetch(GEM_API.replace(/\/$/,'')+'?pageSize=1000',{});let j=null;try{j=await res.json()}catch(e){}
   if(!res.ok)return gemStatus($h`<div class="msg w">${esc(gemErr(res.status,j))}</div>`);
   const ids=((j&&j.models)||[]).map(x=>String(x.name||'').replace(/^models\//,'')).filter(x=>/image|banana/.test(x)&&!/imagen/.test(x));GEMAV=ids;renderIA();
-  gemStatus($h`<div class="msg k">Clé valide. Modèles d'images disponibles : ${ids.length?ids.map(esc).join(', '):$t('aucun listé')}.</div>${ids.length&&!ids.includes(GEM.model)?$h`<div class="msg w">Le modèle choisi (${esc(GEM.model)}) n'apparaît pas dans la liste : choisis-en un autre.</div>`:''}<p class="note">La vérification est gratuite ; seule la génération d'images est facturée.</p>`)}catch(e){gemStatus($h`<div class="msg w">Pas de réponse de Google : vérifie la connexion.</div>`)}}
-function gemClick(b,d){
+  gemStatus($h`<div class="msg k">Clé valide. Modèles d'images disponibles : ${ids.length?ids.map(esc).join(', '):$t('aucun listé')}.</div>${ids.length&&!ids.includes(GEM.model)?$h`<div class="msg w">Le modèle choisi (${esc(GEM.model)}) n'apparaît pas dans la liste : choisis-en un autre.</div>`:''}<p class="note">La vérification est gratuite ; seule la génération d'images est facturée.</p>`)}catch(e){gemStatus(e&&e.ia?$h`<div class="msg w">${esc(e.message)}</div>`:$h`<div class="msg w">Pas de réponse de Google : vérifie la connexion.</div>`)}}
+function gemClick(b,d){if(aiClick(b,d))return true;
   if('gemsave' in d){const v=($('#gemKey').value||'').trim(),PV=PROVIDERS[GEM.provider];if(!PV.re.test(v))return toast($h`Cette clé ne ressemble pas à une clé ${GEM.provider==='openai'?$t('OpenAI'):$t('Gemini')} (« ${PV.ph} »).`),true;if(GEM.provider==='openai')GEM.okey=v;else GEM.key=v;kvSet(PV.kv,v);renderIA();toast($t('Clé enregistrée sur ce téléphone'));gemTest();return true}
   if('gemforget' in d){modal($h`<h3>Oublier la clé ${GEM.provider==='openai'?$t('OpenAI'):$t('Gemini')} ?</h3><p>Elle sera effacée de ce téléphone. Les rendus déjà reçus restent dans ta galerie.</p><div class="bar"><button class="danger" data-gemforgetok data-close>Oublier la clé</button><button data-close>Annuler</button></div>`);return true}
   if('gemforgetok' in d){if(GEM.provider==='openai'){GEM.okey='';kvSet('oaikey','')}else{GEM.key='';kvSet('gemkey','')}GEMAV=null;renderIA();toast($t('Clé effacée'));return true}
   if(d.gemn){GEM.n=+d.gemn;gemCfgSave();renderIA();return true}
-  if('gemgo' in d){if(!budCheckGen())return true;const {base,extra}=gemInputs(),PV=PROVIDERS[GEM.provider],pr=gemPrice(curModel(),GEM.size),k=(S.mode==='plan3d'?1:base?1:0)+(GEM.guide&&S.mode==='photo'?1:0)+extra.length;
-    modal($h`<h3>Envoyer à ${esc(PV.name)} ?</h3><p>Ces données quittent ton téléphone et sont reçues par ce service tiers :</p><ul class="small"><li>${S.mode==='plan3d'?$t('la vue 3D de la pièce'):$t('la photo de la pièce')}${GEM.guide&&S.mode==='photo'?$t(' et la vue 3D cotée'):''}${extra.length?$h`, ${extra.length} image${extra.length>1?'s':''} (meubles à garder, inspirations)`:''} : ${k} image${k>1?'s':''} par variante, ${GEM.n} variante${GEM.n>1?'s':''} ;</li><li>le texte de la demande (goûts, budget, cotes du plan).</li></ul><p class="small">Coût : ${pr!=null?usd(pr*GEM.n):$t('selon la grille du fournisseur')}. Ta clé n'est envoyée qu'à ce fournisseur.</p><div class="bar"><button class="pri" data-gemgook data-close>Envoyer</button><button data-close>Annuler</button></div>`);return true}
-  if('gemgook' in d){gemGenerate();return true}
+  if('gemgo' in d){gemAsk();return true}
   if('budreset' in d){modal($h`<h3>Remettre le compteur à zéro ?</h3><p>Le montant estimé de ce mois-ci (${eur(budSpent())}) repart de 0 sur ce téléphone. Cela ne change rien chez le fournisseur : ta facturation réelle reste celle qu'il indique.</p><div class="bar"><button class="danger" data-budresetok data-close>Remettre à zéro</button><button data-close>Annuler</button></div>`);return true}
   if('logshow' in d){costOpen();return true}
   if('budraise' in d){budRaiseOpen(d.budraise);return true}
@@ -1910,8 +2054,9 @@ function gemClick(b,d){
   return false}
 document.addEventListener('change',e=>{const el=e.target;if(el.id==='budOn'){BUD.on=el.checked;budSave();renderIA()}else if(el.id==='budCap'){const v=+String(el.value).replace(',','.');if(Number.isFinite(v)&&v>=BUD_MIN&&v<=BUD_MAX){BUD.cap=Math.round(v*100)/100;budSave();renderIA();toast($t('Plafond enregistré'))}else{el.value=BUD.cap;toast($h`Plafond invalide : entre ${BUD_MIN} et ${BUD_MAX} €.`)}}else if(el.id==='gemModel'){GEM.model=el.value;gemCfgSave();renderIA()}else if(el.id==='gemProv'&&el.value in PROVIDERS){GEM.provider=el.value;GEMAV=null;gemCfgSave();renderIA()}else if(el.id==='oaiModel'){const v=el.value.trim();if(/^[A-Za-z0-9.\-_]{3,60}$/.test(v)){GEM.omodel=v;gemCfgSave()}else toast($t('Identifiant de modèle invalide.'))}else if(el.id==='gemGuide'){GEM.guide=el.checked;gemCfgSave();renderIA()}else if(el.id==='gemSize'){GEM.size=el.value;gemCfgSave();renderIA()}else if(el.id==='gemFurn'){GEM.furn=el.checked;gemCfgSave();renderIA()}});
 
-/* ---------- Détection des meubles existants sur une photo (Gemini, clé de l'onglet Rendus) ----------
-   La photo de la pièce part à un modèle texte de Gemini (peu coûteux), avec le plan coté pour l'échelle.
+/* ---------- Détection des meubles existants sur une photo (fournisseur et clé de l'onglet Rendus) ----------
+   La photo de la pièce part à un modèle texte du fournisseur choisi, avec le plan coté pour l'échelle.
+   Chaque fournisseur a sa clé et son accord : ni la photo ni une clé ne passent par l'autre.
    Il renvoie chaque meuble vu : nom, dimensions estimées, cadre sur la photo, mur contre lequel il est.
    Ces meubles arrivent sur le plan en « propositions » (pointillés orangés) : on les glisse à la bonne
    place, on corrige les cotes, puis on confirme ou on rejette. Rien n'est placé sans passer par là. */
@@ -1945,19 +2090,32 @@ function detPrompt(r,facing){const W=wallInfo(r);
     $h`- confiance : de 0 à 1, ta confiance dans les dimensions.`,
     $h`Un meuble à moitié hors cadre compte quand même : estime sa taille entière. Ne compte pas deux fois le même meuble.`].filter(x=>x!=='').join('\n')}
 const DET_SCHEMA={type:'OBJECT',properties:{meubles:{type:'ARRAY',items:{type:'OBJECT',properties:{nom:{type:'STRING'},largeur:{type:'NUMBER'},profondeur:{type:'NUMBER'},hauteur:{type:'NUMBER'},box_2d:{type:'ARRAY',items:{type:'INTEGER'}},mur:{type:'STRING'},position_le_long:{type:'NUMBER'},ecart_mur:{type:'NUMBER'},orientation:{type:'STRING',enum:['dos','cote']},finition:{type:'STRING'},confiance:{type:'NUMBER'}},required:['nom','largeur','profondeur','hauteur','box_2d','mur','confiance']}}},required:['meubles']};
+const DET_WHO=/^(?:personne|homme|femme|enfant|bebe|visage|fille|garcon|person|man|woman|child|baby|face|girl|boy)s?\b/;// une personne n'est jamais un meuble
 function detParse(txt,r){let j=null;const t=String(txt||'').replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'');try{j=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)try{j=JSON.parse(m[0])}catch(e2){}}
   const list=Array.isArray(j)?j:j&&Array.isArray(j.meubles)?j.meubles:null;if(!list)return null;
   const num=(v,a,b,dflt)=>{const n=+v;return Number.isFinite(n)?Math.min(b,Math.max(a,Math.round(n))):dflt},nW=r.walls.length;
-  return list.slice(0,25).filter(m=>m&&typeof m==='object').map(m=>{const bx=Array.isArray(m.box_2d)&&m.box_2d.length===4?m.box_2d.map(v=>num(v,0,1000,0)):null,wl=String(m.mur||'').trim().toUpperCase().replace(/^MUR\s*/,''),wi=wl.length===1?wl.charCodeAt(0)-65:-1;
+  return list.slice(0,25).filter(m=>m&&typeof m==='object'&&!DET_WHO.test(detNorm(m.nom).join(' '))).map(m=>{const bx=Array.isArray(m.box_2d)&&m.box_2d.length===4?m.box_2d.map(v=>num(v,0,1000,0)):null,wl=String(m.mur||'').trim().toUpperCase().replace(/^MUR\s*/,''),wi=wl.length===1?wl.charCodeAt(0)-65:-1;
     const o={nom:String(m.nom||$t('Meuble')).slice(0,60).trim()||$t('Meuble'),largeur:num(m.largeur,5,600,80),profondeur:num(m.profondeur,5,600,45),hauteur:num(m.hauteur,1,350,75),box:bx&&bx[2]>bx[0]&&bx[3]>bx[1]?bx:null,
       wall:wi>=0&&wi<nW?wi:-1,along:Number.isFinite(+m.position_le_long)&&m.position_le_long!==null&&m.position_le_long!==''?Math.max(0,Math.round(+m.position_le_long)):null,gap:num(m.ecart_mur,0,400,0),side:m.orientation==='cote',finish:String(m.finition||'').slice(0,80),conf:Math.min(1,Math.max(0,+m.confiance||0))};
     o.inv=detMatch(r,o);o.dup=detDup(r,o);o.on=!o.dup;return o})}
-async function detCall(parts,signal){let models=[...DET_MODELS];try{const k=await kvGet('detmodel');if(typeof k==='string'&&models.includes(k))models=[k,...models.filter(x=>x!==k)]}catch(e){}
+// Même format de réponse pour OpenAI (mode strict) : tout champ est obligatoire, ceux qui étaient facultatifs peuvent être vides (null).
+function oaiSchema(s,opt){const t=s.type.toLowerCase();if(t==='object')return{type:t,properties:Object.fromEntries(Object.entries(s.properties).map(([k,v])=>[k,oaiSchema(v,!s.required.includes(k))])),required:Object.keys(s.properties),additionalProperties:false};
+  if(t==='array')return{type:t,items:oaiSchema(s.items)};return{type:opt?[t,'null']:t,...(s.enum?{enum:opt?[...s.enum,null]:s.enum}:{})}}
+async function detOai(tk0,signal){const D=TAR.openai.detection,tk=budReserve(D.repli),url=await b64(tk0.imgs[0].blob);let res,j=null;
+  try{res=await gemFetch(OAI_API+'chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({model:D.modele,store:false,reasoning_effort:'low',
+    messages:[{role:'user',content:[{type:'text',text:aiTxt(tk0)},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+url,detail:'high'}}]}],
+    response_format:{type:'json_schema',json_schema:{name:'meubles',strict:true,schema:oaiSchema(DET_SCHEMA)}}})},tk0);try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+  if(!res.ok){budRelease(tk);throw new Error(res.status===404?$t('Le modèle de détection n\'est pas disponible avec ta clé OpenAI.'):gemErr(res.status,j,'openai'))}
+  const u=j&&j.usage,tin=tokN(u&&u.prompt_tokens),tout=tokN(u&&u.completion_tokens);budCommit(tk,(tin*D.entree+tout*D.sortie)/1e6||D.repli,{fn:'detection',model:D.modele,tin,tout});
+  const c=(j&&j.choices&&j.choices[0])||{},m=c.message||{};if(m.refusal||c.finish_reason==='content_filter')throw new Error($t('Photo refusée par le filtre d\'OpenAI.'));
+  return{txt:typeof m.content==='string'?m.content:'',model:D.modele}}
+const detName=p=>(p||GEM.provider)==='openai'?'OpenAI':'Gemini';
+async function detCall(tk0,signal){if(tk0.prov==='openai')return detOai(tk0,signal);const parts=await gemParts(tk0,0);let models=[...DET_MODELS];try{const k=await kvGet('detmodel');if(typeof k==='string'&&models.includes(k))models=[k,...models.filter(x=>x!==k)]}catch(e){}
   let last=null;for(const m of models){const tk=budReserve(BUD_DET);let res,j=null;
     try{res=await gemFetch(GEM_API+encodeURIComponent(m)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:DET_SCHEMA}})});try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
-    if(res.status===404){budRelease(tk);last=gemErr(404,j);continue}// modèle retiré ou pas encore ouvert à cette clé : on essaie le suivant
-    if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j))}
+      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:DET_SCHEMA}})},tk0);try{j=await res.json()}catch(e){}}catch(e){budRelease(tk);throw e}
+    if(res.status===404){budRelease(tk);last=gemErr(404,j,'gemini');continue}// modèle retiré ou pas encore ouvert à cette clé : on essaie le suivant
+    if(!res.ok){budRelease(tk);throw new Error(gemErr(res.status,j,'gemini'))}
     budCommit(tk,Math.max(gemTokUsd(j&&j.usageMetadata),TAR.detection.minimum),{fn:'detection',model:m,...gemTok(j&&j.usageMetadata)});
     if(j&&j.promptFeedback&&j.promptFeedback.blockReason)throw new Error($t('Photo refusée par le filtre de Google.'));
     const ps=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];kvSet('detmodel',m);
@@ -1965,7 +2123,7 @@ async function detCall(parts,signal){let models=[...DET_MODELS];try{const k=awai
   throw new Error(last||$t('Aucun modèle de détection disponible avec ta clé.'))}
 function detOpen(id){const p=PH.get(id);if(!p)return toast($t('Photo introuvable.'));const r=S.rooms.find(x=>x.id===p.room)||room();
   if(r.id!==S.cur){S.cur=r.id;S.sel=null;all()}
-  if(!GEM.key){go('rendu');return toast($t('Ajoute d\'abord ta clé Gemini dans l\'onglet Rendus (carte « Rendus IA dans l\'app »).'))}
+  if(!aiNeed(GEM.provider))return;if(!gemCurKey()){go('rendu');return toast($h`Ajoute d'abord ta clé ${detName()} dans l'onglet Rendus (carte « Rendus IA dans l'app »).`)}
   DET={photo:id,room:r.id,facing:DET&&DET.room===r.id?DET.facing:'',res:null,busy:null,err:''};detRender()}
 function detChoose(){const r=room(),list=[...PH.values()].filter(p=>kind(p)==='room'&&p.room===r.id).sort((a,b)=>b.date-a.date);
   if(!list.length){go('photos');return toast($t('Ajoute d\'abord une photo de la pièce.'))}
@@ -1976,13 +2134,13 @@ function detBoxes(){if(!DET.res)return'';return DET.res.map((m,i)=>{if(!m.box)re
 function detRender(){if(!DET)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),p=PH.get(DET.photo);if(!p)return;const W=wallInfo(r),old=r.items.filter(it=>it.prop).length;
   const head=$h`<h3>Détecter les meubles sur la photo</h3><div style="position:relative;margin:8px 0"><img src="${p.url}" alt="Photo de ${esc(r.name)}" style="display:block;margin:0;width:100%"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" font-family="Inter,Arial,sans-serif" id="detSvg">${detBoxes()}</svg></div>`;
   let body='';
-  if(!DET.res){body=$h`<p class="small">Gemini repère les meubles visibles et estime leurs dimensions à partir des cotes de ton plan (portes, fenêtres, longueurs de murs). Ils arrivent sur le plan en <strong>propositions</strong> : tu les glisses à la bonne place, tu corriges les cotes, puis tu confirmes.</p>
-    <label class="f">Mur en face de l'objectif (aide Gemini à se repérer)<select id="detFacing"><option value="">Je ne sais pas</option>${W.map((w,i)=>$h`<option value="${i}"${String(DET.facing)===String(i)?' selected':''}>Mur ${L(i)} · ${fmt(w.len)} cm${r.walls[i].label?$h` · ${esc(r.walls[i].label)}`:''}</option>`).join('')}</select></label>
-    <p class="small">Envoi : cette photo et le plan coté, à un modèle texte de Gemini. Coût : moins d'un centime par détection, avec ta clé.</p>
+  if(!DET.res){body=$h`<p class="small">${detName()} repère les meubles visibles et estime leurs dimensions à partir des cotes de ton plan (portes, fenêtres, longueurs de murs). Ils arrivent sur le plan en <strong>propositions</strong> : tu les glisses à la bonne place, tu corriges les cotes, puis tu confirmes.</p>
+    <label class="f">Mur en face de l'objectif (aide l'IA à se repérer)<select id="detFacing"><option value="">Je ne sais pas</option>${W.map((w,i)=>$h`<option value="${i}"${String(DET.facing)===String(i)?' selected':''}>Mur ${L(i)} · ${fmt(w.len)} cm${r.walls[i].label?$h` · ${esc(r.walls[i].label)}`:''}</option>`).join('')}</select></label>
+    <p class="small">Envoi : cette photo et le plan coté, à un modèle texte de ${detName()}, après un aperçu. Coût : ${detCost()} par détection, avec ta clé.</p>
     ${old?$h`<div class="msg w">Les ${old} proposition${old>1?'s':''} encore non confirmée${old>1?'s':''} sur le plan ser${old>1?'ont':'a'} remplacée${old>1?'s':''}.</div>`:''}
     ${DET.err?$h`<div class="msg w">${esc(DET.err)}</div>${DET.bud?$h`<div class="bar"><button class="pri" data-budraise>Relever le plafond</button></div>`:''}`:''}
     <div class="bar">${DET.busy?$h`<button class="danger" data-detstop>Arrêter</button><span class="small" style="align-self:center" aria-live="polite">Analyse de la photo… (10 à 30 secondes)</span>`:$h`<button class="pri" data-detgo>Détecter les meubles</button>`}<button data-close data-detclose>Fermer</button></div>`}
-  else if(!DET.res.length){body=$h`<div class="msg w">Gemini n'a repéré aucun meuble sur cette photo. Essaie une photo prise de plus loin, depuis un angle de la pièce.</div><div class="bar"><button data-detagain>Recommencer</button><button data-close data-detclose>Fermer</button></div>`}
+  else if(!DET.res.length){body=$h`<div class="msg w">L'IA n'a repéré aucun meuble sur cette photo. Essaie une photo prise de plus loin, depuis un angle de la pièce.</div><div class="bar"><button data-detagain>Recommencer</button><button data-close data-detclose>Fermer</button></div>`}
   else{const inv=S.inv,n=DET.res.filter(m=>m.on).length;
     body=$h`<p class="small">${DET.res.length} meuble${DET.res.length>1?'s':''} repéré${DET.res.length>1?'s':''}. Les cotes sont des estimations : corrige-les si tu les connais (mètre ruban), décoche ce qui est déjà sur le plan ou mal reconnu.</p>
     ${DET.res.map((m,i)=>$h`<div class="item" style="${m.on?'':'opacity:.6'}"><div class="top"><label style="display:flex;align-items:center;gap:8px;flex:1"><input type="checkbox" data-detf="${i}.on" ${m.on?'checked':''} style="width:22px;height:22px;min-height:0;flex:none;margin:0" aria-label="Garder la proposition ${i+1}"><strong style="min-width:1.4em">${i+1}</strong><input data-detf="${i}.nom" value="${esc(m.nom)}" aria-label="Nom du meuble ${i+1}" style="flex:1"></label></div>
@@ -1991,11 +2149,13 @@ function detRender(){if(!DET)return;const r=S.rooms.find(x=>x.id===DET.room)||ro
       <p class="note">${m.finish?esc(m.finish)+' · ':''}confiance ${m.conf>=.7?'bonne':m.conf>=.4?'moyenne':'faible'}${m.dup?$h` · <strong>déjà sur le plan : ${esc(m.dup)}</strong>`:''}${m.inv?$t(' · les cotes du catalogue seront utilisées'):''}</p></div>`).join('')}
     <div class="bar"><button class="pri" data-detplace ${n?'':'disabled'}>Placer ${n} proposition${n>1?'s':''} sur le plan</button><button data-detagain>Recommencer</button><button data-close data-detclose>Annuler</button></div>`}
   modal(head+body,true)}
-async function detRun(){if(!DET||DET.busy)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),p=PH.get(DET.photo);if(!p)return;const ctl=new AbortController();DET.busy=ctl;DET.err='';detRender();
-  try{const b=p.blob.size>1.5e6||p.blob.type!=='image/jpeg'?await shrink(p.blob,2048):p.blob;
-    const o=await detCall([{text:detPrompt(r,DET.facing)},{inline_data:{mime_type:'image/jpeg',data:await b64(b)}}],ctl.signal);
-    if(!DET||DET.busy!==ctl)return;const res=detParse(o.txt,r);if(!res)throw new Error($t('Réponse de Gemini illisible, réessaie.'));DET.res=res;DET.model=o.model}
-  catch(e){if(!DET||DET.busy!==ctl)return;DET.bud=!!(e&&e.budget);DET.err=e&&e.name==='AbortError'?$t('Détection arrêtée.'):(e&&e.message)||$t('Pas de réponse de Google : vérifie la connexion.')}
+const detCost=()=>GEM.provider==='openai'?$t('un à deux centimes (estimation)'):$t('moins d\'un centime');
+async function detAsk(){if(!DET||DET.busy)return;const D=DET,r=S.rooms.find(x=>x.id===D.room)||room(),p=PH.get(D.photo);if(!p)return;
+  try{await aiPreview({prov:GEM.provider,title:$t('Vérifie avant d\'envoyer'),text:detPrompt(r,D.facing),imgs:[{blob:p.blob,what:$t('la photo de la pièce')}],n:GEM.provider==='openai'?1:DET_MODELS.length,cost:detCost(),run:tk=>{DET=D;detRun(tk)}})}catch(e){toast($t('Une image n\'a pas pu être préparée.'))}}
+async function detRun(tk){if(!DET||DET.busy)return;const r=S.rooms.find(x=>x.id===DET.room)||room(),p=PH.get(DET.photo);if(!p)return;const ctl=new AbortController();DET.busy=ctl;DET.err='';detRender();
+  try{const o=await detCall(tk,ctl.signal);
+    if(!DET||DET.busy!==ctl)return;const res=detParse(o.txt,r);if(!res)throw new Error($h`Réponse de ${detName(tk.prov)} illisible, réessaie.`);DET.res=res;DET.model=o.model}
+  catch(e){if(!DET||DET.busy!==ctl)return;DET.bud=!!(e&&e.budget);DET.err=e&&e.name==='AbortError'?$t('Détection arrêtée.'):(e&&e.message)||$t('Pas de réponse : vérifie la connexion.')}
   DET.busy=null;if($('#modal').style.display==='block')detRender()}
 function detItem(r,m){const v=m.inv&&S.inv.find(x=>x.id===m.inv),w=v&&+v.w>0?+v.w:m.largeur,d=v&&+v.d>0?+v.d:m.profondeur,h=v&&+v.h>0?+v.h:m.hauteur;
   const it={id:uid(),inv:v?v.id:null,name:m.nom,w,d,h,x:0,y:0,rot:0,ouv:v&&ENUMS.ouv.includes(v.ouv)?v.ouv:'',prop:true,det:DET.photo},Wl=wallInfo(r),Pl=poly(r),sn=x=>Math.round(x/5)*5;
@@ -2019,7 +2179,7 @@ function detBanner(r){const P=r.items.filter(it=>it.prop);if(!P.length)return'';
 document.addEventListener('click',e=>{const b=e.target.closest('[data-detphoto],[data-detopen],[data-detgo],[data-detstop],[data-detagain],[data-detplace],[data-detok],[data-detno],[data-detall],[data-detnone],[data-detclose]');if(!b)return;const d=b.dataset;
   if(d.detphoto)return detOpen(d.detphoto);
   if('detopen' in d)return detChoose();
-  if('detgo' in d)return detRun();
+  if('detgo' in d)return detAsk();
   if('detstop' in d){if(DET&&DET.busy)DET.busy.abort();return}
   if('detagain' in d){if(DET){DET.res=null;DET.err='';detRender()}return}
   if('detplace' in d)return detPlace();
@@ -4819,6 +4979,7 @@ const TOOLS=[
   ['Photos de la pièce','image appareil vider retoucher','photos','photoGrid'],
   ['Images par l\'IA','rendu gemini openai clé générer','rendu','iaCard'],
   ['Galerie de rendus','favori avant après retoucher zone fidélité contours vrais meubles','rendu','galCard'],
+  ['IA et confidentialité','réglage données vie privée visage activer éteindre accord','donnees','aiCard'],
   ['Sauvegarde','exporter importer restaurer données','donnees','dataCard']];
 const plainTxt=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 let TOOLQ='';
@@ -4908,16 +5069,15 @@ function frameFor(box,W,H){let best=null;const[x0,y0,x1,y1]=box,bw=x1-x0,bh=y1-y
   return best}
 function frameCanvas(img,f,side=1536){const k=Math.min(1,side/Math.max(f.w,f.h)),c=document.createElement('canvas');c.width=Math.round(f.w*k);c.height=Math.round(f.h*k);const x=c.getContext('2d');x.fillStyle='#808080';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(img,-f.x*k,-f.y*k,img.naturalWidth*k,img.naturalHeight*k);return{c,k}}
 const cvBlob=(c,t='image/jpeg',q=.92)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('canvas')),t,q));
-function aiCan(){if(!gemCurKey()){return $t('Il faut d\'abord enregistrer une clé dans l\'onglet Rendus, carte « Rendus IA dans l\'app ».')}if(GEMRUN)return $t('Une génération est déjà en cours.');
+function aiCan(){if(!aiOn(GEM.provider))return $t('L\'IA est éteinte : active-la dans Projet › Données, carte « IA et confidentialité ».');if(!gemCurKey()){return $t('Il faut d\'abord enregistrer une clé dans l\'onglet Rendus, carte « Rendus IA dans l\'app ».')}if(GEMRUN)return $t('Une génération est déjà en cours.');
   if(BUD.on){const u=budUnit();if(u>BUD.cap-budSpent()-BUD_RES+1e-9)return budMsg(u)}return''}
 const aiCost=()=>GEM.provider==='openai'?$h`jusqu'à ${usd(BUD_OAI)}`:$h`environ ${usd(gemImgUsd(GEM.model,GEM.size),3)}`;
-async function aiOne(text,blobs,frame,fn){const ctl=new AbortController();GEMRUN=ctl;renderIA();
-  try{const o=GEM.provider==='openai'?await oaiOne(text,blobs,ctl.signal,FRAMES[frame][1],fn):await gemOne([{text},...await Promise.all(blobs.map(async b=>({inline_data:{mime_type:'image/jpeg',data:await b64(b)}})))],ctl.signal,frame,fn);
+async function aiOne(tk,frame,fn){const ctl=new AbortController();GEMRUN=ctl;renderIA();
+  try{const o=GEM.provider==='openai'?await oaiOne(tk,0,ctl.signal,FRAMES[frame][1],fn):await gemOne(tk,0,ctl.signal,frame,fn);
     const m=gemMonth(),st=GEMST[m]||{n:0,usd:0};st.n++;st.usd=Math.round(((st.usd||0)+(gemPrice(curModel(),GEM.size)||0))*1000)/1000;GEMST[m]=st;kvSet('gemstats',GEMST);return await blobImg(o.img)}
   catch(e){throw e&&e.name==='AbortError'?new Error($t('Génération arrêtée.')):e}
   finally{GEMRUN=null;renderIA()}}
 async function putImage(blob,o){const p={id:uid(),inv:null,blob,date:Date.now(),...o};await phPut(p);addPhotoMem(p);refreshImgs();return p}
-const aiSendTxt=what=>$h`<p>Ces données quittent ton téléphone et sont reçues par ${esc(PROVIDERS[GEM.provider].name)} :</p><ul class="small">${what.map(t=>`<li>${t}</li>`).join('')}</ul><p class="small">Coût : ${aiCost()}, compté dans ton plafond du mois. Ta clé n'est envoyée qu'à ce fournisseur.</p>`;
 
 /* Masque adouci : la zone entourée, un peu élargie, avec un bord fondu. Valeurs 0 à 1 sur une grille réduite. */
 function softMask(strokes,W,H){const k=Math.min(1,640/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),g=Math.max(2,Math.round(Math.max(w,h)*.012)),c=document.createElement('canvas');c.width=w;c.height=h;
@@ -4936,7 +5096,7 @@ function mergeZone(img,out,f,M){const W=img.naturalWidth,H=img.naturalHeight,cv=
 /* Écran plein cadre : une image, des tracés ou des points, un panneau en bas. ZN.kind choisit l'outil. */
 let ZN=null;const ZNK={};
 async function znOpen(id,kindK,extra){const p=PH.get(id);if(!p)return toast($t('Image introuvable.'));let img;try{img=await blobImg(p.blob)}catch(e){return toast($t('Photo illisible.'))}
-  ZN={id,p,img,kind:kindK,strokes:[],pts:[],cur:null,ask:false,busy:false,z:{s:1,x:0,y:0},ptr:new Map(),pin:null,...extra};$('#modal').style.display='none';$('#zn').hidden=false;document.body.style.overflow='hidden';znPanel();znDraw()}
+  ZN={id,p,img,kind:kindK,strokes:[],pts:[],cur:null,busy:false,z:{s:1,x:0,y:0},ptr:new Map(),pin:null,...extra};$('#modal').style.display='none';$('#zn').hidden=false;document.body.style.overflow='hidden';znPanel();znDraw()}
 function znClose(){if(!ZN)return;if(ZN.busy&&GEMRUN)GEMRUN.abort();ZN=null;$('#zn').hidden=true;document.body.style.overflow=''}
 function znView(){const w=$('#znWrap'),W=w.clientWidth,H=w.clientHeight,im=ZN.img,z=ZN.z,s=Math.min(W/im.naturalWidth,H/im.naturalHeight)*z.s;return{W,H,s,ox:(W-im.naturalWidth*s)/2+z.x,oy:(H-im.naturalHeight*s)/2+z.y}}
 function znDraw(){if(!ZN)return;const V0=znView(),c=$('#znCv'),dpr=devicePixelRatio||1;c.width=Math.round(V0.W*dpr);c.height=Math.round(V0.H*dpr);const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.drawImage(ZN.img,V0.ox,V0.oy,ZN.img.naturalWidth*V0.s,ZN.img.naturalHeight*V0.s);ZNK[ZN.kind].draw(x,([a,b])=>[V0.ox+a*V0.s,V0.oy+b*V0.s],V0)}
@@ -4962,35 +5122,38 @@ const znFrame=()=>{const im=ZN.img,W=im.naturalWidth,H=im.naturalHeight,P=ZN.str
   x0=Math.max(0,Math.min(x0-m,cx-mn));y0=Math.max(0,Math.min(y0-m,cy-mn));x1=Math.min(W,Math.max(x1+m,cx+mn));y1=Math.min(H,Math.max(y1+m,cy+mn));return frameFor([x0,y0,x1,y1],W,H)};
 const ZNQ=['Retirer cet objet et reconstituer ce qu\'il y a derrière','Remplacer par un modèle en bois clair','Changer la couleur en vert sauge','Ajouter une plante'];
 ZNK.zone={title:()=>$t('Retoucher une zone'),text:()=>$t(ZN.busy?'Retouche en cours : compte 10 à 40 secondes.':ZN.strokes.length?'Décris la retouche. Tu peux entourer une autre partie, elle s\'ajoute.':'Entoure du doigt l\'objet à changer.'),
-  draw(x,to){[...ZN.strokes,...(ZN.cur?[ZN.cur]:[])].forEach(s=>{x.beginPath();s.forEach((p,i)=>{const[a,b]=to(p);i?x.lineTo(a,b):x.moveTo(a,b)});if(s!==ZN.cur)x.closePath();x.fillStyle='rgba(224,51,122,.28)';if(s!==ZN.cur)x.fill();x.lineWidth=5;x.strokeStyle='#fff';x.stroke();x.lineWidth=3;x.strokeStyle='#e0337a';x.stroke()});
-    if(ZN.ask&&ZN.strokes.length){const f=znFrame(),[a,b]=to([f.x,f.y]),[c,d]=to([f.x+f.w,f.y+f.h]);x.setLineDash([8,6]);x.lineWidth=2;x.strokeStyle='#fff';x.strokeRect(a,b,c-a,d-b);x.setLineDash([])}},
-  down(p){ZN.ask=false;ZN.cur=[p]},move(p){const c=ZN.cur;if(c){const q=c[c.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])*znView().s>3)c.push(p)}},
+  draw(x,to){[...ZN.strokes,...(ZN.cur?[ZN.cur]:[])].forEach(s=>{x.beginPath();s.forEach((p,i)=>{const[a,b]=to(p);i?x.lineTo(a,b):x.moveTo(a,b)});if(s!==ZN.cur)x.closePath();x.fillStyle='rgba(224,51,122,.28)';if(s!==ZN.cur)x.fill();x.lineWidth=5;x.strokeStyle='#fff';x.stroke();x.lineWidth=3;x.strokeStyle='#e0337a';x.stroke()});},
+  down(p){ZN.cur=[p]},move(p){const c=ZN.cur;if(c){const q=c[c.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])*znView().s>3)c.push(p)}},
   up(ok){const c=ZN.cur;ZN.cur=null;if(ok&&c&&c.length>5&&Math.abs(area(c))*znView().s**2>250)ZN.strokes.push(c);else if(ok)toast($t('Entoure l\'objet d\'un trait qui en fait le tour.'))},
   panel(){const why=aiCan();if(ZN.busy)return $h`<progress style="width:100%"></progress><div class="bar"><button class="danger" data-znstop>Arrêter</button></div>`;
-    if(ZN.ask)return $h`<h3>Envoyer cette zone ?</h3>${aiSendTxt([$t('la partie de l\'image dans le cadre blanc, deux fois : telle quelle, puis avec la zone marquée ;'),$t('le texte de ta demande.')])}<p class="small">Le reste de l'image ne part pas. Au retour, seule la zone entourée est remplacée.</p><div class="bar"><button class="pri" data-zngo>Envoyer</button><button data-znno>Annuler</button></div>`;
     return $h`${why?$h`<div class="msg w" style="margin:0 0 10px">${esc(why)}</div>`:''}<label class="f">Ta demande<textarea id="znReq" maxlength="600" style="min-height:64px" placeholder="ex. remplacer la lampe par une suspension en rotin">${esc(ZN.req||'')}</textarea></label>
     <div class="chips">${ZNQ.map((q,i)=>$h`<button class="chip" data-znq="${i}">${esc($t(q))}</button>`).join('')}</div>
     <div class="bar"><button class="pri" data-znask${why||!ZN.strokes.length?' disabled':''}>Continuer</button><button data-znundo${ZN.strokes.length?'':' disabled'}>Effacer le dernier tracé</button></div>`},
   input(t){if(t.id==='znReq')ZN.req=t.value},
   click(d){if(d.znq!=null){ZN.req=$t(ZNQ[+d.znq]);znPanel()}
     else if('znundo' in d){ZN.strokes.pop();znPanel();znDraw()}
-    else if('znask' in d){if(!(ZN.req||'').trim())return toast($t('Écris d\'abord ce que tu veux changer.'));ZN.ask=true;znPanel();znDraw()}
-    else if('znno' in d){ZN.ask=false;znPanel();znDraw()}
-    else if('znstop' in d){if(GEMRUN)GEMRUN.abort()}
-    else if('zngo' in d)zoneSend()}};
-async function zoneSend(){const Z=ZN,why=aiCan();if(why)return toast(why);const f=znFrame(),M=softMask(Z.strokes,Z.img.naturalWidth,Z.img.naturalHeight);Z.busy=true;Z.ask=false;znPanel();znDraw();
+    else if('znask' in d){if(!(ZN.req||'').trim())return toast($t('Écris d\'abord ce que tu veux changer.'));zoneAsk()}
+    else if('znstop' in d){if(GEMRUN)GEMRUN.abort()}}};
+async function zoneAsk(){const Z=ZN,why=aiCan();if(why)return toast(why);const f=znFrame(),M=softMask(Z.strokes,Z.img.naturalWidth,Z.img.naturalHeight);
   try{const{c,k}=frameCanvas(Z.img,f),plain=await cvBlob(c),x=c.getContext('2d');x.fillStyle='rgba(255,0,200,.45)';x.strokeStyle='#ff00c8';x.lineWidth=4;Z.strokes.forEach(s=>{x.beginPath();s.forEach(([a,b],i)=>i?x.lineTo((a-f.x)*k,(b-f.y)*k):x.moveTo((a-f.x)*k,(b-f.y)*k));x.closePath();x.fill();x.stroke()});const mark=await cvBlob(c);
-    const out=await aiOne($h`Image 1 : une photo d'intérieur. Image 2 : la même, où la zone à modifier est recouverte de rose vif. Modifie uniquement cette zone de l'image 1 : ${Z.req.trim()}. Rends l'image 1 entière, au même cadrage et aux mêmes proportions, sans le rose. Hors de la zone, ne change rien : mêmes objets, mêmes couleurs, même lumière, même perspective. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[plain,mark],f.k,'retouche');
+    await aiPreview({prov:GEM.provider,title:$t('Vérifie avant d\'envoyer'),text:$h`Image 1 : une photo d'intérieur. Image 2 : la même, où la zone à modifier est recouverte de rose vif. Modifie uniquement cette zone de l'image 1 : ${Z.req.trim()}. Rends l'image 1 entière, au même cadrage et aux mêmes proportions, sans le rose. Hors de la zone, ne change rien : mêmes objets, mêmes couleurs, même lumière, même perspective. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,cost:aiCost(),
+      imgs:[{blob:plain,enc:true,what:$t('la partie de l\'image autour de la zone, telle quelle')},{blob:mark,enc:true,pair:0,what:$t('la même, avec la zone marquée en rose')}],run:tk=>zoneSend(tk,Z,f,M)})}
+  catch(e){toast($t('Une image n\'a pas pu être préparée.'))}}
+async function zoneSend(tk,Z,f,M){const why=aiCan();if(why)return toast(why);Z.busy=true;if(ZN===Z){znPanel();znDraw()}
+  try{const out=await aiOne(tk,f.k,'retouche');
     const blob=await cvBlob(mergeZone(Z.img,out,f,M),'image/jpeg',.95),src=Z.p,p=await putImage(blob,{room:src.room||room().id,kind:'render',before:kind(src)==='room'?src.id:src.before||null,scen:src.scen||room().scen,mode:'photo',fav:false,ai:curModel(),txt:''});
     if(ZN===Z){Z.busy=false;znClose();openBA(p.id)}toast($t('Retouche ajoutée à ta galerie.'))}
   catch(e){if(ZN===Z){Z.busy=false;znPanel();znDraw()}toast((e&&e.message)||$t('Erreur inconnue.'))}}
 
 /* Vider la pièce : l'image entière part, le résultat est rangé avec les photos de la pièce et marqué comme fabriqué. */
-function emptyAsk(id){const p=PH.get(id),why=aiCan();if(!p)return;
-  modal(why?$h`<h3>Vider la pièce</h3><div class="msg w">${esc(why)}</div><div class="bar"><button data-close>Fermer</button></div>`:$h`<h3>Vider la pièce ?</h3>${aiSendTxt([$t('cette image entière ;'),$t('une consigne : retirer meubles et objets, garder murs, sol, portes et fenêtres.')])}<div class="msg w">L'IA invente ce que les meubles cachaient (bas de mur, sol, prise). Ne prends aucune mesure sur l'image obtenue.</div><div class="bar"><button class="pri" data-emptygo="${esc(id)}">Envoyer</button><button data-close>Annuler</button></div>`)}
-async function emptySend(id){const src=PH.get(id),why=aiCan();if(!src||why)return toast(why||$t('Image introuvable.'));modal($h`<h3>La pièce se vide…</h3><p class="small">Compte 10 à 40 secondes.</p><progress style="width:100%"></progress><div class="bar"><button class="danger" data-gemstop>Arrêter</button></div>`);
-  try{const img=await blobImg(src.blob),W=img.naturalWidth,H=img.naturalHeight,f=frameFor([0,0,W,H],W,H),{c}=frameCanvas(img,f);
-    const out=await aiOne($h`Retire de cette photo tous les meubles, tapis, rideaux, luminaires posés, cadres et objets. Garde exactement les murs, le plafond, le sol, les portes, les fenêtres, les radiateurs, les prises, la lumière, le cadrage et la perspective. Complète ce qui était caché en prolongeant les matières visibles, sans ajouter ni ouverture ni objet. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`,[await cvBlob(c)],f.k,'vider');
+async function emptyAsk(id){const p=PH.get(id),why=aiCan();if(!p)return toast($t('Image introuvable.'));
+  if(why)return modal($h`<h3>Vider la pièce</h3><div class="msg w">${esc(why)}</div><div class="bar"><button data-close>Fermer</button></div>`);
+  try{const img=await blobImg(p.blob),W=img.naturalWidth,H=img.naturalHeight,f=frameFor([0,0,W,H],W,H),{c}=frameCanvas(img,f);
+    await aiPreview({prov:GEM.provider,title:$t('Vider la pièce ?'),cost:aiCost(),note:$t('L\'IA invente ce que les meubles cachaient (bas de mur, sol, prise). Ne prends aucune mesure sur l\'image obtenue.'),imgs:[{blob:await cvBlob(c),enc:true,what:$t('cette image entière')}],run:tk=>emptySend(tk,p,W,H,f),
+      text:$h`Retire de cette photo tous les meubles, tapis, rideaux, luminaires posés, cadres et objets. Garde exactement les murs, le plafond, le sol, les portes, les fenêtres, les radiateurs, les prises, la lumière, le cadrage et la perspective. Complète ce qui était caché en prolongeant les matières visibles, sans ajouter ni ouverture ni objet. Des bandes grises unies éventuelles ne font pas partie de la photo : laisse-les.`})}
+  catch(e){toast($t('Une image n\'a pas pu être préparée.'))}}
+async function emptySend(tk,src,W,H,f){const why=aiCan();if(why)return toast(why);modal($h`<h3>La pièce se vide…</h3><p class="small">Compte 10 à 40 secondes.</p><progress style="width:100%"></progress><div class="bar"><button class="danger" data-gemstop>Arrêter</button></div>`);
+  try{const out=await aiOne(tk,f.k,'vider');
     const o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(out,f.x,f.y,f.w,f.h);
     const p=await putImage(await cvBlob(o),{room:src.room||room().id,kind:'room',gen:true});
     modal($h`<h3>Pièce vidée</h3><img src="${p.url}" alt="Pièce vidée par l'IA"><p class="small">Rangée avec les photos de la pièce, marquée « Vidée par l'IA ». Ce qui était caché est inventé.</p><div class="bar"><button class="pri" data-pick="${esc(p.id)}" data-close>Utiliser pour mes rendus</button><button data-close>Fermer</button></div>`)}
@@ -5042,11 +5205,11 @@ function fidDraw(){const F=FID,sc=Math.round(fidScore(F.lines,F.m,F.skip)*100),b
 const PHMORE=[['zone','Retoucher une zone','Entoure un objet, décris le changement. Payant, avec confirmation.',()=>true],['empty','Vider la pièce','L\'IA retire meubles et objets. Payant, avec confirmation.',()=>true],
   ['meuble','Trouver le vrai meuble','Touche un meuble : taille maximale à cet endroit et recherche en magasin.',p=>kind(p)==='render'],
   ['fid','Contrôler la fidélité','Compare les lignes du rendu à celles de la photo. Gratuit, sur le téléphone.',p=>kind(p)==='render']];
-function phMore(id){const p=PH.get(id);if(!p)return;modal($h`<h3>Outils pour cette image</h3><img src="${p.url}" alt="" style="max-height:200px;object-fit:contain"><div class="qzopts">${PHMORE.filter(m=>m[3](p)).map(m=>$h`<button class="qzo" data-pht="${m[0]}" data-id="${esc(id)}"><span><b>${$t(m[1])}</b><small>${$t(m[2])}</small></span></button>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
-const PHTOOL={zone:id=>znOpen(id,'zone'),empty:emptyAsk,fid:fidOpen,meuble:id=>znOpen(id,'meuble')};
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-phmore],[data-pht],[data-emptygo],[data-fidbg]');if(!b||!S)return;const d=b.dataset;
-  if(d.phmore)phMore(d.phmore);else if(d.pht)PHTOOL[d.pht](d.id);else if(d.emptygo)emptySend(d.emptygo);else if(d.fidbg&&FID){FID.bg=d.fidbg;fidDraw()}});
-Object.assign(window.__deco,{psec:setPsec,findTools:q=>findTools(q).map(i=>TOOLS[i][3]),znOpen,zn:()=>ZN,frameFor,softMask,fidRun,fidOpen,fid:()=>FID,putImage,openCard});
+function phMore(id){const p=PH.get(id);if(!p)return;modal($h`<h3>Outils pour cette image</h3><img src="${p.url}" alt="" style="max-height:200px;object-fit:contain"><div class="qzopts">${PHMORE.filter(m=>m[3](p)).map(m=>$h`<button class="qzo" data-pht="${m[0]}" data-id="${esc(id)}"><span><b>${$t(m[1])}</b><small>${$t(m[2])}${['zone','empty'].includes(m[0])&&aiFnWhy(GEM.provider)?$h` <b>${esc(aiFnWhy(GEM.provider))}</b>`:''}</small></span></button>`).join('')}</div><div class="bar"><button data-close>Fermer</button></div>`)}
+const PHTOOL={zone:id=>{if(aiNeed(GEM.provider))znOpen(id,'zone')},empty:id=>{if(aiNeed(GEM.provider))emptyAsk(id)},fid:fidOpen,meuble:id=>znOpen(id,'meuble')};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-phmore],[data-pht],[data-fidbg]');if(!b||!S)return;const d=b.dataset;
+  if(d.phmore)phMore(d.phmore);else if(d.pht)PHTOOL[d.pht](d.id);else if(d.fidbg&&FID){FID.bg=d.fidbg;fidDraw()}});
+Object.assign(window.__deco,{psec:setPsec,findTools:q=>findTools(q).map(i=>TOOLS[i][3]),znOpen,zn:()=>ZN,frameFor,softMask,fidRun,fidOpen,fid:()=>FID,putImage,openCard,ia:{prefs:()=>JSON.parse(JSON.stringify(AIP)),clean:aiClean,guard:aiGuard,fetch:gemFetch,preview:aiPreview,plain:jpegPlain,parse:detParse}});
 /* ---------- Du rendu aux vrais meubles ----------
    On touche un meuble sur un rendu, on dit ce que c'est et où il irait sur le plan. L'app calcule la plus grande taille qui
    passe à cet endroit, puis ouvre la recherche d'un magasin. Seuls des mots-clés et une largeur partent, dans l'adresse ouverte. */
